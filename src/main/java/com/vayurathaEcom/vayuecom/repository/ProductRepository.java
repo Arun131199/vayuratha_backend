@@ -1,0 +1,38 @@
+package com.vayurathaEcom.vayuecom.repository;
+
+import com.vayurathaEcom.vayuecom.enitity.ProductEntity;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+@Repository
+public interface ProductRepository extends JpaRepository<ProductEntity,Long>, JpaSpecificationExecutor<ProductEntity> {
+    boolean existsByProductName(String name);
+    List<ProductEntity> findByCategory(String category);
+    List<ProductEntity> findByIsActiveTrueAndIsFeaturedTrue();
+    List<ProductEntity> findByProductIdIn(List<String> ids );
+    List<ProductEntity> findByIsNewArrivalTrueAndIsActiveTrueAndNewArrivalUntilAfter(LocalDateTime now);
+    List<ProductEntity> findByIsNewArrivalTrueAndIsFeaturedTrueAndIsActiveTrue();
+
+    @Modifying
+    @Query("UPDATE ProductEntity p SET " +"p.stock = :stock WHERE p.id = :id")
+    void updateStock(@Param("id") Long id,@Param("stock") Integer stock);
+    @Modifying
+    @Transactional
+    @Query("UPDATE ProductEntity p SET " +"p.totalSold = p.totalSold + :qty, " +
+            "p.stock = p.stock - :qty " +"WHERE p.id = :id")
+    void incrementSoldAndDecrementStock(@Param("id") Long id,@Param("qty") Integer qty);
+
+    @Modifying
+    @Transactional
+    @Query("UPDATE ProductEntity p SET " +"p.averageRating = :rating, " +
+            "p.totalReviews = :totalReviews " +"WHERE p.id = :id")
+    void updateRating(@Param("id") Long id,@Param("rating") Double rating,@Param("totalReviews") Integer totalReviews);
+}

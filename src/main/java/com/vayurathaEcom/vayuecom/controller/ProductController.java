@@ -1,0 +1,282 @@
+package com.vayurathaEcom.vayuecom.controller;
+
+import com.vayurathaEcom.vayuecom.DTO.request.*;
+import com.vayurathaEcom.vayuecom.DTO.response.ApiResponseDto;
+import com.vayurathaEcom.vayuecom.component.FileExportImportService;
+import com.vayurathaEcom.vayuecom.enums.ExportType;
+import com.vayurathaEcom.vayuecom.service.ProductService;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+import tools.jackson.databind.ObjectMapper;
+
+import java.util.List;
+
+@RestController
+@RequestMapping("/api/v1/products")
+@RequiredArgsConstructor
+@Slf4j
+@SecurityRequirement(name = "bearerAuth")
+public class ProductController {
+    private final ProductService productService;
+    private final FileExportImportService fileService;
+    private final ObjectMapper objectMapper;
+
+    @PostMapping(
+            consumes = MediaType
+                    .MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ApiResponseDto<?>>
+    create(
+            @RequestPart("data") String dataJson,
+            @RequestPart(value = "mainImage",
+                    required = false)
+            MultipartFile mainImage,
+            @RequestPart(value = "images",
+                    required = false)
+            List<MultipartFile> images) {
+
+        ProductRequestDTO dto = parse(dataJson, ProductRequestDTO.class);
+        return ResponseEntity.status(HttpStatus.CREATED).body(productService.createProduct(dto, mainImage, images));
+    }
+
+    @PutMapping(value = "/{id}",
+            consumes = MediaType
+                    .MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ApiResponseDto<?>> update(
+            @PathVariable Long id,
+            @RequestPart("data") String dataJson,
+            @RequestPart(value = "mainImage",required = false)
+            MultipartFile mainImage,
+            @RequestPart(value = "images",required = false)
+            List<MultipartFile> images
+    ) {
+
+        ProductRequestDTO dto = parse(
+                dataJson, ProductRequestDTO.class
+        );
+        return ResponseEntity.ok(productService.updateProduct(id, dto, mainImage, images));
+    }
+
+    // ── DELETE ──
+    @DeleteMapping("/{id}")
+    public ResponseEntity<ApiResponseDto<?>>
+    delete(@PathVariable Long id) {
+        return ResponseEntity.ok(productService.deleteProduct(id));
+    }
+
+    @GetMapping
+    public ResponseEntity<ApiResponseDto<?>> getAll(
+            @RequestParam(required = false)
+            Long userId
+    ) {
+        return ResponseEntity.ok(productService.getAllProducts(userId));
+    }
+
+    @GetMapping("/{id}")
+    public ResponseEntity<ApiResponseDto<?>> getById(
+            @PathVariable Long id,
+            @RequestParam(required = false)
+            Long userId
+    ) {
+        return ResponseEntity.ok(productService.getProductById(id, userId));
+    }
+
+    // ── UPDATE STOCK ──
+    @PatchMapping("/{id}/stock")
+    public ResponseEntity<ApiResponseDto<?>>
+    updateStock(
+            @PathVariable Long id,
+            @Valid @RequestBody
+            UpdateStockRequest request
+    ) {
+        return ResponseEntity.ok(productService.updateStock(id, request));
+    }
+
+    // ── ADD REVIEW ──
+    @PostMapping("/{productId}/reviews")
+    public ResponseEntity<ApiResponseDto<?>>
+    addReview(
+            @PathVariable Long productId,
+            @Valid @RequestBody
+            ProductReviewRequest request
+    ) {
+        return ResponseEntity
+                .status(HttpStatus.CREATED)
+                .body(productService.addReview(
+                        productId, request));
+    }
+
+    // ── ADMIN EDIT REVIEW ──
+    @PatchMapping("/reviews/{reviewId}")
+    public ResponseEntity<ApiResponseDto<?>>
+    editReview(
+            @PathVariable Long reviewId,
+            @RequestBody
+            AdminReviewEditRequest request
+    ) {
+        return ResponseEntity.ok(
+                productService.editReview(
+                        reviewId, request));
+    }
+
+    // ── GET REVIEWS ──
+    @GetMapping("/{productId}/reviews")
+    public ResponseEntity<ApiResponseDto<?>>
+    getReviews(
+            @PathVariable Long productId) {
+        return ResponseEntity.ok(
+                productService.getProductReviews(
+                        productId));
+    }
+
+    // ── DELETE REVIEW ──
+    @DeleteMapping("/reviews/{reviewId}")
+    public ResponseEntity<ApiResponseDto<?>>
+    deleteReview(
+            @PathVariable Long reviewId) {
+        return ResponseEntity.ok(
+                productService.deleteReview(reviewId));
+    }
+
+    // ── PLACE ORDER ──
+    @PostMapping("/orders")
+    public ResponseEntity<ApiResponseDto<?>>
+    placeOrder(
+            @Valid @RequestBody
+            PlaceOrderRequest request
+    ) {
+        return ResponseEntity
+                .status(HttpStatus.CREATED)
+                .body(productService.placeOrder(request));
+    }
+
+    // ── USER ORDERS ──
+    @GetMapping("/orders/user/{userId}")
+    public ResponseEntity<ApiResponseDto<?>>
+    getUserOrders(
+            @PathVariable Long userId) {
+        return ResponseEntity.ok(productService.getUserOrders(userId));
+    }
+
+    // ── ORDER BY ID ──
+    @GetMapping("/orders/{orderId}")
+    public ResponseEntity<ApiResponseDto<?>>
+    getOrderById(
+            @PathVariable Long orderId) {
+        return ResponseEntity.ok(productService.getOrderById(orderId));
+    }
+
+    // ── ALL ORDERS (Admin) ──
+    @GetMapping("/orders")
+    public ResponseEntity<ApiResponseDto<?>>
+    getAllOrders() {
+        return ResponseEntity.ok(productService.getAllOrders());
+    }
+
+    // ── UPDATE ORDER STATUS (Admin) ──
+    @PatchMapping("/orders/{orderId}/status")
+    public ResponseEntity<ApiResponseDto<?>>
+    updateOrderStatus(
+            @PathVariable Long orderId,
+            @Valid @RequestBody
+            UpdateOrderStatusRequest request
+    ) {
+        return ResponseEntity.ok(
+                productService.updateOrderStatus(
+                        orderId, request));
+    }
+
+    // ── ORDER TRACKING ──
+    @GetMapping("/orders/{orderId}/tracking")
+    public ResponseEntity<ApiResponseDto<?>>
+    getTracking(
+            @PathVariable Long orderId
+    ) {
+        return ResponseEntity.ok(
+                productService.getOrderTracking(
+                        orderId));
+    }
+
+    // ── EXPORT BUYERS (Admin) ──
+    @GetMapping("/orders/export/buyers")
+    public ResponseEntity<byte[]> exportBuyers(
+            @RequestParam ExportType exportType) {
+        var data = productService.exportBuyers(exportType);
+        return buildExportResponse(
+                data, exportType, "buyers_report");
+    }
+
+    // ── EXPORT ORDERS (Admin) ──
+    @GetMapping("/orders/export/orders")
+    public ResponseEntity<byte[]> exportOrders(
+            @RequestParam ExportType exportType) {
+        var data = productService.exportOrders(exportType);
+        return buildExportResponse(
+                data, exportType, "orders_report");
+    }
+
+    @GetMapping("/new-arrivals")
+    public ResponseEntity<ApiResponseDto<?>> getNewArrivals(@RequestParam(required = false) Long userId) {
+        return ResponseEntity.ok(productService.getNewArrivals(userId));
+    }
+
+    @PatchMapping("/{id}/new-arrival")
+    public ResponseEntity<ApiResponseDto<?>>
+    markNewArrival(
+            @PathVariable Long id,
+            @RequestParam(defaultValue = "30")
+            Integer days) {
+        return ResponseEntity.ok(
+                productService.markAsNewArrival(id, days));
+    }
+
+    @DeleteMapping("/{id}/new-arrival")
+    public ResponseEntity<ApiResponseDto<?>>
+    removeNewArrival(
+            @PathVariable Long id) {
+        return ResponseEntity.ok(
+                productService.removeFromNewArrival(id));
+    }
+
+    // ── Helpers ──
+    private ResponseEntity<byte[]> buildExportResponse(
+            java.io.ByteArrayInputStream data,
+            ExportType exportType,
+            String baseName) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.add(
+                HttpHeaders.CONTENT_DISPOSITION,
+                "attachment; filename=" +
+                        fileService.getFilename(
+                                exportType, baseName));
+        headers.add(
+                HttpHeaders.CONTENT_TYPE,
+                fileService.getContentType(exportType));
+        try {
+            return ResponseEntity.ok()
+                    .headers(headers)
+                    .body(data.readAllBytes());
+        } catch (Exception e) {
+            throw new RuntimeException(
+                    "Export failed");
+        }
+    }
+
+    private <T> T parse(
+            String json, Class<T> clazz) {
+        try {
+            return objectMapper.readValue(
+                    json, clazz);
+        } catch (Exception e) {
+            throw new RuntimeException(
+                    "Invalid JSON: " + e.getMessage());
+        }
+    }
+}

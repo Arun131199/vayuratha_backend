@@ -1,0 +1,919 @@
+package com.vayurathaEcom.vayuecom.serviceImpl;
+
+import com.cloudinary.Api;
+import com.vayurathaEcom.vayuecom.DTO.request.*;
+import com.vayurathaEcom.vayuecom.DTO.response.*;
+import com.vayurathaEcom.vayuecom.component.FileExportImportService;
+import com.vayurathaEcom.vayuecom.enitity.*;
+import com.vayurathaEcom.vayuecom.enums.*;
+import com.vayurathaEcom.vayuecom.repository.*;
+import com.vayurathaEcom.vayuecom.service.CloudinaryService;
+import com.vayurathaEcom.vayuecom.service.ProductService;
+
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.io.ByteArrayInputStream;
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+
+@Service
+@Slf4j
+@RequiredArgsConstructor
+public class ProductServiceImpl implements ProductService {
+    private final ProductRepository productRepo;
+    private final ProductReviewRepository reviewRepo;
+    private final OrderRepository orderRepo;
+    private final OrderTrackingRepository trackingRepo;
+    private final WishlistRepository wishlistRepo;
+    private final CartRepository cartRepo;
+    private final CloudinaryService cloudinary;
+    private final CloudinaryServiceImpl cloudinaryImpl;
+    private final FileExportImportService fileService;
+
+    private static final String FOLDER = "products";
+
+
+    @Override
+    @Transactional
+    public ApiResponseDto<?> createProduct(ProductRequestDTO dto, MultipartFile mainImage, List<MultipartFile> images) {
+        if (productRepo.existsByProductName(
+                dto.getProductName())) {
+            return error(409,
+                    "Product name already exists");
+        }
+
+        String mainImageUrl = null;
+        if (mainImage != null &&
+                !mainImage.isEmpty()) {
+            mainImageUrl = cloudinary
+                    .uploadFile(mainImage, FOLDER);
+        }
+
+        List<String> imageUrls =
+                (images != null && !images.isEmpty())
+                        ? cloudinary.uploadFiles(
+                        images, FOLDER)
+                        : List.of();
+
+        long count = productRepo.count() + 1;
+        String productId = String.format(
+                "PRD%04d", count);
+
+        LocalDateTime now = LocalDateTime.now();
+        int newArrivalDays =
+                dto.getNewArrivalDays() != null
+                        ? dto.getNewArrivalDays() : 30;
+
+        LocalDateTime newArrivalUntil = null;
+        if (dto.isNewArrival()) {
+            newArrivalUntil = now.plusDays(
+                    newArrivalDays);
+        }
+
+        ProductEntity product =
+                ProductEntity.builder()
+                        .productId(productId)
+                        .productName(dto.getProductName())
+                        .description(dto.getDescription())
+                        .price(dto.getPrice())
+                        .discountPrice(dto.getDiscountPrice())
+                        .stock(dto.getStock())
+                        .category(dto.getCategory())
+                        .brand(dto.getBrand())
+                        .mainImage(mainImageUrl)
+                        .images(imageUrls)
+                        .highlights(dto.getHighlights())
+                        .specifications(
+                                dto.getSpecifications())
+                        .isFeatured(dto.isFeatured())
+                        .isActive(true)
+                        // ✅ New arrival fields
+                        .isNewArrival(dto.isNewArrival())
+                        .arrivedAt(dto.isNewArrival() ? now : null)
+                        .newArrivalUntil(newArrivalUntil)
+                        .build();
+
+        ProductEntity saved =
+                productRepo.save(product);
+
+        log.info("Product created: {} | NewArrival: {}",
+                productId, dto.isNewArrival());
+
+        return success(201,
+                "Product created successfully" +
+                        (dto.isNewArrival()
+                                ? " and added to New Arrivals!"
+                                : ""),
+                toProductResponse(saved, null));
+    }
+
+    @Override
+    @Transactional
+    public ApiResponseDto<?> updateProduct(Long id, ProductRequestDTO dto, MultipartFile mainImage, List<MultipartFile> images) {
+        ProductEntity product =
+                productRepo.findById(id).orElse(null);
+
+        if (product == null) {
+            return error(404, "Product not found");
+        }
+
+        if (mainImage != null &&
+                !mainImage.isEmpty()) {
+            if (product.getMainImage() != null) {
+                cloudinary.deleteFile(
+                        cloudinaryImpl.extractPublicId(
+                                product.getMainImage()));
+            }
+            product.setMainImage(
+                    cloudinary.uploadFile(
+                            mainImage, FOLDER));
+        }
+
+        if (images != null &&
+                !images.isEmpty()) {
+            if (product.getImages() != null) {
+                cloudinary.deleteFiles(
+                        product.getImages().stream()
+                                .map(cloudinaryImpl
+                                        ::extractPublicId)
+                                .filter(Objects::nonNull)
+                                .toList());
+            }
+            product.setImages(
+                    cloudinary.uploadFiles(
+                            images, FOLDER));
+        }
+
+        product.setProductName(dto.getProductName());
+        product.setDescription(dto.getDescription());
+        product.setPrice(dto.getPrice());
+        product.setDiscountPrice(
+                dto.getDiscountPrice());
+        product.setStock(dto.getStock());
+        product.setCategory(dto.getCategory());
+        product.setBrand(dto.getBrand());
+        product.setHighlights(dto.getHighlights());
+        product.setSpecifications(
+                dto.getSpecifications());
+        product.setFeatured(dto.isFeatured());
+
+        ProductEntity updated =
+                productRepo.save(product);
+
+        return success(200,
+                "Product updated successfully",
+                toProductResponse(updated, null));
+    }
+
+    @Override
+    @Transactional
+    public ApiResponseDto<?> deleteProduct(Long id) {
+        ProductEntity product =
+                productRepo.findById(id).orElse(null);
+
+        if (product == null) {
+            return error(404, "Product not found");
+        }
+
+        product.setActive(false);
+        productRepo.save(product);
+
+        return success(200,
+                "Product '" + product.getProductName()
+                        + "' deactivated", null);
+    }
+
+    @Override
+    @Transactional
+    public ApiResponseDto<?> getAllProducts(Long userId) {
+        List<ProductEntity> products =
+                productRepo.findAll().stream()
+                        .filter(ProductEntity::isActive)
+                        .toList();
+
+        if (products.isEmpty()) {
+            return error(404, "No products found");
+        }
+
+        return success(200,
+                "Products: " + products.size(),
+                products.stream()
+                        .map(p -> toProductResponse(
+                                p, userId))
+                        .toList());
+    }
+
+    @Override
+    @Transactional
+    public ApiResponseDto<?> getProductById(Long id, Long userId) {
+        ProductEntity product =
+                productRepo.findById(id).orElse(null);
+
+        if (product == null) {
+            return error(404, "Product not found");
+        }
+
+        return success(200,
+                "Product found",
+                toProductResponse(product, userId));
+    }
+
+    @Override
+    @Transactional
+    public ApiResponseDto<?> updateStock(Long id, UpdateStockRequest request) {
+        ProductEntity product = productRepo.findById(id).orElse(null);
+        if (product == null) {
+            return error(404, "Product not found");
+        }
+
+        int oldStock = product.getStock();
+        productRepo.updateStock(id, request.getStock());
+
+        product.setStock(request.getStock());
+
+        log.info("Stock updated: {} {} → {}",
+                product.getProductId(),
+                oldStock, request.getStock());
+
+        return success(200,
+                "Stock updated: " + oldStock +
+                        " → " + request.getStock(),
+                java.util.Map.of(
+                        "productId", product.getProductId(),
+                        "productName", product.getProductName(),
+                        "previousStock", oldStock,
+                        "currentStock", request.getStock(),
+                        "inStock", request.getStock() > 0
+                ));
+    }
+
+    @Override
+    @Transactional
+    public ApiResponseDto<?> addReview(Long productId, ProductReviewRequest request) {
+        ProductEntity product =
+                productRepo.findById(productId)
+                        .orElse(null);
+
+        if (product == null) {
+            return error(404, "Product not found");
+        }
+
+        if (reviewRepo.existsByUserIdAndProductId(
+                request.getUserId(), productId)) {
+            return error(409,
+                    "You already reviewed this product");
+        }
+
+        ProductReview review =
+                ProductReview.builder()
+                        .userId(request.getUserId())
+                        .userName(request.getUserName())
+                        .userEmail(request.getUserEmail())
+                        .product(product)
+                        .rating(request.getRating())
+                        .review(request.getReview())
+                        .isVerified(false)
+                        .isVisible(true)
+                        .build();
+
+        reviewRepo.save(review);
+
+        // Update product rating
+        updateProductRating(productId);
+
+        return success(201,
+                "Review added successfully",
+                toReviewResponse(review));
+    }
+
+    @Override
+    @Transactional
+    public ApiResponseDto<?> editReview(Long reviewId, AdminReviewEditRequest request) {
+        ProductReview review =
+                reviewRepo.findById(reviewId)
+                        .orElse(null);
+
+        if (review == null) {
+            return error(404, "Review not found");
+        }
+
+        if (request.getReview() != null) {
+            review.setReview(request.getReview());
+        }
+        if (request.getAdminReply() != null) {
+            review.setAdminReply(
+                    request.getAdminReply());
+        }
+        if (request.getIsVisible() != null) {
+            review.setVisible(
+                    request.getIsVisible());
+        }
+        if (request.getIsVerified() != null) {
+            review.setVerified(
+                    request.getIsVerified());
+        }
+
+        reviewRepo.save(review);
+
+        // Update product rating if visibility changed
+        updateProductRating(
+                review.getProduct().getId());
+
+        return success(200,
+                "Review updated successfully",
+                toReviewResponse(review));
+    }
+
+    @Override
+    @Transactional
+    public ApiResponseDto<?> getProductReviews(Long productId) {
+        List<ProductReview> reviews =
+                reviewRepo
+                        .findByProductIdAndIsVisibleTrue(
+                                productId);
+
+        return success(200,
+                "Reviews: " + reviews.size(),
+                reviews.stream()
+                        .map(this::toReviewResponse)
+                        .toList());
+    }
+
+    @Override
+    public ApiResponseDto<?> deleteReview(Long reviewId) {
+        ProductReview review =
+                reviewRepo.findById(reviewId)
+                        .orElse(null);
+
+        if (review == null) {
+            return error(404, "Review not found");
+        }
+
+        Long productId = review.getProduct().getId();
+        reviewRepo.delete(review);
+        updateProductRating(productId);
+
+        return success(200,
+                "Review deleted", null);
+    }
+
+    @Override
+    public ApiResponseDto<?> placeOrder(PlaceOrderRequest request) {
+        List<OrderItemValidated> validatedItems =
+                new ArrayList<>();
+        BigDecimal total = BigDecimal.ZERO;
+
+        for (var itemReq : request.getItems()) {
+            ProductEntity product =
+                    productRepo.findById(
+                                    itemReq.getProductId())
+                            .orElse(null);
+
+            if (product == null) {
+                return error(404,
+                        "Product not found: ID " +
+                                itemReq.getProductId());
+            }
+
+            if (!product.isActive()) {
+                return error(400,
+                        "Product '" +
+                                product.getProductName() +
+                                "' is not available");
+            }
+
+            if (product.getStock() < itemReq.getQuantity()) {
+                return error(400,
+                        "Insufficient stock for '" +
+                                product.getProductName() +
+                                "'. Available: " +
+                                product.getStock() +
+                                ", Requested: " +
+                                itemReq.getQuantity());
+            }
+
+            BigDecimal price =
+                    product.getDiscountPrice() != null
+                            ? product.getDiscountPrice()
+                            : product.getPrice();
+
+            BigDecimal itemTotal = price.multiply(
+                    BigDecimal.valueOf(
+                            itemReq.getQuantity()));
+
+            total = total.add(itemTotal);
+
+            validatedItems.add(new OrderItemValidated(
+                    product, itemReq.getQuantity(),
+                    price, itemTotal));
+        }
+        PaymentStatus paymentStatus;
+        OrderStatus orderStatus;
+        String trackingDesc;
+        TrackingStatus trackingStatus;
+
+        if (request.getPaymentType() ==
+                PaymentType.CASH_ON_DELIVERY) {
+            paymentStatus = PaymentStatus.PENDING;
+            orderStatus = OrderStatus.CONFIRMED;
+            trackingDesc =
+                    "Order confirmed. " +
+                            "Pay on delivery ₹" + total;
+            trackingStatus =
+                    TrackingStatus.PAYMENT_CONFIRMED;
+
+        } else {
+            if (request.getPaymentId() == null ||
+                    request.getPaymentId().isBlank()) {
+                return error(400,
+                        "Payment ID is required for " +
+                                request.getPaymentType() +
+                                " payment");
+            }
+            paymentStatus = PaymentStatus.SUCCESS;
+            orderStatus = OrderStatus.CONFIRMED;
+            trackingDesc =
+                    "Payment received via " +
+                            request.getPaymentType().name()
+                                    .replace("_", " ") +
+                            ". Order confirmed!";
+            trackingStatus =
+                    TrackingStatus.PAYMENT_CONFIRMED;
+        }
+
+        long count = orderRepo.count() + 1;
+        String orderId = String.format(
+                "ORD%06d", count);
+
+        Order order = Order.builder()
+                .orderId(orderId)
+                .userId(request.getUserId())
+                .customerName(request.getCustomerName())
+                .customerEmail(request.getCustomerEmail())
+                .customerMobile(
+                        request.getCustomerMobile())
+                .address(request.getAddress())
+                .city(request.getCity())
+                .state(request.getState())
+                .postalCode(request.getPostalCode())
+                .totalAmount(total)
+                .paymentType(request.getPaymentType())
+                .paymentId(request.getPaymentId())
+                .paymentReference(
+                        request.getPaymentReference())
+                .paymentStatus(paymentStatus)
+                .orderStatus(orderStatus)
+                .specialInstructions(
+                        request.getSpecialInstructions())
+                .build();
+
+        Order savedOrder = orderRepo.save(order);
+
+        List<OrderItem> orderItems = new ArrayList<>();
+        for (var v : validatedItems) {
+            orderItems.add(OrderItem.builder()
+                    .order(savedOrder)
+                    .product(v.product())
+                    .quantity(v.quantity())
+                    .unitPrice(v.unitPrice())
+                    .totalPrice(v.totalPrice())
+                    .build());
+        }
+        savedOrder.setItems(orderItems);
+        orderRepo.save(savedOrder);
+
+        for (var v : validatedItems) {
+            productRepo
+                    .incrementSoldAndDecrementStock(
+                            v.product().getId(),
+                            v.quantity());
+
+            log.info("Stock deducted: {} qty={}",
+                    v.product().getProductId(),
+                    v.quantity());
+        }
+
+        addTracking(savedOrder,
+                TrackingStatus.ORDER_PLACED,
+                "Order placed successfully",
+                request.getCity());
+
+        addTracking(savedOrder,
+                trackingStatus,
+                trackingDesc,
+                request.getCity());
+
+        log.info("Order created: {} | Payment: {} | {}",
+                orderId,
+                request.getPaymentType(),
+                paymentStatus);
+
+
+
+        return success(201,
+                buildSuccessMessage(
+                        request.getPaymentType(),
+                        orderId, total),
+                toOrderResponse(savedOrder));
+    }
+
+    @Override
+    public ApiResponseDto<?> getUserOrders(Long userId) {
+        List<Order> orders =
+                orderRepo
+                        .findByUserIdOrderByOrderedAtDesc(
+                                userId);
+
+        if (orders.isEmpty()) {
+            return success(200,
+                    "No orders found", List.of());
+        }
+
+        return success(200,
+                "Orders: " + orders.size(),
+                orders.stream()
+                        .map(this::toOrderResponse)
+                        .toList());
+    }
+
+    @Override
+    public ApiResponseDto<?> getOrderById(Long orderId) {
+        Order order = orderRepo
+                .findById(orderId).orElse(null);
+
+        if (order == null) {
+            return error(404, "Order not found");
+        }
+
+        return success(200,
+                "Order found",
+                toOrderResponse(order));
+    }
+
+    @Override
+    public ApiResponseDto<?> getAllOrders() {
+        List<Order> orders = orderRepo.findAll();
+        return success(200,
+                "Total orders: " + orders.size(),
+                orders.stream()
+                        .map(this::toOrderResponse)
+                        .toList());
+    }
+
+    @Override
+    public ApiResponseDto<?> updateOrderStatus(Long orderId, UpdateOrderStatusRequest request) {
+        Order order = orderRepo
+                .findById(orderId).orElse(null);
+
+        if (order == null) {
+            return error(404, "Order not found");
+        }
+
+        OrderStatus old = order.getOrderStatus();
+        order.setOrderStatus(request.getOrderStatus());
+        orderRepo.save(order);
+
+        // Add tracking
+        if (request.getTrackingStatus() != null) {
+            addTracking(order,
+                    request.getTrackingStatus(),
+                    request.getTrackingDescription(),
+                    request.getTrackingLocation());
+        }
+
+        log.info("Order status: {} {} → {}",
+                order.getOrderId(), old,
+                request.getOrderStatus());
+
+        return success(200,
+                "Order status updated: " + old +
+                        " → " + request.getOrderStatus(),
+                toOrderResponse(order));
+    }
+
+    @Override
+    public ApiResponseDto<?> getOrderTracking(Long orderId) {
+        Order order = orderRepo
+                .findById(orderId).orElse(null);
+
+        if (order == null) {
+            return error(404, "Order not found");
+        }
+
+        List<OrderTracking> tracking =
+                trackingRepo
+                        .findByOrderIdOrderByUpdatedAtDesc(
+                                orderId);
+
+        return success(200,
+                "Tracking for " + order.getOrderId(),
+                tracking.stream()
+                        .map(t -> TrackingResponse.builder()
+                                .status(t.getStatus())
+                                .description(t.getDescription())
+                                .location(t.getLocation())
+                                .updatedAt(t.getUpdatedAt())
+                                .build())
+                        .toList());
+    }
+
+    @Override
+    public ByteArrayInputStream exportBuyers(ExportType exportType) {
+        List<Order> orders = orderRepo
+                .findByOrderStatus(
+                        OrderStatus.DELIVERED);
+
+        if (orders.isEmpty()) {
+            throw new RuntimeException(
+                    "No buyers data found");
+        }
+
+        return fileService.export(
+                orders,
+                exportType,
+                "VAYURATHA PRIVATE LIMITED",
+                "Buyers Report",
+                Order.class);
+    }
+
+    @Override
+    public ByteArrayInputStream exportOrders(ExportType exportType) {
+        List<Order> orders = orderRepo.findAll();
+
+
+        return fileService.export(
+                orders,
+                exportType,
+                "VAYURATHA PRIVATE LIMITED",
+                "Orders Report",
+                Order.class);
+    }
+
+    @Override
+    public ApiResponseDto<?> getNewArrivals(Long userId) {
+        LocalDateTime now = LocalDateTime.now();
+
+        List<ProductEntity> newArrivals = productRepo
+                        .findByIsNewArrivalTrueAndIsActiveTrueAndNewArrivalUntilAfter(
+                                now);
+
+        if (newArrivals.isEmpty()) {
+            return success(200,
+                    "No new arrivals found",
+                    List.of());
+        }
+
+        List<ProductEntity> sorted = newArrivals.stream()
+                .sorted((a, b) -> b.getArrivedAt()
+                        .compareTo(a.getArrivedAt()))
+                .toList();
+
+        return success(200,
+                "New arrivals: " + sorted.size(),
+                sorted.stream()
+                        .map(p -> toProductResponse(p, userId))
+                        .toList());
+    }
+
+    @Override
+    public ApiResponseDto<?> markAsNewArrival(Long id, Integer days) {
+        ProductEntity product = productRepo.findById(id).orElse(null);
+
+        if (product == null) {
+            return error(404, "Product not found");
+        }
+
+        int newArrivalDays =
+                days != null ? days : 30;
+
+        LocalDateTime now = LocalDateTime.now();
+
+        product.setNewArrival(true);
+        product.setArrivedAt(now);
+        product.setNewArrivalUntil(
+                now.plusDays(newArrivalDays));
+
+        productRepo.save(product);
+
+        log.info("New arrival marked: {} for {} days",
+                product.getProductId(), newArrivalDays);
+
+        return success(200,
+                "'" + product.getProductName() +
+                        "' marked as new arrival for " +
+                        newArrivalDays + " days",
+                toProductResponse(product, null));
+    }
+
+    @Override
+    public ApiResponseDto<?> removeFromNewArrival(Long id) {
+        ProductEntity product =
+                productRepo.findById(id).orElse(null);
+
+        if (product == null) {
+            return error(404, "Product not found");
+        }
+
+        product.setNewArrival(false);
+        product.setNewArrivalUntil(null);
+
+        productRepo.save(product);
+
+        return success(200,
+                "'" + product.getProductName() +
+                        "' removed from new arrivals",
+                toProductResponse(product, null));
+    }
+
+    private void addTracking(
+            Order order,
+            TrackingStatus status,
+            String description,
+            String location) {
+
+        OrderTracking tracking =
+                OrderTracking.builder()
+                        .order(order)
+                        .status(status)
+                        .description(description)
+                        .location(location)
+                        .build();
+
+        trackingRepo.save(tracking);
+    }
+
+    private void updateProductRating(Long productId) {
+        Double avg = reviewRepo
+                .getAverageRating(productId);
+        Integer total = reviewRepo
+                .getTotalReviews(productId);
+
+        productRepo.updateRating(
+                productId,
+                avg != null ? avg : 0.0,
+                total != null ? total : 0);
+    }
+
+    public ProductResponse toProductResponse(ProductEntity p, Long userId) {
+        boolean wishlisted = userId != null && wishlistRepo.existsByUserIdAndServiceEntity_Id(userId, p.getId());
+        boolean inCart = userId != null && cartRepo.existsByUserIdAndServiceId(userId, p.getId());
+
+        boolean isNewArrival = p.isNewArrival() && p.getNewArrivalUntil() != null && p.getNewArrivalUntil()
+                                .isAfter(LocalDateTime.now());
+
+        return ProductResponse.builder()
+                .id(p.getId())
+                .productId(p.getProductId())
+                .productName(p.getProductName())
+                .description(p.getDescription())
+                .price(p.getPrice())
+                .discountPrice(p.getDiscountPrice())
+                .stock(p.getStock())
+                .inStock(p.getStock() > 0)
+                .category(p.getCategory())
+                .brand(p.getBrand())
+                .mainImage(p.getMainImage())
+                .images(p.getImages())
+                .highlights(p.getHighlights())
+                .specifications(p.getSpecifications())
+                .isFeatured(p.isFeatured())
+                .averageRating(p.getAverageRating())
+                .totalReviews(p.getTotalReviews())
+                .totalSold(p.getTotalSold())
+                .createdAt(p.getCreatedAt())
+                .isNewArrival(isNewArrival)
+                .arrivedAt(p.getArrivedAt())
+                .newArrivalUntil(p.getNewArrivalUntil())
+                .isWishlisted(wishlisted)
+                .isInCart(inCart)
+                .build();
+    }
+
+    private ProductReviewResponse toReviewResponse(ProductReview r) {
+        return ProductReviewResponse.builder()
+                .id(r.getId())
+                .userId(r.getUserId())
+                .userName(r.getUserName())
+                .userEmail(r.getUserEmail())
+                .rating(r.getRating())
+                .review(r.getReview())
+                .adminReply(r.getAdminReply())
+                .isVerified(r.isVerified())
+                .isVisible(r.isVisible())
+                .createdAt(r.getCreatedAt())
+                .build();
+    }
+
+    private OrderResponse toOrderResponse(Order o) {
+        List<TrackingResponse> tracking =
+                trackingRepo
+                        .findByOrderIdOrderByUpdatedAtDesc(
+                                o.getId())
+                        .stream()
+                        .map(t -> TrackingResponse.builder()
+                                .status(t.getStatus())
+                                .description(t.getDescription())
+                                .location(t.getLocation())
+                                .updatedAt(t.getUpdatedAt())
+                                .build())
+                        .toList();
+
+        List<OrderItemResponse> items =
+                o.getItems() != null
+                        ? o.getItems().stream()
+                          .map(i ->
+                                  OrderItemResponse.builder()
+                                  .productId(
+                                          i.getProduct()
+                                          .getId())
+                                  .productName(
+                                          i.getProduct()
+                                          .getProductName())
+                                  .productImage(
+                                          i.getProduct()
+                                          .getMainImage())
+                                  .quantity(i.getQuantity())
+                                  .unitPrice(i.getUnitPrice())
+                                  .totalPrice(
+                                          i.getTotalPrice())
+                                  .build())
+                          .toList()
+                        : List.of();
+
+        return OrderResponse.builder()
+                .id(o.getId())
+                .orderId(o.getOrderId())
+                .userId(o.getUserId())
+                .customerName(o.getCustomerName())
+                .customerEmail(o.getCustomerEmail())
+                .customerMobile(o.getCustomerMobile())
+                .address(o.getAddress())
+                .city(o.getCity())
+                .state(o.getState())
+                .postalCode(o.getPostalCode())
+                .items(items)
+                .totalAmount(o.getTotalAmount())
+                .paymentId(o.getPaymentId())
+                .paymentStatus(o.getPaymentStatus())
+                .orderStatus(o.getOrderStatus())
+                .specialInstructions(
+                        o.getSpecialInstructions())
+                .tracking(tracking)
+                .orderedAt(o.getOrderedAt())
+                .build();
+    }
+
+    private ApiResponseDto<?> success(
+            int code, String msg, Object data) {
+        return ApiResponseDto.builder()
+                .success(true).statusCode(code)
+                .message(msg).data(data).build();
+    }
+
+    private ApiResponseDto<?> error(
+            int code, String msg) {
+        return ApiResponseDto.builder()
+                .success(false).statusCode(code)
+                .message(msg).build();
+    }
+
+    private record OrderItemValidated(
+            ProductEntity product,
+            Integer quantity,
+            BigDecimal unitPrice,
+            BigDecimal totalPrice) {}
+
+    private String buildSuccessMessage(
+            PaymentType type,
+            String orderId,
+            BigDecimal total) {
+        return switch (type) {
+            case CASH_ON_DELIVERY ->
+                    "Order " + orderId +
+                            " placed! Pay ₹" + total +
+                            " on delivery";
+            case UPI ->
+                    "Order " + orderId +
+                            " confirmed! UPI payment received";
+            case GOOGLE_PAY ->
+                    "Order " + orderId +
+                            " confirmed! Google Pay payment received";
+            case CREDIT_CARD, DEBIT_CARD ->
+                    "Order " + orderId +
+                            " confirmed! Card payment successful";
+            case NET_BANKING ->
+                    "Order " + orderId +
+                            " confirmed! Net banking payment done";
+            case WALLET ->
+                    "Order " + orderId +
+                            " confirmed! Wallet payment successful";
+        };
+    }
+}

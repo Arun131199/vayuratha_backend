@@ -1,0 +1,88 @@
+package com.vayurathaEcom.vayuecom.controller;
+
+import com.vayurathaEcom.vayuecom.DTO.request.GoogleAuthRequestDto;
+import com.vayurathaEcom.vayuecom.DTO.request.LoginRequestDto;
+import com.vayurathaEcom.vayuecom.DTO.request.RegisterRequestDto;
+import com.vayurathaEcom.vayuecom.DTO.response.ApiResponseDto;
+import com.vayurathaEcom.vayuecom.DTO.response.UserResponseDto;
+import com.vayurathaEcom.vayuecom.enitity.User;
+import com.vayurathaEcom.vayuecom.repository.UserRepository;
+import com.vayurathaEcom.vayuecom.service.AuthService;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
+@RestController
+@RequestMapping("/api/auth")
+@SecurityRequirement(name = "bearerAuth")
+@RequiredArgsConstructor
+public class AuthController {
+    private final AuthService authService;
+    private final UserRepository userRepository;
+
+    @PostMapping("/register")
+    public ResponseEntity<ApiResponseDto<?>> register(
+            @Valid @RequestBody RegisterRequestDto request){
+        return toResponseEntity(authService.register(request));
+    }
+
+    @PostMapping("/login")
+    public ResponseEntity<ApiResponseDto<?>> login(@Valid @RequestBody LoginRequestDto  request){
+        return toResponseEntity(authService.login(request));
+    }
+
+    @GetMapping("/users")
+    public ResponseEntity<ApiResponseDto<?>> getUsers(){
+        List<UserResponseDto> users = userRepository.findAll().stream()
+                .map(this::toUserResponseDto)
+                .toList();
+
+        ApiResponseDto<?> response = ApiResponseDto.builder()
+                .success(true)
+                .statusCode(200)
+                .message("Users fetched successfully")
+                .data(users)
+                .build();
+        return toResponseEntity(response);
+    }
+
+    private UserResponseDto toUserResponseDto(User user) {
+        return UserResponseDto.builder()
+                .id(user.getId())
+                .name(user.getName())
+                .email(user.getEmail())
+                .mobile(user.getMobile())
+                .profileImage(user.getProfileImage())
+                .authProvider(user.getAuthProvider())
+                .mobileVerified(user.getMobileVerified())
+                .emailVerified(user.getEmailVerified())
+                .active(user.getActive())
+                .createdAt(user.getCreatedAt())
+                .updatedAt(user.getUpdatedAt())
+                .build();
+    }
+
+
+    private ResponseEntity<ApiResponseDto<?>> toResponseEntity(ApiResponseDto<?> response) {
+        HttpStatus status = HttpStatus.resolve(response.getStatusCode() != null ? response.getStatusCode() : 200);
+        return ResponseEntity.status(status != null ? status : HttpStatus.INTERNAL_SERVER_ERROR).body(response);
+    }
+
+    @PostMapping("/google")
+    public ResponseEntity<ApiResponseDto<?>> googleAuth(@Valid @RequestBody GoogleAuthRequestDto  request){
+        return authService.googleAuth(request);
+    }
+
+    @GetMapping("/me")
+    public ApiResponseDto<?> getMyself() {
+        String email = SecurityContextHolder.getContext().getAuthentication().getName();
+        return ApiResponseDto.builder().success(true).message("Authenticated").data(email).build();
+    }
+
+}
