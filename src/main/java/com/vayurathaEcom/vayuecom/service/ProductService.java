@@ -21,7 +21,7 @@ public interface ProductService {
 
     ApiResponseDto<?> updateStock(Long id, UpdateStockRequest request);
 
-    ApiResponseDto<?> addReview(Long productId,ProductReviewRequest request);
+    ApiResponseDto<?> addReview(Long productId, ProductReviewRequest request, org.springframework.web.multipart.MultipartFile image);
 
     ApiResponseDto<?> editReview(Long reviewId,AdminReviewEditRequest request);
 
@@ -48,5 +48,11 @@ public interface ProductService {
     ApiResponseDto<?> getNewArrivals(Long userId);
     ApiResponseDto<?> markAsNewArrival(Long id, Integer days);
     ApiResponseDto<?> removeFromNewArrival(Long id);
+
+    ApiResponseDto<?> getProductStats();
+    ApiResponseDto<?> getArchivedProducts();
+    ApiResponseDto<?> restoreProduct(Long id);
+
+
 
 }

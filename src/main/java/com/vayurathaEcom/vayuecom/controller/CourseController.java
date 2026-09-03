@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import tools.jackson.databind.ObjectMapper;
 
+import java.io.ByteArrayInputStream;
 import java.util.List;
 
 @RestController
@@ -28,39 +29,28 @@ public class CourseController {
 
     // POST /api/courses
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ResponseEntity<ApiResponseDto<?>>
-    create(
+    public ResponseEntity<ApiResponseDto<?>> create(
             @RequestPart("data") String dataJson,
-            @RequestPart(value = "courseImage",
-                    required = false)
-            MultipartFile courseImage,
-            @RequestPart(value = "media",
-                    required = false)
-            List<MultipartFile> media
+            @RequestPart(value = "courseImage", required = false) MultipartFile courseImage,
+            @RequestPart(value = "media", required = false) List<MultipartFile> media
     ) {
-
         CourseRequestDTO dto = parseDto(dataJson, CourseRequestDTO.class);
-        return ResponseEntity.status(HttpStatus.CREATED).body(courseService.createCourse(dto, courseImage, media));
+        ApiResponseDto<?> response = courseService.createCourse(dto, courseImage, media);
+        HttpStatus status = HttpStatus.resolve(response.getStatusCode() != null ? response.getStatusCode() : 200);
+        return ResponseEntity.status(status != null ? status : HttpStatus.INTERNAL_SERVER_ERROR).body(response);
     }
 
-    @PutMapping(value = "/{id}",
-            consumes = MediaType
-                    .MULTIPART_FORM_DATA_VALUE
-    )
+    @PutMapping(value = "/{id}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ApiResponseDto<?>> update(
             @PathVariable Long id,
             @RequestPart("data") String dataJson,
-            @RequestPart(value = "courseImage",
-                    required = false)
-            MultipartFile courseImage,
-            @RequestPart(value = "media",
-                    required = false)
-            List<MultipartFile> media
+            @RequestPart(value = "courseImage", required = false) MultipartFile courseImage,
+            @RequestPart(value = "media", required = false) List<MultipartFile> media
     ) {
-
-        CourseRequestDTO dto = parseDto(
-                dataJson, CourseRequestDTO.class);
-        return ResponseEntity.ok(courseService.updateCourse(id, dto, courseImage, media));
+        CourseRequestDTO dto = parseDto(dataJson, CourseRequestDTO.class);
+        ApiResponseDto<?> response = courseService.updateCourse(id, dto, courseImage, media);
+        HttpStatus status = HttpStatus.resolve(response.getStatusCode() != null ? response.getStatusCode() : 200);
+        return ResponseEntity.status(status != null ? status : HttpStatus.INTERNAL_SERVER_ERROR).body(response);
     }
 
     @DeleteMapping("/{id}")
@@ -83,25 +73,22 @@ public class CourseController {
     }
 
     @PostMapping("/enroll")
-    public ResponseEntity<ApiResponseDto<?>>
-    enroll(@Valid @RequestBody CourseEnrollmentRequestDTO dto) {
+    public ResponseEntity<ApiResponseDto<?>> enroll(@Valid @RequestBody CourseEnrollmentRequestDTO dto) {
         return ResponseEntity.status(HttpStatus.CREATED).body(courseService.enroll(dto));
     }
 
     @GetMapping("/enrollments")
-    public ResponseEntity<ApiResponseDto<?>>
-    getAllEnrollments() {return ResponseEntity.ok(courseService.getAllEnrollments());
+    public ResponseEntity<ApiResponseDto<?>> getAllEnrollments() {
+        return ResponseEntity.ok(courseService.getAllEnrollments());
     }
 
     @GetMapping("/enrollments/{id}")
-    public ResponseEntity<ApiResponseDto<?>>
-    getEnrollmentById(@PathVariable Long id) {
+    public ResponseEntity<ApiResponseDto<?>> getEnrollmentById(@PathVariable Long id) {
         return ResponseEntity.ok(courseService.getEnrollmentById(id));
     }
 
     @GetMapping("/enrollments/user/{userId}")
-    public ResponseEntity<ApiResponseDto<?>>
-    getUserEnrollments(@PathVariable Long userId) {
+    public ResponseEntity<ApiResponseDto<?>> getUserEnrollments(@PathVariable Long userId) {
         return ResponseEntity.ok(courseService.getUserEnrollments(userId));
     }
 
@@ -124,7 +111,116 @@ public class CourseController {
     @GetMapping("/summary/{userId}")
     public ResponseEntity<ApiResponseDto<?>>
     getSummary(@PathVariable Long userId) {
+
         return ResponseEntity.ok(courseService.getUserCourseSummary(userId));
+    }
+
+    @GetMapping("/stats")
+    public ResponseEntity<ApiResponseDto<?>> getStats() {
+        return ResponseEntity.ok(courseService.getCourseStats());
+    }
+
+    @PostMapping(value = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ApiResponseDto<?>> importFile(@RequestParam("file") MultipartFile file) {
+        com.vayurathaEcom.vayuecom.component.imports.ImportResult<com.vayurathaEcom.vayuecom.enitity.CoursesEntity> result =
+                courseService.importCourses(file);
+
+        return ResponseEntity.ok(
+                ApiResponseDto.builder()
+                        .success(true)
+                        .statusCode(200)
+                        .message(String.format(
+                                "Import done. Success: %d, Failed: %d",
+                                result.getSuccessCount(),
+                                result.getFailedCount()))
+                        .data(result)
+                        .build());
+    }
+
+    @GetMapping("/archived")
+    public ResponseEntity<ApiResponseDto<?>> getArchived() {
+        return ResponseEntity.ok(courseService.getArchivedCourses());
+    }
+
+    @PatchMapping("/{id}/status")
+    public ResponseEntity<ApiResponseDto<?>> updateStatus(
+            @PathVariable Long id,
+            @RequestBody java.util.Map<String, String> body
+    ) {
+        String statusStr = body.get("status");
+        com.vayurathaEcom.vayuecom.enums.CourseStatus status;
+        try {
+            status = com.vayurathaEcom.vayuecom.enums.CourseStatus.valueOf(statusStr);
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(
+                    ApiResponseDto.builder()
+                            .success(false)
+                            .statusCode(400)
+                            .message("Invalid status value: " + statusStr)
+                            .build());
+        }
+        ApiResponseDto<?> response = courseService.updateCourseStatus(id, status);
+        HttpStatus resolved = HttpStatus.resolve(response.getStatusCode() != null ? response.getStatusCode() : 200);
+        return ResponseEntity.status(resolved != null ? resolved : HttpStatus.INTERNAL_SERVER_ERROR).body(response);
+    }
+
+    @PatchMapping("/{id}/archive")
+    public ResponseEntity<ApiResponseDto<?>> archive(@PathVariable Long id) {
+        ApiResponseDto<?> response = courseService.archiveCourse(id);
+        HttpStatus status = HttpStatus.resolve(response.getStatusCode() != null ? response.getStatusCode() : 200);
+        return ResponseEntity.status(status != null ? status : HttpStatus.INTERNAL_SERVER_ERROR).body(response);
+    }
+
+    @PatchMapping("/{id}/restore")
+    public ResponseEntity<ApiResponseDto<?>> restore(@PathVariable Long id) {
+        ApiResponseDto<?> response = courseService.restoreCourse(id);
+        HttpStatus status = HttpStatus.resolve(response.getStatusCode() != null ? response.getStatusCode() : 200);
+        return ResponseEntity.status(status != null ? status : HttpStatus.INTERNAL_SERVER_ERROR).body(response);
+    }
+
+    @GetMapping("/import/download-template")
+    public ResponseEntity<byte[]> downloadTemplate() {
+        String header = "CourseName,CourseCode,Description,Price,Category,Duration,Highlights,LearnContent\n";
+        String sample = "Drone Pilot Basics,CRS-PILOT-01,\"Learn to fly drones safely and confidently\",4999,Pilot Training,4 Weeks,\"Hands-on flying|Certification|Job assistance\",\"Basic controls|Safety rules|Weather awareness\"\n";
+
+        byte[] content = (header + sample).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+
+        return ResponseEntity.ok()
+                .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=course_import_template.csv")
+                .contentType(org.springframework.http.MediaType.parseMediaType("text/csv"))
+                .body(content);
+    }
+
+    @PostMapping("/export")
+    public ResponseEntity<byte[]> export(@RequestBody com.vayurathaEcom.vayuecom.DTO.request.CourseSearchRequest request) {
+        if (request.getExportType() == null) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).build();
+        }
+
+        ByteArrayInputStream data = courseService.exportCourses(request);
+
+        String filename = "courses_report." + switch (request.getExportType()) {
+            case EXCEL -> "xlsx";
+            case PDF -> "pdf";
+            case CSV -> "csv";
+        };
+
+        String contentType = switch (request.getExportType()) {
+            case EXCEL -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+            case PDF -> "application/pdf";
+            case CSV -> "text/csv";
+        };
+
+        org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
+        headers.add(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=" + filename);
+        headers.add(org.springframework.http.HttpHeaders.CONTENT_TYPE, contentType);
+        headers.add(org.springframework.http.HttpHeaders.CACHE_CONTROL, "no-cache, no-store, must-revalidate");
+
+        try {
+            return ResponseEntity.ok().headers(headers).body(data.readAllBytes());
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to export courses: " + e.getMessage());
+        }
     }
 
     private <T> T parseDto(String json, Class<T> clazz) {
@@ -132,9 +228,7 @@ public class CourseController {
             return objectMapper
                     .readValue(json, clazz);
         } catch (Exception e) {
-            throw new RuntimeException(
-                    "Invalid JSON: " +
-                            e.getMessage());
+            throw new RuntimeException("Invalid JSON: " +e.getMessage());
         }
     }
 }

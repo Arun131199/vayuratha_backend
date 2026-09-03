@@ -56,8 +56,8 @@ public class ServiceRequestDTO {
     @NotBlank(message =
             "Drone spec cannot be empty")
     private List<String> droneSpecific;
-
-
+    private String category;
+    private Boolean active;
     private String search;
 
     @Builder.Default

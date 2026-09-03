@@ -33,10 +33,8 @@ public class ServiceController {
     private final ObjectMapper objectMapper;
     private final FileExportImportService fileService;
 
-    private static final long MAX_IMAGE_SIZE =
-            5L * 1024 * 1024;   // 5MB
-    private static final long MAX_VIDEO_SIZE =
-            50L * 1024 * 1024;  // 50MB
+    private static final long MAX_IMAGE_SIZE = 5L * 1024 * 1024;   // 5MB
+    private static final long MAX_VIDEO_SIZE = 50L * 1024 * 1024;  // 50MB
     private static final int MAX_PHOTOS_COUNT = 10;
 
     private static final List<String>
@@ -51,37 +49,27 @@ public class ServiceController {
     );
 
 
-    @PostMapping(
-            consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ApiResponseDto<?>> create(
             @RequestPart("data") String dataJson,
-            @RequestPart(value = "serviceImage",
-                    required = false)
+            @RequestPart(value = "serviceImage", required = false)
             MultipartFile serviceImage,
-            @RequestPart(value = "photos",
-                    required = false)
-            List<MultipartFile> photos) {
+            @RequestPart(value = "photos", required = false)
+            List<MultipartFile> photos
+    ) {
 
         ServiceRequestDTO dto =parseDto(dataJson);
-
         if (serviceImage != null &&!serviceImage.isEmpty()) {
             ResponseEntity<ApiResponseDto<?>> err =validateImage(serviceImage,"Service image");
             if (err != null) return err;
         }
-
-        // 3. Validate photos
         if (photos != null && !photos.isEmpty()) {
-            ResponseEntity<ApiResponseDto<?>> err =
-                    validatePhotos(photos);
+            ResponseEntity<ApiResponseDto<?>> err = validatePhotos(photos);
             if (err != null) return err;
         }
 
        log.info("Creating service: {}",dto.getServiceName());
-
-        return ResponseEntity
-                .status(HttpStatus.CREATED)
-                .body(serivceServices.createService(
-                        dto, serviceImage, photos));
+        return ResponseEntity.status(HttpStatus.CREATED).body(serivceServices.createService(dto, serviceImage, photos));
     }
 
     @GetMapping
@@ -95,8 +83,39 @@ public class ServiceController {
             return badRequest(
                     "Invalid service ID");
         }
-
         return ResponseEntity.status(HttpStatus.OK).body(serivceServices.getServiceById(id));
+    }
+
+    @PostMapping(value = "/import", consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ApiResponseDto<?>> importFile(@RequestParam("file") MultipartFile file) {
+        com.vayurathaEcom.vayuecom.component.imports.ImportResult<com.vayurathaEcom.vayuecom.enitity.ServiceEntity> result =
+                serivceServices.importServices(file);
+
+        return ResponseEntity.ok(
+                ApiResponseDto.builder()
+                        .success(true)
+                        .statusCode(200)
+                        .message(String.format(
+                                "Import done. Success: %d, Failed: %d",
+                                result.getSuccessCount(),
+                                result.getFailedCount()))
+                        .data(result)
+                        .build());
+    }
+
+    @GetMapping("/import/download-template")
+    public ResponseEntity<byte[]> downloadTemplate(@RequestParam(defaultValue = "csv") String type) {
+        String header = "ServiceName,Category,AboutService,UseCases,TraditionalSpecific,DroneSpecific\n";
+        String sample = "Crop Spraying,Agriculture,\"Aerial crop spraying service\",\"Large farms|Small farms\",\"Manual labor|Tractor spraying\",\"Faster|Precise|Autonomous\"\n";
+
+        byte[] content = (header + sample).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        String filename = "service_import_template.csv";
+        String contentType = "text/csv";
+
+        return ResponseEntity.ok()
+                .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=" + filename)
+                .contentType(org.springframework.http.MediaType.parseMediaType(contentType))
+                .body(content);
     }
 
     @PutMapping(
@@ -177,6 +196,29 @@ public class ServiceController {
         }
     }
 
+    @GetMapping("/stats")
+    public ResponseEntity<ApiResponseDto<?>> getStats() {
+        return ResponseEntity.status(HttpStatus.OK).body(serivceServices.getServiceStats());
+    }
+
+    @GetMapping("/archived")
+    public ResponseEntity<ApiResponseDto<?>> getArchived() {
+        return ResponseEntity.status(HttpStatus.OK).body(serivceServices.getArchivedServices());
+    }
+
+    @PatchMapping("/{id}/restore")
+    public ResponseEntity<ApiResponseDto<?>> restore(@PathVariable Long id) {
+        ApiResponseDto<?> response = serivceServices.restoreService(id);
+        HttpStatus status = HttpStatus.resolve(response.getStatusCode());
+        return ResponseEntity.status(status != null ? status : HttpStatus.INTERNAL_SERVER_ERROR).body(response);
+    }
+
+    @DeleteMapping("/{id}/permanent")
+    public ResponseEntity<ApiResponseDto<?>> permanentDelete(@PathVariable Long id) {
+        ApiResponseDto<?> response = serivceServices.permanentlyDeleteService(id);
+        HttpStatus status = HttpStatus.resolve(response.getStatusCode());
+        return ResponseEntity.status(status != null ? status : HttpStatus.INTERNAL_SERVER_ERROR).body(response);
+    }
 
     private ServiceRequestDTO parseDto(String dataJson) {
         try {
@@ -226,35 +268,27 @@ public class ServiceController {
     private ResponseEntity<ApiResponseDto<?>>validatePhotos(List<MultipartFile> photos) {
 
         if (photos.size() > MAX_PHOTOS_COUNT) {
-            return badRequest(
-                    "Maximum " + MAX_PHOTOS_COUNT +
+            return badRequest("Maximum " + MAX_PHOTOS_COUNT +
                             " files allowed. " +
-                            "You uploaded: " + photos.size());
+                            "You uploaded: " + photos.size()
+            );
         }
 
         List<String> errors = new ArrayList<>();
 
-        for (int i = 0;
-             i < photos.size(); i++) {
-
+        for (int i = 0; i < photos.size(); i++) {
             MultipartFile file = photos.get(i);
-            String name =
-                    file.getOriginalFilename();
-            String contentType =
-                    file.getContentType();
-
+            String name = file.getOriginalFilename();
+            String contentType = file.getContentType();
             if (file.isEmpty()) {
-                errors.add("File " + (i + 1) +
-                        " (" + name + ") is empty");
+                errors.add("File " + (i + 1) + " (" + name + ") is empty");
                 continue;
             }
 
             boolean isImage = contentType != null &&
-                    ALLOWED_IMAGE_TYPES
-                            .contains(contentType);
+                    ALLOWED_IMAGE_TYPES.contains(contentType);
             boolean isVideo = contentType != null &&
-                    ALLOWED_VIDEO_TYPES
-                            .contains(contentType);
+                    ALLOWED_VIDEO_TYPES.contains(contentType);
 
             if (!isImage && !isVideo) {
                 errors.add(

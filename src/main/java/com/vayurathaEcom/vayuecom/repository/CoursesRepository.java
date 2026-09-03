@@ -19,6 +19,8 @@ public interface CoursesRepository extends JpaRepository<CoursesEntity,Long>, Jp
     boolean existsByCourseCode(String code);
     List<CoursesEntity> findByCourseStatus(CourseStatus status);
 
+    boolean existsByCourseId(String courseId);
+
     List<CoursesEntity> findByCourseIdIn(
             List<String> courseIds);
 

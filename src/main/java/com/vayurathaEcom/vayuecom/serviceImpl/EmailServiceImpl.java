@@ -1,7 +1,9 @@
 package com.vayurathaEcom.vayuecom.serviceImpl;
 
 import com.vayurathaEcom.vayuecom.service.EmailService;
+import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Service;
@@ -12,6 +14,23 @@ import org.springframework.stereotype.Service;
 public class EmailServiceImpl implements EmailService {
 
     private final JavaMailSender javaMailSender;
+
+    @Value("${spring.mail.username}")
+    private String debugMailUsername;
+
+    @Value("${spring.mail.password}")
+    private String debugMailPassword;
+
+    @PostConstruct
+    public void debugMailConfig() {
+        System.out.println("=== MAIL CONFIG DEBUG ===");
+        System.out.println("Username: [" + debugMailUsername + "]");
+        System.out.println("Password length: " + (debugMailPassword != null ? debugMailPassword.length() : "NULL"));
+        System.out.println("Password first 2: [" + (debugMailPassword != null && debugMailPassword.length() >= 2 ? debugMailPassword.substring(0, 2) : "N/A") + "]");
+        System.out.println("Password last 2: [" + (debugMailPassword != null && debugMailPassword.length() >= 2 ? debugMailPassword.substring(debugMailPassword.length() - 2) : "N/A") + "]");
+        System.out.println("=========================");
+    }
+
     @Override
     public void sendEmail(String toEmail, String otp) {
         SimpleMailMessage message=new SimpleMailMessage();

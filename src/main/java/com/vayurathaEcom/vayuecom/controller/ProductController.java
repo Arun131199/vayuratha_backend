@@ -100,17 +100,19 @@ public class ProductController {
     }
 
     // ── ADD REVIEW ──
-    @PostMapping("/{productId}/reviews")
+    @PostMapping(value = "/{productId}/reviews", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ApiResponseDto<?>>
     addReview(
             @PathVariable Long productId,
-            @Valid @RequestBody
-            ProductReviewRequest request
-    ) {
+            @RequestPart("data") String dataJson,
+            @RequestPart(value = "image", required = false)
+            MultipartFile image)
+    {
+        ProductReviewRequest request = parse(dataJson, ProductReviewRequest.class);
         return ResponseEntity
                 .status(HttpStatus.CREATED)
                 .body(productService.addReview(
-                        productId, request));
+                        productId, request, image));
     }
 
     // ── ADMIN EDIT REVIEW ──
@@ -180,7 +182,7 @@ public class ProductController {
         return ResponseEntity.ok(productService.getAllOrders());
     }
 
-    // ── UPDATE ORDER STATUS (Admin) ──
+
     @PatchMapping("/orders/{orderId}/status")
     public ResponseEntity<ApiResponseDto<?>>
     updateOrderStatus(
@@ -228,55 +230,61 @@ public class ProductController {
     }
 
     @PatchMapping("/{id}/new-arrival")
-    public ResponseEntity<ApiResponseDto<?>>
-    markNewArrival(
-            @PathVariable Long id,
-            @RequestParam(defaultValue = "30")
-            Integer days) {
-        return ResponseEntity.ok(
-                productService.markAsNewArrival(id, days));
+    public ResponseEntity<ApiResponseDto<?>> markNewArrival(@PathVariable Long id,
+                                                            @RequestParam(defaultValue = "30")
+                                                            Integer days
+    ) {
+        return ResponseEntity.ok(productService.markAsNewArrival(id, days));
     }
 
     @DeleteMapping("/{id}/new-arrival")
-    public ResponseEntity<ApiResponseDto<?>>
-    removeNewArrival(
-            @PathVariable Long id) {
-        return ResponseEntity.ok(
-                productService.removeFromNewArrival(id));
+    public ResponseEntity<ApiResponseDto<?>> removeNewArrival(@PathVariable Long id) {
+        return ResponseEntity.ok(productService.removeFromNewArrival(id));
+    }
+
+    @GetMapping("/stats")
+    public ResponseEntity<ApiResponseDto<?>> getStats() {
+        return ResponseEntity.ok(productService.getProductStats());
+    }
+
+    @GetMapping("/archived")
+    public ResponseEntity<ApiResponseDto<?>> getArchived() {
+        return ResponseEntity.ok(productService.getArchivedProducts());
+    }
+
+    @PatchMapping("/{id}/restore")
+    public ResponseEntity<ApiResponseDto<?>> restore(@PathVariable Long id) {
+        return ResponseEntity.ok(productService.restoreProduct(id));
     }
 
     // ── Helpers ──
     private ResponseEntity<byte[]> buildExportResponse(
             java.io.ByteArrayInputStream data,
             ExportType exportType,
-            String baseName) {
+            String baseName
+    ) {
         HttpHeaders headers = new HttpHeaders();
-        headers.add(
-                HttpHeaders.CONTENT_DISPOSITION,
+        headers.add(HttpHeaders.CONTENT_DISPOSITION,
                 "attachment; filename=" +
                         fileService.getFilename(
                                 exportType, baseName));
-        headers.add(
-                HttpHeaders.CONTENT_TYPE,
+        headers.add(HttpHeaders.CONTENT_TYPE,
                 fileService.getContentType(exportType));
         try {
             return ResponseEntity.ok()
                     .headers(headers)
                     .body(data.readAllBytes());
+
         } catch (Exception e) {
-            throw new RuntimeException(
-                    "Export failed");
+            throw new RuntimeException("Export failed");
         }
     }
 
-    private <T> T parse(
-            String json, Class<T> clazz) {
+    private <T> T parse(String json, Class<T> clazz) {
         try {
-            return objectMapper.readValue(
-                    json, clazz);
+            return objectMapper.readValue(json, clazz);
         } catch (Exception e) {
-            throw new RuntimeException(
-                    "Invalid JSON: " + e.getMessage());
+            throw new RuntimeException("Invalid JSON: " + e.getMessage());
         }
     }
 }

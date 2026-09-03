@@ -28,7 +28,7 @@ public class CourseEnrollment {
     @ExportColumn(header = "Enrollment ID",order = 1)
     private String enrollmentId;
 
-    @Column(nullable = false)
+    @Column
     @ExportColumn(header = "User ID", order = 2)
     private Long userId;
 
@@ -59,6 +59,7 @@ public class CourseEnrollment {
     @ExportColumn(header = "Status", order = 9)
     @Builder.Default
     private EnrollmentStatus status =EnrollmentStatus.PENDING;
+
 
     @Column(name = "certificate_url")
     @ExportColumn(header = "Certificate", order = 10)

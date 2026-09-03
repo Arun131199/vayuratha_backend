@@ -4,5 +4,6 @@ public enum CourseStatus {
     ACTIVE,
     INACTIVE,
     COMING_SOON,
-    COMPLETED
+    COMPLETED,
+    ARCHIVED
 }

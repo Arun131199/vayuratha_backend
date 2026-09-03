@@ -52,6 +52,8 @@ public class PlaceOrderRequest {
 
     private String specialInstructions;
 
+    private Long addressId;
+
     @Data
     @AllArgsConstructor
     @NoArgsConstructor

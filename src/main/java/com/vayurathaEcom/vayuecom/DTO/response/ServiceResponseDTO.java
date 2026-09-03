@@ -23,4 +23,6 @@ public class ServiceResponseDTO {private Long id;
     private List<String> photos;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+    private String category;
+    private Boolean active;
 }

@@ -6,6 +6,8 @@ import com.vayurathaEcom.vayuecom.DTO.response.ApiResponseDto;
 import com.vayurathaEcom.vayuecom.DTO.response.PageResponse;
 import com.vayurathaEcom.vayuecom.DTO.response.ServiceResponseDTO;
 import com.vayurathaEcom.vayuecom.component.FileExportImportService;
+import com.vayurathaEcom.vayuecom.component.imports.GenericImporter;
+import com.vayurathaEcom.vayuecom.component.imports.ImportResult;
 import com.vayurathaEcom.vayuecom.enitity.ServiceEntity;
 import com.vayurathaEcom.vayuecom.mapper.ServiceMapper;
 import com.vayurathaEcom.vayuecom.repository.ServiceRepository;
@@ -14,6 +16,8 @@ import com.vayurathaEcom.vayuecom.service.SerivceServices;
 import com.vayurathaEcom.vayuecom.specification.ServiceSpecification;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.Row;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -44,6 +48,8 @@ public class ServiceServiceImpl implements SerivceServices {
             "serviceName", "serviceId"
     );
 
+    private static final String DEFAULT_PLACEHOLDER_IMAGE ="https://via.placeholder.com/400x300.png?text=No+Image";
+
     @Override
     public ApiResponseDto<?> createService(ServiceRequestDTO dto, MultipartFile serviceImage, List<MultipartFile> photos) {
         String imageUrl = null;
@@ -59,9 +65,9 @@ public class ServiceServiceImpl implements SerivceServices {
                 .serviceName(dto.getServiceName())
                 .aboutService(dto.getAboutService())
                 .useCases(dto.getUseCases())
-                .traditionalSpecific(
-                        dto.getTraditionalSpecific())
+                .traditionalSpecific(dto.getTraditionalSpecific())
                 .droneSpecific(dto.getDroneSpecific())
+                .category(dto.getCategory())
                 .serviceImage(imageUrl)
                 .photos(photoUrls)
                 .build();
@@ -126,10 +132,9 @@ public class ServiceServiceImpl implements SerivceServices {
         entity.setServiceName(dto.getServiceName());
         entity.setAboutService(dto.getAboutService());
         entity.setUseCases(dto.getUseCases());
-        entity.setTraditionalSpecific(
-                dto.getTraditionalSpecific());
-        entity.setDroneSpecific(
-                dto.getDroneSpecific());
+        entity.setTraditionalSpecific(dto.getTraditionalSpecific());
+        entity.setDroneSpecific(dto.getDroneSpecific());
+        entity.setCategory(dto.getCategory());
 
         repository.save(entity);
         return ApiResponseDto.builder()
@@ -142,7 +147,7 @@ public class ServiceServiceImpl implements SerivceServices {
 
     @Override
     public ApiResponseDto<?> deleteService(Long id) {
-        ServiceEntity entity =repository.findById(id).orElse(null);
+        ServiceEntity entity = repository.findById(id).orElse(null);
         if (entity == null) {
             return ApiResponseDto.builder()
                     .success(false)
@@ -151,35 +156,19 @@ public class ServiceServiceImpl implements SerivceServices {
                     .build();
         }
 
-        if (entity.getServiceImage() != null) {
-            cloudinaryService.deleteFile(
-                    cloudinaryServiceImpl.extractPublicId(
-                            entity.getServiceImage()));
-        }
-
-        if (entity.getPhotos() != null) {
-            List<String> ids = entity.getPhotos()
-                    .stream()
-                    .map(cloudinaryServiceImpl
-                            ::extractPublicId)
-                    .filter(Objects::nonNull)
-                    .toList();
-            cloudinaryService.deleteFiles(ids);
-        }
-
-        repository.delete(entity);
+        entity.setActive(false);
+        repository.save(entity);
 
         return ApiResponseDto.builder()
                 .success(true)
                 .statusCode(200)
-                .message("Service deleted successfully")
+                .message("Service deactivated successfully")
                 .build();
     }
 
     @Override
     public ApiResponseDto<?> getAllServices() {
-        List<ServiceEntity> list =
-                repository.findAll();
+        List<ServiceEntity> list = repository.findByActiveTrue();
         return ApiResponseDto.builder()
                 .success(true)
                 .statusCode(200)
@@ -270,19 +259,107 @@ public class ServiceServiceImpl implements SerivceServices {
         );
     }
 
+    @Override
+    public ApiResponseDto<?> getServiceStats() {
+        long totalServices = repository.count();
+        long activeServices = repository.countByActiveTrue();
+        long totalBookings = repository.count();
+        long categories = repository.countByCategoryIsNotNull();
 
+        java.util.Map<String, Long> stats = new java.util.HashMap<>();
+        stats.put("totalServices", totalServices);
+        stats.put("activeServices", activeServices);
+        stats.put("totalBookings", totalBookings);
+        stats.put("categories", categories);
 
-    private Pageable buildPageable(
-            ServiceSearchRequest request) {
+        return ApiResponseDto.builder()
+                .success(true)
+                .statusCode(200)
+                .message("Service stats fetched successfully")
+                .data(stats)
+                .build();
+    }
 
-        int page = Optional
-                .ofNullable(request.getPage())
-                .filter(p -> p >= 0).orElse(0);
+    @Override
+    public ApiResponseDto<?> getArchivedServices() {
+        List<ServiceEntity> list = repository.findByActiveFalse();
+        return ApiResponseDto.builder()
+                .success(true)
+                .statusCode(200)
+                .message("Archived services fetched successfully")
+                .data(list)
+                .build();
+    }
 
-        int size = Optional
-                .ofNullable(request.getSize())
-                .filter(s -> s > 0 && s <= 100)
-                .orElse(10);
+    @Override
+    public ApiResponseDto<?> restoreService(Long id) {
+        ServiceEntity entity = repository.findById(id).orElse(null);
+        if (entity == null) {
+            return ApiResponseDto
+                    .builder()
+                    .success(false)
+                    .statusCode(404)
+                    .message("Service not found")
+                    .build();
+        }
+
+        entity.setActive(true);
+        repository.save(entity);
+
+        return ApiResponseDto.builder()
+                .success(true)
+                .statusCode(200)
+                .message("Service restored successfully")
+                .build();
+    }
+
+    @Override
+    public ApiResponseDto<?> permanentlyDeleteService(Long id) {
+        ServiceEntity entity = repository.findById(id).orElse(null);
+        if (entity == null) {
+            return ApiResponseDto.builder()
+                    .success(false)
+                    .statusCode(404)
+                    .message("Service not found")
+                    .build();
+        }
+
+        try {
+            if (entity.getServiceImage() != null) {
+                cloudinaryService.deleteFile(
+                        cloudinaryServiceImpl.extractPublicId(entity.getServiceImage())
+                );
+            }
+
+            if (entity.getPhotos() != null) {
+                List<String> ids = entity.getPhotos()
+                        .stream()
+                        .map(cloudinaryServiceImpl::extractPublicId)
+                        .filter(Objects::nonNull)
+                        .toList();
+                cloudinaryService.deleteFiles(ids);
+            }
+
+            repository.delete(entity);
+
+            return ApiResponseDto.builder()
+                    .success(true)
+                    .statusCode(200)
+                    .message("Service permanently deleted")
+                    .build();
+
+        } catch (org.springframework.dao.DataIntegrityViolationException ex) {
+            return ApiResponseDto.builder()
+                    .success(false)
+                    .statusCode(409)
+                    .message("Cannot delete — this service is still referenced in customer carts or orders")
+                    .build();
+        }
+    }
+
+    private Pageable buildPageable(ServiceSearchRequest request) {
+        int page = Optional.ofNullable(request.getPage()).filter(p -> p >= 0).orElse(0);
+        int size = Optional.ofNullable(request.getSize()).filter(s -> s > 0 && s <= 100).orElse(10);
 
         String sortBy = Optional
                 .ofNullable(request.getSortBy())
@@ -300,5 +377,108 @@ public class ServiceServiceImpl implements SerivceServices {
         }
 
         return PageRequest.of(page,size,Sort.by(direction,sortBy));
+    }
+
+    @Override
+    public ImportResult<ServiceEntity> importServices(MultipartFile file) {
+
+        GenericImporter.RowMapper<ServiceEntity> mapper = new GenericImporter.RowMapper<>() {
+            @Override
+            public ServiceEntity mapExcelRow(Row row, int rowNum) throws Exception {
+                return parseRow(rowNum,
+                        getCellStr(row, 0), // Service Name
+                        getCellStr(row, 1), // Category
+                        getCellStr(row, 2), // About Service
+                        getCellStr(row, 3), // Use Cases
+                        getCellStr(row, 4), // Traditional Specific
+                        getCellStr(row, 5)  // Drone Specific
+                );
+            }
+
+            @Override
+            public ServiceEntity mapCsvRow(String[] cols, int rowNum) throws Exception {
+                return parseRow(rowNum,
+                        getCol(cols, 0),
+                        getCol(cols, 1),
+                        getCol(cols, 2),
+                        getCol(cols, 3),
+                        getCol(cols, 4),
+                        getCol(cols, 5)
+                );
+            }
+
+            private String getCol(String[] cols, int i) {
+                return i < cols.length ? cols[i].trim() : "";
+            }
+        };
+
+        GenericImporter.DuplicateChecker<ServiceEntity> checker = (item, existing) -> {
+            if (repository.existsByServiceName(item.getServiceName())) {
+                return "Service name already exists in DB: " + item.getServiceName();
+            }
+            for (ServiceEntity e : existing) {
+                if (e.getServiceName().equalsIgnoreCase(item.getServiceName())) {
+                    return "Duplicate service name in file: " + item.getServiceName();
+                }
+            }
+            return null;
+        };
+
+        ImportResult<ServiceEntity> result = fileService.importFile(file, mapper, checker);
+
+        if (!result.getSuccessItems().isEmpty()) {
+            List<ServiceEntity> withIds = result.getSuccessItems().stream()
+                    .map(entity -> {
+                        entity.setServiceId(generateServiceId());
+                        return entity;
+                    })
+                    .toList();
+            repository.saveAll(withIds);
+            log.info("Imported {} services", result.getSuccessCount());
+        }
+
+        return result;
+    }
+
+    private ServiceEntity parseRow(int rowNum, String serviceName, String category,
+                                   String aboutService, String useCases,
+                                   String traditionalSpecific, String droneSpecific) {
+
+        if (serviceName == null || serviceName.isBlank()) {
+            throw new RuntimeException("Service Name is required");
+        }
+        if (aboutService == null || aboutService.isBlank()) {
+            throw new RuntimeException("About Service is required");
+        }
+
+        return ServiceEntity.builder()
+                .serviceName(serviceName)
+                .category(category == null || category.isBlank() ? null : category)
+                .aboutService(aboutService)
+                .useCases(splitList(useCases))
+                .traditionalSpecific(splitList(traditionalSpecific))
+                .droneSpecific(splitList(droneSpecific))
+                .serviceImage(DEFAULT_PLACEHOLDER_IMAGE)
+                .active(true)
+                .build();
+    }
+
+    private List<String> splitList(String value) {
+        if (value == null || value.isBlank()) return List.of();
+        return java.util.Arrays.stream(value.split("\\|"))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .toList();
+    }
+
+    private String getCellStr(Row row, int col) {
+        Cell cell = row.getCell(col, Row.MissingCellPolicy.RETURN_BLANK_AS_NULL);
+        if (cell == null) return "";
+
+        return switch (cell.getCellType()) {
+            case STRING -> cell.getStringCellValue().trim();
+            case NUMERIC -> String.valueOf((long) cell.getNumericCellValue());
+            default -> "";
+        };
     }
 }

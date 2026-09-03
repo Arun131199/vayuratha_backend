@@ -9,6 +9,7 @@ import com.vayurathaEcom.vayuecom.service.EmailService;
 import com.vayurathaEcom.vayuecom.service.OtpService;
 import com.vayurathaEcom.vayuecom.service.SmsService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,6 +18,7 @@ import java.time.LocalDateTime;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 @Transactional
 public class OtpServiceImpl implements OtpService {
 
@@ -25,7 +27,7 @@ public class OtpServiceImpl implements OtpService {
     private final SmsService smsService;
 
     private static final SecureRandom random = new SecureRandom();
-    private static final int OTP_VALID_SECONDS = 30;
+    private static final int OTP_VALID_SECONDS = 120;
     private static final String MOBILE_REGEX = "^[6-9]\\d{9}$";
     private static final String EMAIL_REGEX = "^[\\w.+-]+@[\\w-]+\\.[a-zA-Z]{2,}$";
 
@@ -66,6 +68,7 @@ public class OtpServiceImpl implements OtpService {
                 emailService.sendEmail(identifier, otp);
             }
         } catch (Exception e) {
+            log.error("Failed to send OTP to {} ({}): {}", identifier, otpType, e.getMessage(), e);
             return ApiResponseDto.builder()
                     .success(false)
                     .statusCode(500)

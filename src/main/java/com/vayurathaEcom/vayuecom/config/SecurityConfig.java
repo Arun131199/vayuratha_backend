@@ -5,6 +5,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -12,6 +13,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.web.cors.CorsConfigurationSource;
 
 import java.io.IOException;
 
@@ -25,22 +27,143 @@ public class SecurityConfig {
     }
 
     private final JwtAuthenticationFilter jwtAuthFilter;
-
+    private final CorsConfigurationSource corsConfigurationSource;
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception{
-        http
-                .csrf(AbstractHttpConfigurer::disable)
+        http.csrf(AbstractHttpConfigurer::disable)
+                .cors(cors -> cors.configurationSource(corsConfigurationSource))
 
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(
                                 "/api/auth/**",
+                                "/api/admin/auth/login",
                                 "/api/otp/**",
                                 "/swagger-ui/**",
                                 "/swagger-ui.html",
                                 "/v3/api-docs/**",
                                 "/v3/api-docs.yaml"
                         ).permitAll()
+
+                        // Project & Clients
+                        .requestMatchers(HttpMethod.GET, "/api/v1/projects/**").hasAuthority("PERMISSION_PROJECT_READ")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/projects/search").hasAuthority("PERMISSION_PROJECT_READ")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/projects").hasAuthority("PERMISSION_PROJECT_WRITE")
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/projects/**").hasAuthority("PERMISSION_PROJECT_UPDATE")
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/projects/**").hasAuthority("PERMISSION_PROJECT_UPDATE")
+                        .requestMatchers(HttpMethod.DELETE, "/api/v1/projects/**").hasAuthority("PERMISSION_PROJECT_DELETE")
+                        .requestMatchers("/api/v1/projects/import").hasAuthority("PERMISSION_PROJECT_IMPORT")
+                        .requestMatchers("/api/v1/projects/import/download-template").hasAuthority("PERMISSION_PROJECT_READ")
+                        .requestMatchers("/api/v1/projects/export").hasAuthority("PERMISSION_PROJECT_EXPORT")
+
+                        // Products
+                        .requestMatchers(HttpMethod.GET, "/api/v1/products/**").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/products").hasAuthority("PERMISSION_PRODUCT_WRITE")
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/products/**").hasAuthority("PERMISSION_PRODUCT_UPDATE")
+                        .requestMatchers(HttpMethod.DELETE, "/api/v1/products/**").hasAuthority("PERMISSION_PRODUCT_DELETE")
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/products/*/restore").hasAuthority("PERMISSION_PRODUCT_UPDATE")
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/products/**").authenticated()
+
+                        // Orders
+                        .requestMatchers(HttpMethod.GET, "/api/admin/orders/**").hasAuthority("PERMISSION_ORDER_READ")
+                        .requestMatchers(HttpMethod.POST, "/api/admin/orders/**").hasAuthority("PERMISSION_ORDER_WRITE")
+                        .requestMatchers(HttpMethod.PUT, "/api/admin/orders/**").hasAuthority("PERMISSION_ORDER_UPDATE")
+                        .requestMatchers(HttpMethod.PATCH, "/api/admin/orders/**").hasAuthority("PERMISSION_ORDER_UPDATE")
+                        .requestMatchers(HttpMethod.DELETE, "/api/admin/orders/**").hasAuthority("PERMISSION_ORDER_DELETE")
+                        .requestMatchers("/api/admin/orders/import").hasAuthority("PERMISSION_ORDER_IMPORT")
+                        .requestMatchers("/api/admin/orders/export").hasAuthority("PERMISSION_ORDER_EXPORT")
+
+
+                        // Services (GET shared with mobile app
+                        .requestMatchers(HttpMethod.GET, "/api/v1/services/**").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/services/search").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/services").hasAuthority("PERMISSION_SERVICE_WRITE")
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/services/**").hasAuthority("PERMISSION_SERVICE_UPDATE")
+                        .requestMatchers(HttpMethod.DELETE, "/api/v1/services/**").hasAuthority("PERMISSION_SERVICE_DELETE")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/services/**").authenticated()
+                        .requestMatchers("/api/v1/services/export").hasAuthority("PERMISSION_SERVICE_EXPORT")
+                        .requestMatchers("/api/v1/services/import").hasAuthority("PERMISSION_SERVICE_IMPORT")
+                        .requestMatchers("/api/v1/services/import/download-template").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/services/search").authenticated()
+
+                        // Service Enrollments
+                        .requestMatchers(HttpMethod.GET, "/api/admin/service-enrollments/**").hasAuthority("PERMISSION_SERVICE_ENROLLMENT_READ")
+                        .requestMatchers(HttpMethod.POST, "/api/admin/service-enrollments/**").hasAuthority("PERMISSION_SERVICE_ENROLLMENT_WRITE")
+                        .requestMatchers(HttpMethod.PUT, "/api/admin/service-enrollments/**").hasAuthority("PERMISSION_SERVICE_ENROLLMENT_UPDATE")
+                        .requestMatchers(HttpMethod.PATCH, "/api/admin/service-enrollments/**").hasAuthority("PERMISSION_SERVICE_ENROLLMENT_UPDATE")
+                        .requestMatchers(HttpMethod.DELETE, "/api/admin/service-enrollments/**").hasAuthority("PERMISSION_SERVICE_ENROLLMENT_DELETE")
+                        .requestMatchers("/api/admin/service-enrollments/import").hasAuthority("PERMISSION_SERVICE_ENROLLMENT_IMPORT")
+                        .requestMatchers("/api/admin/service-enrollments/export").hasAuthority("PERMISSION_SERVICE_ENROLLMENT_EXPORT")
+                        .requestMatchers(HttpMethod.DELETE, "/api/v1/services/*/permanent").hasAuthority("PERMISSION_SERVICE_DELETE")
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/services/*/restore").hasAuthority("PERMISSION_SERVICE_UPDATE")
+
+                        // Courses (GET shared with mobile app)
+                        .requestMatchers(HttpMethod.GET, "/api/v1/courses/**").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/courses/enroll").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/courses").hasAuthority("PERMISSION_COURSE_WRITE")
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/courses/**").hasAuthority("PERMISSION_COURSE_UPDATE")
+                        .requestMatchers(HttpMethod.DELETE, "/api/v1/courses/**").hasAuthority("PERMISSION_COURSE_DELETE")
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/courses/*/status").hasAuthority("PERMISSION_COURSE_UPDATE")
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/courses/*/archive").hasAuthority("PERMISSION_COURSE_UPDATE")
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/courses/*/restore").hasAuthority("PERMISSION_COURSE_UPDATE")
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/courses/**").authenticated()
+                        .requestMatchers("/api/v1/courses/import").hasAuthority("PERMISSION_COURSE_IMPORT")
+                        .requestMatchers("/api/v1/courses/import/download-template").authenticated()
+                        .requestMatchers("/api/v1/courses/export").hasAuthority("PERMISSION_COURSE_EXPORT")
+
+                        // Course Enrollments
+                        .requestMatchers(HttpMethod.GET, "/api/admin/course-enrollments/**").hasAuthority("PERMISSION_COURSE_ENROLLMENT_READ")
+                        .requestMatchers(HttpMethod.POST, "/api/admin/course-enrollments/**").hasAuthority("PERMISSION_COURSE_ENROLLMENT_WRITE")
+                        .requestMatchers(HttpMethod.PUT, "/api/admin/course-enrollments/**").hasAuthority("PERMISSION_COURSE_ENROLLMENT_UPDATE")
+                        .requestMatchers(HttpMethod.PATCH, "/api/admin/course-enrollments/**").hasAuthority("PERMISSION_COURSE_ENROLLMENT_UPDATE")
+                        .requestMatchers(HttpMethod.DELETE, "/api/admin/course-enrollments/**").hasAuthority("PERMISSION_COURSE_ENROLLMENT_DELETE")
+                        .requestMatchers("/api/admin/course-enrollments/import").hasAuthority("PERMISSION_COURSE_ENROLLMENT_IMPORT")
+                        .requestMatchers("/api/admin/course-enrollments/export").hasAuthority("PERMISSION_COURSE_ENROLLMENT_EXPORT")
+
+                        // RPC
+                        .requestMatchers(HttpMethod.GET, "/api/admin/rpc/**").hasAuthority("PERMISSION_RPC_READ")
+                        .requestMatchers(HttpMethod.POST, "/api/admin/rpc/**").hasAuthority("PERMISSION_RPC_WRITE")
+                        .requestMatchers(HttpMethod.PUT, "/api/admin/rpc/**").hasAuthority("PERMISSION_RPC_UPDATE")
+                        .requestMatchers(HttpMethod.PATCH, "/api/admin/rpc/**").hasAuthority("PERMISSION_RPC_UPDATE")
+                        .requestMatchers(HttpMethod.DELETE, "/api/admin/rpc/**").hasAuthority("PERMISSION_RPC_DELETE")
+                        .requestMatchers("/api/admin/rpc/import").hasAuthority("PERMISSION_RPC_IMPORT")
+                        .requestMatchers("/api/admin/rpc/export").hasAuthority("PERMISSION_RPC_EXPORT")
+
+                        // Mobile app users (customers)
+                        .requestMatchers(HttpMethod.GET, "/api/admin/customers/**").hasAuthority("PERMISSION_USER_READ")
+                        .requestMatchers(HttpMethod.POST, "/api/admin/customers/**").hasAuthority("PERMISSION_USER_WRITE")
+                        .requestMatchers(HttpMethod.PUT, "/api/admin/customers/**").hasAuthority("PERMISSION_USER_UPDATE")
+                        .requestMatchers(HttpMethod.PATCH, "/api/admin/customers/**").hasAuthority("PERMISSION_USER_UPDATE")
+                        .requestMatchers(HttpMethod.DELETE, "/api/admin/customers/**").hasAuthority("PERMISSION_USER_DELETE")
+
+                        // Company users (admin/sales accounts)
+                        .requestMatchers(HttpMethod.GET, "/api/admin/users/**").hasAuthority("PERMISSION_COMPANY_USER_READ")
+                        .requestMatchers(HttpMethod.POST, "/api/admin/users/**").hasAuthority("PERMISSION_COMPANY_USER_WRITE")
+                        .requestMatchers(HttpMethod.PUT, "/api/admin/users/**").hasAuthority("PERMISSION_COMPANY_USER_UPDATE")
+                        .requestMatchers(HttpMethod.PATCH, "/api/admin/users/**").hasAuthority("PERMISSION_COMPANY_USER_UPDATE")
+                        .requestMatchers(HttpMethod.DELETE, "/api/admin/users/**").hasAuthority("PERMISSION_COMPANY_USER_DELETE")
+
+                        // Roles
+                        .requestMatchers(HttpMethod.GET, "/api/admin/roles/**").hasAuthority("PERMISSION_ROLE_READ")
+                        .requestMatchers(HttpMethod.POST, "/api/admin/roles/**").hasAuthority("PERMISSION_ROLE_WRITE")
+                        .requestMatchers(HttpMethod.PUT, "/api/admin/roles/**").hasAuthority("PERMISSION_ROLE_UPDATE")
+                        .requestMatchers(HttpMethod.PATCH, "/api/admin/roles/**").hasAuthority("PERMISSION_ROLE_UPDATE")
+                        .requestMatchers(HttpMethod.DELETE, "/api/admin/roles/**").hasAuthority("PERMISSION_ROLE_DELETE")
+
+                        // Students
+                        //  (separate from mobile app users)
+                        .requestMatchers(HttpMethod.GET, "/api/v1/students/**").hasAuthority("PERMISSION_STUDENT_READ")
+                        .requestMatchers("/api/v1/students/import").hasAuthority("PERMISSION_STUDENT_WRITE")
+                        .requestMatchers("/api/v1/students/import/download-template").authenticated()
+                        .requestMatchers("/api/v1/students/export").hasAuthority("PERMISSION_STUDENT_READ")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/students/search").hasAuthority("PERMISSION_STUDENT_READ")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/students").hasAuthority("PERMISSION_STUDENT_WRITE")
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/students/**").hasAuthority("PERMISSION_STUDENT_UPDATE")
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/students/**").hasAuthority("PERMISSION_STUDENT_UPDATE")
+                        .requestMatchers(HttpMethod.DELETE, "/api/v1/students/**").hasAuthority("PERMISSION_STUDENT_DELETE")
+
+                        // Dashboard
+                        .requestMatchers("/api/admin/dashboard/**").hasAuthority("PERMISSION_DASHBOARD_VIEW")
 
                         .anyRequest().authenticated()
                 ).addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
@@ -61,6 +184,8 @@ public class SecurityConfig {
         return http.build();
     }
 
+
+
     private void writeErrorResponse(HttpServletResponse response, int status, String message) throws IOException {
         response.setStatus(status);
         response.setContentType("application/json");
@@ -70,5 +195,4 @@ public class SecurityConfig {
     private String escapeJson(String value) {
         return value.replace("\\", "\\\\").replace("\"", "\\\"");
     }
-
 }

@@ -14,6 +14,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation
         .Transactional;
 import org.springframework.web.multipart.MultipartFile;
+import com.vayurathaEcom.vayuecom.component.FileExportImportService;
+import com.vayurathaEcom.vayuecom.component.imports.GenericImporter;
+import com.vayurathaEcom.vayuecom.component.imports.ImportResult;
+import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.Row;
+import java.io.ByteArrayInputStream;
+import java.math.BigDecimal;
 
 import java.time.LocalDateTime;
 import java.util.HashMap;
@@ -31,6 +38,9 @@ public class CourseServiceImpl implements CourseService {
     private final CartRepository cartRepo;
     private final CloudinaryService cloudinaryService;
     private final CloudinaryServiceImpl cloudinaryServiceImpl;
+
+    private final FileExportImportService fileService;
+    private static final String DEFAULT_PLACEHOLDER_IMAGE ="https://via.placeholder.com/400x300.png?text=No+Image";
 
     private static final String FOLDER = "courses";
     @Override
@@ -55,12 +65,11 @@ public class CourseServiceImpl implements CourseService {
         }
 
         List<String> mediaUrls = (media != null && !media.isEmpty())
-                        ? cloudinaryService
-                          .uploadFiles(media, FOLDER)
-                        : List.of();
+                ? cloudinaryService
+                  .uploadFiles(media, FOLDER)
+                : List.of();
 
-        long count = courseRepo.count() + 1;
-        String courseId = String.format("CRS%03d", count);
+        String courseId = generateCourseId();
 
         CoursesEntity entity = CoursesEntity.builder()
                 .courseId(courseId)
@@ -189,47 +198,32 @@ public class CourseServiceImpl implements CourseService {
     }
 
     @Override
-    public ApiResponseDto<?> getAllCourses(
-            Long userId) {
-
-        List<CoursesEntity> courses =
-                courseRepo.findAll();
-
+    public ApiResponseDto<?> getAllCourses(Long userId) {
+        List<CoursesEntity> courses = courseRepo.findAll().stream()
+                        .filter(c -> c.getCourseStatus() != CourseStatus.ARCHIVED)
+                        .toList();
         if (courses.isEmpty()) {
             return error(404, "No courses found");
         }
-
-        List<CourseResponse> response =
-                courses.stream()
+        List<CourseResponse> response = courses.stream()
                         .map(c -> toCourseResponse(
                                 c, userId))
                         .toList();
-
-        return success(200,
-                "Courses fetched: " + courses.size(),
-                response);
+        return success(200, "Courses fetched: " + courses.size(), response);
     }
 
     @Override
-    public ApiResponseDto<?> getCourseById(
-            Long id, Long userId) {
-
-        CoursesEntity course =
-                courseRepo.findById(id).orElse(null);
-
+    public ApiResponseDto<?> getCourseById(Long id, Long userId) {
+        CoursesEntity course = courseRepo.findById(id).orElse(null);
         if (course == null) {
-            return error(404,
-                    "Course not found with ID: " + id);
+            return error(404, "Course not found with ID: " + id);
         }
-
-        return success(200, "Course found",
-                toCourseResponse(course, userId));
+        return success(200, "Course found", toCourseResponse(course, userId));
     }
 
     @Override
     @Transactional
-    public ApiResponseDto<?> enroll(
-            CourseEnrollmentRequestDTO dto) {
+    public ApiResponseDto<?> enroll(CourseEnrollmentRequestDTO dto) {
 
         CoursesEntity course =
                 courseRepo.findById(dto.getCourseId())
@@ -284,10 +278,8 @@ public class CourseServiceImpl implements CourseService {
     }
 
     @Override
-    public ApiResponseDto<?> getEnrollmentById(
-            Long id) {
-        return enrollRepo.findById(id)
-                .<ApiResponseDto<?>>map(e -> success(
+    public ApiResponseDto<?> getEnrollmentById(Long id) {
+        return enrollRepo.findById(id).<ApiResponseDto<?>>map(e -> success(
                         200, "Enrollment found", toEnrollmentResponse(e)))
                 .orElseGet(() -> error(404, "Enrollment not found"));
     }
@@ -311,16 +303,12 @@ public class CourseServiceImpl implements CourseService {
     }
 
     @Override
-    public ApiResponseDto<?> getUserEnrollments(
-            Long userId) {
+    public ApiResponseDto<?> getUserEnrollments(Long userId) {
 
-        List<CourseEnrollment> list =
-                enrollRepo.findByUserId(userId);
+        List<CourseEnrollment> list = enrollRepo.findByUserId(userId);
 
         if (list.isEmpty()) {
-            return success(200,
-                    "No enrollments found",
-                    List.of());
+            return success(200, "No enrollments found", List.of());
         }
 
         return success(200,
@@ -332,42 +320,20 @@ public class CourseServiceImpl implements CourseService {
 
     @Override
     @Transactional
-    public ApiResponseDto<?> updateProgress(
-            Long userId,
-            Long courseId,
-            UpdateProgressRequest request) {
-
-        CourseEnrollment enrollment =
-                enrollRepo.findByUserIdAndCourseId(
-                        userId, courseId).orElse(null);
-
+    public ApiResponseDto<?> updateProgress(Long userId, Long courseId, UpdateProgressRequest request) {
+        CourseEnrollment enrollment = enrollRepo.findByUserIdAndCourseId(userId, courseId).orElse(null);
         if (enrollment == null) {
-            return error(404,
-                    "Enrollment not found");
+            return error(404, "Enrollment not found");
         }
-
-        int oldProgress =
-                enrollment.getProgressPercent();
-        enrollment.setProgressPercent(
-                request.getProgressPercent());
-
-        // 100% → Auto complete + Certificate
-        if (request.getProgressPercent() == 100
-                && oldProgress < 100) {
-
-            enrollment.setStatus(
-                    EnrollmentStatus.ENROLLED);
-            enrollment.setCompletedAt(
-                    LocalDateTime.now());
-
-            String certUrl =
-                    generateCertificate(enrollment);
+        int oldProgress = enrollment.getProgressPercent();
+        enrollment.setProgressPercent(request.getProgressPercent());
+        if (request.getProgressPercent() == 100 && oldProgress < 100) {
+            enrollment.setStatus(EnrollmentStatus.ENROLLED);
+            enrollment.setCompletedAt(LocalDateTime.now());
+            String certUrl = generateCertificate(enrollment);
             enrollment.setCertificateUrl(certUrl);
-            enrollment.setCertificateIssuedAt(
-                    LocalDateTime.now());
-
-            log.info("Certificate issued: {}",
-                    enrollment.getEnrollmentId());
+            enrollment.setCertificateIssuedAt(LocalDateTime.now());
+            log.info("Certificate issued: {}", enrollment.getEnrollmentId());
         }
 
         enrollRepo.save(enrollment);
@@ -379,8 +345,7 @@ public class CourseServiceImpl implements CourseService {
     }
 
     @Override
-    public ApiResponseDto<?> getUserCertificates(
-            Long userId) {
+    public ApiResponseDto<?> getUserCertificates(Long userId) {
 
         List<CourseEnrollment> completed =
                 enrollRepo
@@ -420,26 +385,13 @@ public class CourseServiceImpl implements CourseService {
     }
 
     @Override
-    public ApiResponseDto<?> getUserCourseSummary(
-            Long userId) {
+    public ApiResponseDto<?> getUserCourseSummary(Long userId) {
 
-        List<CourseEnrollment> enrollments =
-                enrollRepo.findByUserId(userId);
-
-        List<CourseEnrollment> certs =
-                enrollRepo
-                        .findByUserIdAndCertificateUrlIsNotNull(
-                                userId);
-
-        long wishlistCount =
-                wishlistRepo.countByUserId(userId);
-
-        long cartCount =
-                cartRepo.countByUserId(userId);
-
-        Map<String, Object> summary =
-                new HashMap<>();
-
+        List<CourseEnrollment> enrollments = enrollRepo.findByUserId(userId);
+        List<CourseEnrollment> certs = enrollRepo.findByUserIdAndCertificateUrlIsNotNull(userId);
+        long wishlistCount = wishlistRepo.countByUserId(userId);
+        long cartCount = cartRepo.countByUserId(userId);
+        Map<String, Object> summary = new HashMap<>();
         summary.put("userId", userId);
         summary.put("enrolledCourses",
                 enrollments.stream()
@@ -477,31 +429,268 @@ public class CourseServiceImpl implements CourseService {
                 "Summary fetched", summary);
     }
 
-    private String generateCertificate(
-            CourseEnrollment e) {
-        return String.format(
-                "https://vayuratha.com/certificates" +
-                        "/%s_%s.pdf",
+    @Override
+    public ApiResponseDto<?> getCourseStats() {
+        long totalCourses = courseRepo.count();
+        long activeCourses = courseRepo.findByCourseStatus(CourseStatus.ACTIVE).size();
+        long comingSoonCourses = courseRepo.findByCourseStatus(CourseStatus.COMING_SOON).size();
+        long totalEnrollments = enrollRepo.count();
+
+        Map<String, Long> stats = new HashMap<>();
+        stats.put("totalCourses", totalCourses);
+        stats.put("activeCourses", activeCourses);
+        stats.put("comingSoonCourses", comingSoonCourses);
+        stats.put("totalEnrollments", totalEnrollments);
+
+        return ApiResponseDto.builder()
+                .success(true)
+                .statusCode(200)
+                .message("Course stats fetched successfully")
+                .data(stats)
+                .build();
+    }
+
+    @Override
+    @Transactional
+    public ApiResponseDto<?> updateCourseStatus(Long id, CourseStatus status) {
+        CoursesEntity course = courseRepo.findById(id).orElse(null);
+        if (course == null) {
+            return error(404, "Course not found");
+        }
+        course.setCourseStatus(status);
+        courseRepo.save(course);
+        log.info("Course status updated: {} -> {}", course.getCourseId(), status);
+        return success(200, "Course status updated to " + status, toCourseResponse(course, null));
+    }
+
+    @Override
+    @Transactional
+    public ApiResponseDto<?> archiveCourse(Long id) {
+        CoursesEntity course = courseRepo.findById(id).orElse(null);
+        if (course == null) {
+            return error(404, "Course not found");
+        }
+        course.setCourseStatus(CourseStatus.ARCHIVED);
+        courseRepo.save(course);
+        log.info("Course archived: {}", course.getCourseId());
+        return success(200, "Course archived successfully", null);
+    }
+
+    @Override
+    @Transactional
+    public ApiResponseDto<?> restoreCourse(Long id) {
+        CoursesEntity course = courseRepo.findById(id).orElse(null);
+        if (course == null) {
+            return error(404, "Course not found");
+        }
+        course.setCourseStatus(CourseStatus.ACTIVE);
+        courseRepo.save(course);
+        log.info("Course restored: {}", course.getCourseId());
+        return success(200, "Course restored successfully", toCourseResponse(course, null));
+    }
+
+    @Override
+    public ApiResponseDto<?> getArchivedCourses() {
+        List<CoursesEntity> courses = courseRepo.findByCourseStatus(CourseStatus.ARCHIVED);
+
+        List<CourseResponse> response = courses.stream()
+                .map(c -> toCourseResponse(c, null))
+                .toList();
+
+        return success(200, "Archived courses: " + response.size(), response);
+    }
+
+    @Override
+    public ImportResult<CoursesEntity> importCourses(MultipartFile file) {
+
+        GenericImporter.RowMapper<CoursesEntity> mapper = new GenericImporter.RowMapper<>() {
+            @Override
+            public CoursesEntity mapExcelRow(Row row, int rowNum) throws Exception {
+                return parseCourseRow(rowNum,
+                        getCellStr(row, 0), // Course Name
+                        getCellStr(row, 1), // Course Code
+                        getCellStr(row, 2), // Description
+                        getCellStr(row, 3), // Price
+                        getCellStr(row, 4), // Category
+                        getCellStr(row, 5), // Duration
+                        getCellStr(row, 6), // Highlights
+                        getCellStr(row, 7)  // Learn Content
+                );
+            }
+
+            @Override
+            public CoursesEntity mapCsvRow(String[] cols, int rowNum) throws Exception {
+                return parseCourseRow(rowNum,
+                        getCol(cols, 0),
+                        getCol(cols, 1),
+                        getCol(cols, 2),
+                        getCol(cols, 3),
+                        getCol(cols, 4),
+                        getCol(cols, 5),
+                        getCol(cols, 6),
+                        getCol(cols, 7)
+                );
+            }
+
+            private String getCol(String[] cols, int i) {
+                return i < cols.length ? cols[i].trim() : "";
+            }
+        };
+
+        GenericImporter.DuplicateChecker<CoursesEntity> checker = (item, existing) -> {
+            if (courseRepo.existsByCourseName(item.getCourseName())) {
+                return "Course name already exists in DB: " + item.getCourseName();
+            }
+            if (courseRepo.existsByCourseCode(item.getCourseCode())) {
+                return "Course code already exists in DB: " + item.getCourseCode();
+            }
+            for (CoursesEntity e : existing) {
+                if (e.getCourseName().equalsIgnoreCase(item.getCourseName())) {
+                    return "Duplicate course name in file: " + item.getCourseName();
+                }
+                if (e.getCourseCode().equalsIgnoreCase(item.getCourseCode())) {
+                    return "Duplicate course code in file: " + item.getCourseCode();
+                }
+            }
+            return null;
+        };
+
+        ImportResult<CoursesEntity> result = fileService.importFile(file, mapper, checker);
+
+        if (!result.getSuccessItems().isEmpty()) {
+            java.util.Set<String> usedIds = new java.util.HashSet<>();
+            List<CoursesEntity> withIds = result.getSuccessItems().stream()
+                    .map(entity -> {
+                        String newId = generateCourseId(usedIds);
+                        usedIds.add(newId);
+                        entity.setCourseId(newId);
+                        return entity;
+                    })
+                    .toList();
+            courseRepo.saveAll(withIds);
+            log.info("Imported {} courses", result.getSuccessCount());
+        }
+
+        return result;
+    }
+
+    private CoursesEntity parseCourseRow(int rowNum, String courseName, String courseCode,
+                                         String description, String priceStr, String category,
+                                         String duration, String highlights, String learnContent) {
+
+        if (courseName == null || courseName.isBlank()) {
+            throw new RuntimeException("Course Name is required");
+        }
+        if (courseCode == null || courseCode.isBlank()) {
+            throw new RuntimeException("Course Code is required");
+        }
+        if (description == null || description.isBlank()) {
+            throw new RuntimeException("Description is required");
+        }
+        if (priceStr == null || priceStr.isBlank()) {
+            throw new RuntimeException("Price is required");
+        }
+        if (category == null || category.isBlank()) {
+            throw new RuntimeException("Category is required");
+        }
+        if (duration == null || duration.isBlank()) {
+            throw new RuntimeException("Duration is required");
+        }
+
+        BigDecimal price;
+        try {
+            price = new BigDecimal(priceStr.trim());
+        } catch (NumberFormatException e) {
+            throw new RuntimeException("Invalid price value: " + priceStr);
+        }
+
+        return CoursesEntity.builder()
+                .courseName(courseName)
+                .courseCode(courseCode)
+                .courseDescription(description)
+                .coursePrice(price)
+                .courseCategory(category)
+                .courseDuration(duration)
+                .courseImage(DEFAULT_PLACEHOLDER_IMAGE)
+                .courseHighlights(splitList(highlights))
+                .courseLearnContent(splitList(learnContent))
+                .courseStatus(CourseStatus.ACTIVE)
+                .maxStudents(30)
+                .enrolledCount(0)
+                .build();
+    }
+
+    private List<String> splitList(String value) {
+        if (value == null || value.isBlank()) return List.of();
+        return java.util.Arrays.stream(value.split("\\|"))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .toList();
+    }
+
+    private String getCellStr(Row row, int col) {
+        Cell cell = row.getCell(col, Row.MissingCellPolicy.RETURN_BLANK_AS_NULL);
+        if (cell == null) return "";
+
+        return switch (cell.getCellType()) {
+            case STRING -> cell.getStringCellValue().trim();
+            case NUMERIC -> String.valueOf(cell.getNumericCellValue());
+            default -> "";
+        };
+    }
+
+    private String generateCourseId() {
+        return generateCourseId(java.util.Set.of());
+    }
+
+    private String generateCourseId(java.util.Set<String> excludeIds) {
+        long count = courseRepo.count() + 1;
+        String candidate;
+        do {
+            candidate = String.format("CRS%03d", count);
+            count++;
+        } while (courseRepo.existsByCourseId(candidate) || excludeIds.contains(candidate));
+        return candidate;
+    }
+
+    @Override
+    public ByteArrayInputStream exportCourses(CourseSearchRequest request) {
+        if (request.getExportType() == null) {
+            throw new RuntimeException("Export type is required please select one (Excel,Pdf,Csv)");
+        }
+
+        List<CoursesEntity> data;
+        if (request.getCourseIds() != null && !request.getCourseIds().isEmpty()) {
+            data = courseRepo.findByCourseIdIn(request.getCourseIds());
+        } else {
+            data = courseRepo.findAll();
+        }
+
+        if (data.isEmpty()) {
+            throw new RuntimeException("No course found to export");
+        }
+
+        log.info("Exporting {} courses", data.size());
+
+        return fileService.export(
+                data,
+                request.getExportType(),
+                "Vayuratha Private Limited",
+                "Course Report",
+                CoursesEntity.class
+        );
+    }
+
+    private String generateCertificate(CourseEnrollment e) {
+        return String.format("https://vayuratha.com/certificates" + "/%s_%s.pdf",
                 e.getEnrollmentId(),
                 e.getCourse().getCourseCode());
     }
 
-    public CourseResponse toCourseResponse(
-            CoursesEntity c, Long userId) {
-
-        boolean wishlisted = userId != null &&
-                wishlistRepo
-                        .existsByUserIdAndServiceEntity_Id(
-                                userId, c.getId());
-
-        boolean inCart = userId != null &&
-                cartRepo.existsByUserIdAndServiceId(
-                        userId, c.getId());
-
-        boolean enrolled = userId != null &&
-                enrollRepo.existsByUserIdAndCourseId(
-                        userId, c.getId());
-
+    public CourseResponse toCourseResponse(CoursesEntity c, Long userId) {
+        boolean wishlisted = userId != null && wishlistRepo.existsByUserIdAndServiceEntity_Id(userId, c.getId());
+        boolean inCart = userId != null && cartRepo.existsByUserIdAndServiceId(userId, c.getId());
+        boolean enrolled = userId != null && enrollRepo.existsByUserIdAndCourseId(userId, c.getId());
         Integer progress = null;
         if (enrolled) {
             progress = enrollRepo
@@ -541,8 +730,7 @@ public class CourseServiceImpl implements CourseService {
                 .build();
     }
 
-    public CourseEnrollmentResponse  toEnrollmentResponse(
-            CourseEnrollment e) {
+    public CourseEnrollmentResponse  toEnrollmentResponse(CourseEnrollment e) {
 
         return CourseEnrollmentResponse.builder()
                 .id(e.getId())
@@ -566,8 +754,7 @@ public class CourseServiceImpl implements CourseService {
                 .build();
     }
 
-    private ApiResponseDto<?> success(
-            int code, String msg, Object data) {
+    private ApiResponseDto<?> success(int code, String msg, Object data) {
         return ApiResponseDto.builder()
                 .success(true)
                 .statusCode(code)
@@ -576,20 +763,16 @@ public class CourseServiceImpl implements CourseService {
                 .build();
     }
 
-    private void setCourseSchedules(
-            CoursesEntity course, List<CourseSchedule> schedules) {
+    private void setCourseSchedules(CoursesEntity course, List<CourseSchedule> schedules) {
         course.getCourseSchedule().clear();
-
         if (schedules == null) {
             return;
         }
-
         schedules.forEach(schedule -> schedule.setCourse(course));
         course.getCourseSchedule().addAll(schedules);
     }
 
-    private ApiResponseDto<?> error(
-            int code, String msg) {
+    private ApiResponseDto<?> error(int code, String msg) {
         return ApiResponseDto.builder()
                 .success(false)
                 .statusCode(code)

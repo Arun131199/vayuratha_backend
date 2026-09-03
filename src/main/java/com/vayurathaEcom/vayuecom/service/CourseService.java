@@ -2,13 +2,15 @@ package com.vayurathaEcom.vayuecom.service;
 
 import com.vayurathaEcom.vayuecom.DTO.request.CourseEnrollmentRequestDTO;
 import com.vayurathaEcom.vayuecom.DTO.request.CourseRequestDTO;
+import com.vayurathaEcom.vayuecom.DTO.request.CourseSearchRequest;
 import com.vayurathaEcom.vayuecom.DTO.request.UpdateProgressRequest;
 import com.vayurathaEcom.vayuecom.DTO.response.ApiResponseDto;
-import com.vayurathaEcom.vayuecom.DTO.response.CourseResponse;
-import com.vayurathaEcom.vayuecom.enitity.CourseEnrollment;
+import com.vayurathaEcom.vayuecom.component.imports.ImportResult;
 import com.vayurathaEcom.vayuecom.enitity.CoursesEntity;
+import com.vayurathaEcom.vayuecom.enums.CourseStatus;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.io.ByteArrayInputStream;
 import java.util.List;
 
 public interface CourseService {
@@ -25,4 +27,15 @@ public interface CourseService {
     ApiResponseDto<?> updateProgress(Long userId,Long courseId, UpdateProgressRequest request);
     ApiResponseDto<?> getUserCertificates(Long userId);
     ApiResponseDto<?> getUserCourseSummary(Long userId);
+
+    ApiResponseDto<?> getCourseStats();
+    ImportResult<CoursesEntity> importCourses(MultipartFile file);
+    ByteArrayInputStream exportCourses(CourseSearchRequest request);
+
+    ApiResponseDto<?> updateCourseStatus(Long id, CourseStatus status);
+    ApiResponseDto<?> archiveCourse(Long id);
+    ApiResponseDto<?> restoreCourse(Long id);
+    ApiResponseDto<?> getArchivedCourses();
+
+
 }

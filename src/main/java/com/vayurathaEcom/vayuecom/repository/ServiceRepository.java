@@ -16,4 +16,10 @@ public interface ServiceRepository extends JpaRepository<ServiceEntity,Long> , J
     List<ServiceEntity> findByServiceIdIn(List<String> serviceIds);
 
     Page<ServiceEntity> findAll(Specification<ServiceEntity> search, Pageable pageable);
+
+    long countByActiveTrue();
+    long countByCategoryIsNotNull();
+
+    List<ServiceEntity> findByActiveTrue();
+    List<ServiceEntity> findByActiveFalse();
 }

@@ -114,6 +114,26 @@ public class CloudinaryServiceImpl implements CloudinaryService {
         }
     }
 
+    @Override
+    public String uploadBytes(byte[] data, String folder, String publicId) {
+        try {
+            Map<String, Object> params = ObjectUtils.asMap(
+                    "folder", folder,
+                    "public_id", publicId,
+                    "resource_type", "raw",
+                    "overwrite", true
+            );
+
+            Map<?, ?> result = cloudinary.uploader().upload(data, params);
+            String url = (String) result.get("secure_url");
+
+            log.info("Certificate uploaded to Cloudinary: {}", url);
+            return url;
+        } catch (IOException e) {
+            throw new RuntimeException("Certificate upload failed: " + e.getMessage());
+        }
+    }
+
     private void validateFile(MultipartFile file) {
         if (file == null || file.isEmpty()) {
             throw new RuntimeException(

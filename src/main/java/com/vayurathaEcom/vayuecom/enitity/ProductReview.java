@@ -48,6 +48,9 @@ public class ProductReview {
     @Builder.Default
     private boolean isVerified = false;
 
+    @Column(name = "image_url")
+    private String imageUrl;
+
     @Column(name = "is_visible")
     @Builder.Default
     private boolean isVisible = true;

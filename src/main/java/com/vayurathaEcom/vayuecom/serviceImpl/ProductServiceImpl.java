@@ -36,6 +36,9 @@ public class ProductServiceImpl implements ProductService {
     private final CloudinaryService cloudinary;
     private final CloudinaryServiceImpl cloudinaryImpl;
     private final FileExportImportService fileService;
+    private final UserAddressRepository addressRepo;
+
+    private final ProjectRepository projectRepo;
 
     private static final String FOLDER = "products";
 
@@ -56,8 +59,7 @@ public class ProductServiceImpl implements ProductService {
                     .uploadFile(mainImage, FOLDER);
         }
 
-        List<String> imageUrls =
-                (images != null && !images.isEmpty())
+        List<String> imageUrls =(images != null && !images.isEmpty())
                         ? cloudinary.uploadFiles(
                         images, FOLDER)
                         : List.of();
@@ -67,8 +69,7 @@ public class ProductServiceImpl implements ProductService {
                 "PRD%04d", count);
 
         LocalDateTime now = LocalDateTime.now();
-        int newArrivalDays =
-                dto.getNewArrivalDays() != null
+        int newArrivalDays =dto.getNewArrivalDays() != null
                         ? dto.getNewArrivalDays() : 30;
 
         LocalDateTime newArrivalUntil = null;
@@ -77,8 +78,7 @@ public class ProductServiceImpl implements ProductService {
                     newArrivalDays);
         }
 
-        ProductEntity product =
-                ProductEntity.builder()
+        ProductEntity product =ProductEntity.builder()
                         .productId(productId)
                         .productName(dto.getProductName())
                         .description(dto.getDescription())
@@ -94,7 +94,6 @@ public class ProductServiceImpl implements ProductService {
                                 dto.getSpecifications())
                         .isFeatured(dto.isFeatured())
                         .isActive(true)
-                        // ✅ New arrival fields
                         .isNewArrival(dto.isNewArrival())
                         .arrivedAt(dto.isNewArrival() ? now : null)
                         .newArrivalUntil(newArrivalUntil)
@@ -117,9 +116,7 @@ public class ProductServiceImpl implements ProductService {
     @Override
     @Transactional
     public ApiResponseDto<?> updateProduct(Long id, ProductRequestDTO dto, MultipartFile mainImage, List<MultipartFile> images) {
-        ProductEntity product =
-                productRepo.findById(id).orElse(null);
-
+        ProductEntity product =productRepo.findById(id).orElse(null);
         if (product == null) {
             return error(404, "Product not found");
         }
@@ -256,7 +253,7 @@ public class ProductServiceImpl implements ProductService {
 
     @Override
     @Transactional
-    public ApiResponseDto<?> addReview(Long productId, ProductReviewRequest request) {
+    public ApiResponseDto<?> addReview(Long productId, ProductReviewRequest request, MultipartFile image) {
         ProductEntity product =
                 productRepo.findById(productId)
                         .orElse(null);
@@ -271,6 +268,11 @@ public class ProductServiceImpl implements ProductService {
                     "You already reviewed this product");
         }
 
+        String imageUrl = null;
+        if (image != null && !image.isEmpty()) {
+            imageUrl = cloudinary.uploadFile(image, "reviews");
+        }
+
         ProductReview review =
                 ProductReview.builder()
                         .userId(request.getUserId())
@@ -279,6 +281,7 @@ public class ProductServiceImpl implements ProductService {
                         .product(product)
                         .rating(request.getRating())
                         .review(request.getReview())
+                        .imageUrl(imageUrl)
                         .isVerified(false)
                         .isVisible(true)
                         .build();
@@ -369,6 +372,52 @@ public class ProductServiceImpl implements ProductService {
         List<OrderItemValidated> validatedItems =
                 new ArrayList<>();
         BigDecimal total = BigDecimal.ZERO;
+
+        String address;
+        String city;
+        String state;
+        String postalCode;
+        String customerName;
+        String customerMobile;
+
+        if (request.getAddressId() != null) {
+            // to use saved address
+            AddressEntity savedAddress =
+                    addressRepo.findByIdAndUserId(
+                                    request.getAddressId(),
+                                    request.getUserId())
+                            .orElse(null);
+
+            if (savedAddress == null) {
+                return error(404,
+                        "Selected address not found. " +
+                                "Please choose another address");
+            }
+
+            address = savedAddress.getAddress();
+            city = savedAddress.getCity();
+            state = savedAddress.getState();
+            postalCode = savedAddress.getPostalCode();
+            customerName = savedAddress.getFullName();
+            customerMobile = savedAddress.getMobile();
+
+        } else {
+            //to use the Manual address
+            if (request.getAddress() == null ||
+                    request.getAddress().isBlank()) {
+                return error(400,
+                        "Please select a saved address " +
+                                "or enter address manually");
+            }
+            address = request.getAddress();
+            city = request.getCity();
+            state = request.getState();
+            postalCode = request.getPostalCode();
+            customerName = request.getCustomerName();
+            customerMobile =
+                    request.getCustomerMobile();
+        }
+
 
         for (var itemReq : request.getItems()) {
             ProductEntity product =
@@ -566,7 +615,6 @@ public class ProductServiceImpl implements ProductService {
                         .map(this::toOrderResponse)
                         .toList());
     }
-
     @Override
     public ApiResponseDto<?> updateOrderStatus(Long orderId, UpdateOrderStatusRequest request) {
         Order order = orderRepo
@@ -579,13 +627,20 @@ public class ProductServiceImpl implements ProductService {
         OrderStatus old = order.getOrderStatus();
         order.setOrderStatus(request.getOrderStatus());
         orderRepo.save(order);
+        TrackingStatus trackingStatus = request.getTrackingStatus() != null
+                ? request.getTrackingStatus()
+                : mapOrderStatusToTrackingStatus(request.getOrderStatus());
 
-        // Add tracking
-        if (request.getTrackingStatus() != null) {
-            addTracking(order,
-                    request.getTrackingStatus(),
-                    request.getTrackingDescription(),
-                    request.getTrackingLocation());
+        if (trackingStatus != null) {
+            String description = request.getTrackingDescription() != null
+                    ? request.getTrackingDescription()
+                    : "Order status updated to " +
+                    request.getOrderStatus().name().replace("_", " ");
+            String location = request.getTrackingLocation() != null
+                    ? request.getTrackingLocation()
+                    : order.getCity();
+
+            addTracking(order, trackingStatus, description, location);
         }
 
         log.info("Order status: {} {} → {}",
@@ -596,6 +651,19 @@ public class ProductServiceImpl implements ProductService {
                 "Order status updated: " + old +
                         " → " + request.getOrderStatus(),
                 toOrderResponse(order));
+    }
+
+    private TrackingStatus mapOrderStatusToTrackingStatus(OrderStatus status) {
+        return switch (status) {
+            case PENDING -> null;
+            case CONFIRMED -> TrackingStatus.PAYMENT_CONFIRMED;
+            case PROCESSING -> TrackingStatus.PROCESSING;
+            case SHIPPED -> TrackingStatus.SHIPPED;
+            case OUT_FOR_DELIVERY -> TrackingStatus.OUT_FOR_DELIVERY;
+            case DELIVERED -> TrackingStatus.DELIVERED;
+            case CANCELLED -> TrackingStatus.CANCELLED;
+            case RETURNED, REFUNDED -> null;
+        };
     }
 
     @Override
@@ -732,12 +800,50 @@ public class ProductServiceImpl implements ProductService {
                 toProductResponse(product, null));
     }
 
-    private void addTracking(
-            Order order,
-            TrackingStatus status,
-            String description,
-            String location) {
+    @Override
+    public ApiResponseDto<?> getProductStats() {
+        long totalProducts = productRepo.count();
+        long activeProducts = productRepo.findAll().stream().filter(ProductEntity::isActive).count();
+        long outOfStock = productRepo.findAll().stream().filter(p -> p.isActive() && p.getStock() == 0).count();
+        long lowStock = productRepo.findAll().stream().filter(p -> p.isActive() && p.getStock() > 0 && p.getStock() < 10).count();
 
+        java.util.Map<String, Long> stats = new java.util.HashMap<>();
+        stats.put("totalProducts", totalProducts);
+        stats.put("activeProducts", activeProducts);
+        stats.put("outOfStock", outOfStock);
+        stats.put("lowStock", lowStock);
+
+        return ApiResponseDto.builder()
+                .success(true)
+                .statusCode(200)
+                .message("Product stats fetched successfully")
+                .data(stats)
+                .build();
+    }
+
+    @Override
+    public ApiResponseDto<?> getArchivedProducts() {
+        List<ProductEntity> products = productRepo.findAll().stream()
+                .filter(p -> !p.isActive())
+                .toList();
+
+        return success(200, "Archived products: " + products.size(),
+                products.stream().map(p -> toProductResponse(p, null)).toList());
+    }
+
+    @Override
+    @Transactional
+    public ApiResponseDto<?> restoreProduct(Long id) {
+        ProductEntity product = productRepo.findById(id).orElse(null);
+        if (product == null) {
+            return error(404, "Product not found");
+        }
+        product.setActive(true);
+        productRepo.save(product);
+        return success(200, "Product '" + product.getProductName() + "' restored successfully", toProductResponse(product, null));
+    }
+
+    private void addTracking(Order order,TrackingStatus status,String description,String location) {
         OrderTracking tracking =
                 OrderTracking.builder()
                         .order(order)
@@ -745,7 +851,6 @@ public class ProductServiceImpl implements ProductService {
                         .description(description)
                         .location(location)
                         .build();
-
         trackingRepo.save(tracking);
     }
 
@@ -804,6 +909,7 @@ public class ProductServiceImpl implements ProductService {
                 .userEmail(r.getUserEmail())
                 .rating(r.getRating())
                 .review(r.getReview())
+                .imageUrl(r.getImageUrl())
                 .adminReply(r.getAdminReply())
                 .isVerified(r.isVerified())
                 .isVisible(r.isVisible())
@@ -870,15 +976,13 @@ public class ProductServiceImpl implements ProductService {
                 .build();
     }
 
-    private ApiResponseDto<?> success(
-            int code, String msg, Object data) {
+    private ApiResponseDto<?> success(int code, String msg, Object data) {
         return ApiResponseDto.builder()
                 .success(true).statusCode(code)
                 .message(msg).data(data).build();
     }
 
-    private ApiResponseDto<?> error(
-            int code, String msg) {
+    private ApiResponseDto<?> error(int code, String msg) {
         return ApiResponseDto.builder()
                 .success(false).statusCode(code)
                 .message(msg).build();
@@ -890,10 +994,7 @@ public class ProductServiceImpl implements ProductService {
             BigDecimal unitPrice,
             BigDecimal totalPrice) {}
 
-    private String buildSuccessMessage(
-            PaymentType type,
-            String orderId,
-            BigDecimal total) {
+    private String buildSuccessMessage(PaymentType type, String orderId, BigDecimal total) {
         return switch (type) {
             case CASH_ON_DELIVERY ->
                     "Order " + orderId +
@@ -914,6 +1015,9 @@ public class ProductServiceImpl implements ProductService {
             case WALLET ->
                     "Order " + orderId +
                             " confirmed! Wallet payment successful";
+            case RAZORPAY ->
+                    "Order " + orderId +
+                            " confirmed! Razorpay payment successful";
         };
     }
 }

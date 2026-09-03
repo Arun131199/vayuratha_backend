@@ -14,11 +14,12 @@ public class ServiceMapper {
                 .serviceName(entity.getServiceName())
                 .aboutService(entity.getAboutService())
                 .useCases(entity.getUseCases())
-                .traditionalSpecific(
-                        entity.getTraditionalSpecific())
+                .traditionalSpecific(entity.getTraditionalSpecific())
                 .droneSpecific(entity.getDroneSpecific())
                 .serviceImage(entity.getServiceImage())
                 .photos(entity.getPhotos())
+                .category(entity.getCategory())
+                .active(entity.getActive())
                 .createdAt(entity.getCreatedAt())
                 .updatedAt(entity.getUpdatedAt())
                 .build();

@@ -9,4 +9,5 @@ public interface CloudinaryService {
     List<String> uploadFiles(List<MultipartFile> files,String folder);
     void deleteFile(String publicId);
     void deleteFiles(List<String>  publicIds);
+    String uploadBytes(byte[] data, String folder, String publicId);
 }

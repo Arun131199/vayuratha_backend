@@ -87,6 +87,15 @@ public class ServiceEntity {
     @ExportColumn(header = "Updated At",order = 9)
     private LocalDateTime updatedAt;
 
+    @Column
+    @ExportColumn(header = "Category", order = 10)
+    private String category;
+
+    @Column
+    @ExportColumn(header = "Active", order = 12)
+    @Builder.Default
+    private Boolean active = true;
+
 
 
 

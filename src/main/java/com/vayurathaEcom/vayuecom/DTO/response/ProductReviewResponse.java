@@ -19,6 +19,7 @@ public class ProductReviewResponse {
     private Integer rating;
     private String review;
     private String adminReply;
+    private String imageUrl;
     private boolean isVerified;
     private boolean isVisible;
     private LocalDateTime createdAt;

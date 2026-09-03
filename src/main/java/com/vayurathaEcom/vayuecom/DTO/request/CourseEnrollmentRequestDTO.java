@@ -14,7 +14,6 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 @Builder
 public class CourseEnrollmentRequestDTO {
-    @NotNull(message = "User ID is required")
     private Long userId;
 
     @NotBlank(message = "Full name is required")
@@ -25,8 +24,7 @@ public class CourseEnrollmentRequestDTO {
     private String email;
 
     @NotBlank(message = "Mobile is required")
-    @Pattern(regexp = "^[6-9]\\d{9}$",
-            message = "Invalid mobile")
+    @Pattern(regexp = "^[6-9]\\d{9}$", message = "Invalid mobile")
     private String mobile;
 
     @NotNull(message = "Course ID is required")
