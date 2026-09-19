@@ -52,7 +52,7 @@ public interface ProductService {
     ApiResponseDto<?> getProductStats();
     ApiResponseDto<?> getArchivedProducts();
     ApiResponseDto<?> restoreProduct(Long id);
-
+    ApiResponseDto<?> cancelOrder(Long orderId, Long userId, String reason);
 
 
 }

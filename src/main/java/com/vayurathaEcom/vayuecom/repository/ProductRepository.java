@@ -20,7 +20,7 @@ public interface ProductRepository extends JpaRepository<ProductEntity,Long>, Jp
     List<ProductEntity> findByProductIdIn(List<String> ids );
     List<ProductEntity> findByIsNewArrivalTrueAndIsActiveTrueAndNewArrivalUntilAfter(LocalDateTime now);
     List<ProductEntity> findByIsNewArrivalTrueAndIsFeaturedTrueAndIsActiveTrue();
-
+    List<ProductEntity> findByProductNameContainingIgnoreCaseOrDescriptionContainingIgnoreCase(String name, String desc);
     @Modifying
     @Query("UPDATE ProductEntity p SET " +"p.stock = :stock WHERE p.id = :id")
     void updateStock(@Param("id") Long id,@Param("stock") Integer stock);
@@ -35,4 +35,9 @@ public interface ProductRepository extends JpaRepository<ProductEntity,Long>, Jp
     @Query("UPDATE ProductEntity p SET " +"p.averageRating = :rating, " +
             "p.totalReviews = :totalReviews " +"WHERE p.id = :id")
     void updateRating(@Param("id") Long id,@Param("rating") Double rating,@Param("totalReviews") Integer totalReviews);
+
+    @Query("SELECT p FROM ProductEntity p WHERE " +
+            "LOWER(p.productName) LIKE LOWER(CONCAT('%', :query, '%')) OR " +
+            "LOWER(CAST(p.category AS string)) LIKE LOWER(CONCAT('%', :query, '%'))")
+    List<ProductEntity> searchByNameOrCategory(@Param("query") String query);
 }

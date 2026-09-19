@@ -30,4 +30,8 @@ public class Role {
     @Enumerated(EnumType.STRING)
     @Column(name = "permission")
     private Set<Permission> permissions = new HashSet<>();
+
+    @Column(nullable = false)
+    @Builder.Default
+    private Boolean archived = false;
 }

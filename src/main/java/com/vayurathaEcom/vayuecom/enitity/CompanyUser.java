@@ -1,9 +1,11 @@
 package com.vayurathaEcom.vayuecom.enitity;
 
+import com.vayurathaEcom.vayuecom.enums.Permission;
 import jakarta.persistence.*;
 import lombok.*;
 
 import java.time.LocalDateTime;
+import java.util.Set;
 
 @Data
 @Entity
@@ -47,6 +49,12 @@ public class CompanyUser {
         createdAt = LocalDateTime.now();
         updatedAt = LocalDateTime.now();
     }
+
+    @ElementCollection(targetClass = Permission.class, fetch = FetchType.EAGER)
+    @CollectionTable(name = "company_user_permissions", schema = "ecom", joinColumns = @JoinColumn(name = "company_user_id"))
+    @Enumerated(EnumType.STRING)
+    @Column(name = "permission")
+    private Set<Permission> customPermissions;
 
     @PreUpdate
     public void onUpdate() {

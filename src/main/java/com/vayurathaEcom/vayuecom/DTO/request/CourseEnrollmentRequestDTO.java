@@ -29,4 +29,14 @@ public class CourseEnrollmentRequestDTO {
 
     @NotNull(message = "Course ID is required")
     private Long courseId;
+
+    private String paymentId;
+    private String paymentReference;
+    private String gender;
+    private String dateOfBirth;
+    private String age;
+    private String city;
+    private String state;
+    private String pinCode;
+    private Long courseDbId;
 }

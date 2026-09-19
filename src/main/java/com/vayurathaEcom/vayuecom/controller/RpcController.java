@@ -45,6 +45,12 @@ public class RpcController {
         return ResponseEntity.status(HttpStatus.OK).body(service.getAllEnrollments());
     }
 
+    @GetMapping("/{id}")
+    public ResponseEntity<ApiResponseDto<?>> getById(@PathVariable Long id) {
+        ApiResponseDto<?> response = service.getEnrollmentById(id);
+        return ResponseEntity.status(response.getStatusCode()).body(response);
+    }
+
     @PatchMapping("/{id}/status")
     public ResponseEntity<ApiResponseDto<?>> updateStatus(@PathVariable Long id, @RequestBody @Valid UpdateEnrollmentStatusRequest request){
         ApiResponseDto<?> response=service.updateEnrollmentStatus(id,request);

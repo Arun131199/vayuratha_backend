@@ -38,6 +38,9 @@ public class ProductReview {
     @Column(nullable = false)
     private Integer rating; // 1-5
 
+    @Column(name = "user_profile_image")
+    private String userProfileImage;
+
     @Column(columnDefinition = "TEXT")
     private String review;
 

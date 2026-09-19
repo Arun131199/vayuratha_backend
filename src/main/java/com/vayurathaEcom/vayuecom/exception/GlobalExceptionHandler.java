@@ -86,11 +86,18 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiResponseDto<?>> handleNoResourceFound(NoResourceFoundException ex) {
         return buildResponse(HttpStatus.NOT_FOUND, "Endpoint not found");
     }
+    @ExceptionHandler(RuntimeException.class)
+    public ResponseEntity<ApiResponseDto<?>> handleRuntimeException(RuntimeException ex) {
+        log.error("Runtime exception", ex);
+        String message = ex.getMessage() != null ? ex.getMessage() : "An unexpected error occurred";
+        return buildResponse(HttpStatus.INTERNAL_SERVER_ERROR, message);
+    }
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiResponseDto<?>> handleException(Exception ex) {
         log.error("Unhandled exception", ex);
-        return buildResponse(HttpStatus.INTERNAL_SERVER_ERROR, "Something went wrong. Please try again later");
+        String message = ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName();
+        return buildResponse(HttpStatus.INTERNAL_SERVER_ERROR, message);
     }
 
     private ResponseEntity<ApiResponseDto<?>> buildResponse(HttpStatus status, String message) {

@@ -64,6 +64,7 @@ public class RpcEnroll {
     @ExportColumn(header = "Postal Code",order = 10)
     private String postalCode;
 
+
     @Column(nullable=false)
     @ExportColumn(header = "Country",order = 11)
     private String country;
@@ -77,6 +78,10 @@ public class RpcEnroll {
     @Column(nullable=false,name = "created_at")
     @ExportColumn(header = "Created At",order = 13)
     private LocalDateTime createdAt;
+
+    @Column(name = "admin_notes", columnDefinition = "TEXT")
+    @ExportColumn(header = "Admin notes",order = 14)
+    private String adminNotes;
 
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;

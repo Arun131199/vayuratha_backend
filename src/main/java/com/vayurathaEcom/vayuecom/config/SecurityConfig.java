@@ -42,9 +42,20 @@ public class SecurityConfig {
                                 "/swagger-ui/**",
                                 "/swagger-ui.html",
                                 "/v3/api-docs/**",
-                                "/v3/api-docs.yaml"
+                                "/v3/api-docs.yaml",
+                                "/api/v1/search/**",
+                                "/api/auth/**"
                         ).permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/appointments").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/appointments/user/**").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/appointments/**").hasAuthority("PERMISSION_ORDER_READ")
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/appointments/**").hasAuthority("PERMISSION_ORDER_UPDATE")
 
+                        .requestMatchers(HttpMethod.POST, "/api/v1/rpce-enroll/enroll").permitAll()
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/rpce-enroll/**").hasAuthority("PERMISSION_RPC_UPDATE")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/rpce-enroll/**").hasAuthority("PERMISSION_RPC_READ")
+
+                        .requestMatchers("/api/v1/dashboard/**").hasAuthority("PERMISSION_DASHBOARD_VIEW")
                         // Project & Clients
                         .requestMatchers(HttpMethod.GET, "/api/v1/projects/**").hasAuthority("PERMISSION_PROJECT_READ")
                         .requestMatchers(HttpMethod.POST, "/api/v1/projects/search").hasAuthority("PERMISSION_PROJECT_READ")
@@ -56,13 +67,22 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/projects/import/download-template").hasAuthority("PERMISSION_PROJECT_READ")
                         .requestMatchers("/api/v1/projects/export").hasAuthority("PERMISSION_PROJECT_EXPORT")
 
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/products/orders/*/cancel").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/products/replacements/**").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/products/replacements/user/**").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/products/replacements").hasAuthority("PERMISSION_ORDER_READ")
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/products/replacements/**").hasAuthority("PERMISSION_ORDER_UPDATE")
+
                         // Products
-                        .requestMatchers(HttpMethod.GET, "/api/v1/products/**").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/products/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/products").hasAuthority("PERMISSION_PRODUCT_WRITE")
                         .requestMatchers(HttpMethod.PUT, "/api/v1/products/**").hasAuthority("PERMISSION_PRODUCT_UPDATE")
                         .requestMatchers(HttpMethod.DELETE, "/api/v1/products/**").hasAuthority("PERMISSION_PRODUCT_DELETE")
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/products/*/restore").hasAuthority("PERMISSION_PRODUCT_UPDATE")
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/products/**").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/products/**").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/products/*/reviews").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/products").hasAuthority("PERMISSION_PRODUCT_WRITE")
 
                         // Orders
                         .requestMatchers(HttpMethod.GET, "/api/admin/orders/**").hasAuthority("PERMISSION_ORDER_READ")
@@ -75,7 +95,7 @@ public class SecurityConfig {
 
 
                         // Services (GET shared with mobile app
-                        .requestMatchers(HttpMethod.GET, "/api/v1/services/**").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/services/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/services/search").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/v1/services").hasAuthority("PERMISSION_SERVICE_WRITE")
                         .requestMatchers(HttpMethod.PUT, "/api/v1/services/**").hasAuthority("PERMISSION_SERVICE_UPDATE")
@@ -96,9 +116,11 @@ public class SecurityConfig {
                         .requestMatchers("/api/admin/service-enrollments/export").hasAuthority("PERMISSION_SERVICE_ENROLLMENT_EXPORT")
                         .requestMatchers(HttpMethod.DELETE, "/api/v1/services/*/permanent").hasAuthority("PERMISSION_SERVICE_DELETE")
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/services/*/restore").hasAuthority("PERMISSION_SERVICE_UPDATE")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/service-enrollments").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/service-enrollments/{id}").permitAll()
 
                         // Courses (GET shared with mobile app)
-                        .requestMatchers(HttpMethod.GET, "/api/v1/courses/**").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/courses/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/courses/enroll").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/v1/courses").hasAuthority("PERMISSION_COURSE_WRITE")
                         .requestMatchers(HttpMethod.PUT, "/api/v1/courses/**").hasAuthority("PERMISSION_COURSE_UPDATE")
@@ -162,37 +184,55 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/students/**").hasAuthority("PERMISSION_STUDENT_UPDATE")
                         .requestMatchers(HttpMethod.DELETE, "/api/v1/students/**").hasAuthority("PERMISSION_STUDENT_DELETE")
 
-                        // Dashboard
-                        .requestMatchers("/api/admin/dashboard/**").hasAuthority("PERMISSION_DASHBOARD_VIEW")
+                        // User Addresses (mobile app)
+                            .requestMatchers(HttpMethod.GET, "/api/v1/users/*/address/**").authenticated()
+                            .requestMatchers(HttpMethod.POST, "/api/v1/users/*/address").authenticated()
+                            .requestMatchers(HttpMethod.PUT, "/api/v1/users/*/address/**").authenticated()
+                            .requestMatchers(HttpMethod.PATCH, "/api/v1/users/*/address/**").authenticated()
+                            .requestMatchers(HttpMethod.DELETE, "/api/v1/users/*/address/**").authenticated()
 
-                        .anyRequest().authenticated()
-                ).addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
+                            // Dashboard
+                            .requestMatchers("/api/admin/dashboard/**").hasAuthority("PERMISSION_DASHBOARD_VIEW")
+                        //reviews
+                        .requestMatchers("/api/v1/reviews/**").permitAll()
 
-                .exceptionHandling(exception -> exception
-                        .authenticationEntryPoint((request, response, authException) ->
-                                writeErrorResponse(response, HttpServletResponse.SC_UNAUTHORIZED,
-                                        "Authentication is required to access this endpoint"))
-                        .accessDeniedHandler((request, response, accessDeniedException) ->
-                                writeErrorResponse(response, HttpServletResponse.SC_FORBIDDEN,
-                                        "You do not have permission to access this endpoint"))
-                )
+                        //testimonials
+                        .requestMatchers(HttpMethod.GET, "/api/v1/testimonials/visible").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/testimonials").hasAuthority("PERMISSION_DASHBOARD_VIEW")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/testimonials/import-google").hasAuthority("PERMISSION_DASHBOARD_VIEW")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/testimonials").authenticated()
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/testimonials/**").authenticated()
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/testimonials/**").authenticated()
+                        .requestMatchers(HttpMethod.DELETE, "/api/v1/testimonials/**").authenticated()
 
-                .formLogin(AbstractHttpConfigurer::disable)
+                            .anyRequest().authenticated()
+                    ).addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
 
-                .httpBasic(AbstractHttpConfigurer::disable);
+                    .exceptionHandling(exception -> exception
+                            .authenticationEntryPoint((request, response, authException) ->
+                                    writeErrorResponse(response, HttpServletResponse.SC_UNAUTHORIZED,
+                                            "Authentication is required to access this endpoint"))
+                            .accessDeniedHandler((request, response, accessDeniedException) ->
+                                    writeErrorResponse(response, HttpServletResponse.SC_FORBIDDEN,
+                                            "You do not have permission to access this endpoint"))
+                    )
 
-        return http.build();
+                    .formLogin(AbstractHttpConfigurer::disable)
+
+                    .httpBasic(AbstractHttpConfigurer::disable);
+
+            return http.build();
+        }
+
+
+
+        private void writeErrorResponse(HttpServletResponse response, int status, String message) throws IOException {
+            response.setStatus(status);
+            response.setContentType("application/json");
+            response.getWriter().write("{\"success\":false,\"statusCode\":" + status + ",\"message\":\"" + escapeJson(message) + "\",\"data\":null}");
+        }
+
+        private String escapeJson(String value) {
+            return value.replace("\\", "\\\\").replace("\"", "\\\"");
+        }
     }
-
-
-
-    private void writeErrorResponse(HttpServletResponse response, int status, String message) throws IOException {
-        response.setStatus(status);
-        response.setContentType("application/json");
-        response.getWriter().write("{\"success\":false,\"statusCode\":" + status + ",\"message\":\"" + escapeJson(message) + "\",\"data\":null}");
-    }
-
-    private String escapeJson(String value) {
-        return value.replace("\\", "\\\\").replace("\"", "\\\"");
-    }
-}

@@ -21,4 +21,6 @@ public class LoginResponseDTO {
     private String mobile;
 
     private String profileImage;
+
+    private String refreshToken;
 }

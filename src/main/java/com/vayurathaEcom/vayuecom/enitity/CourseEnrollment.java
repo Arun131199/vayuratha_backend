@@ -76,7 +76,23 @@ public class CourseEnrollment {
     @ExportColumn(header = "Enrolled At", order = 11)
     private LocalDateTime enrolledAt;
 
+    @Column(name = "payment_id")
+    @ExportColumn(header = "PaymentId", order = 12)
+    private String paymentId;
+
+    @Column(name = "payment_reference")
+    @ExportColumn(header = "Payment Reference",order = 13)
+    private String paymentReference;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "payment_status")@ExportColumn(header = "Payment Status",order = 14)
+    @Builder.Default
+    private com.vayurathaEcom.vayuecom.enums.PaymentStatus paymentStatus = com.vayurathaEcom.vayuecom.enums.PaymentStatus.PENDING;
+
     @UpdateTimestamp
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
+
+    @Column(name = "admin_notes", columnDefinition = "TEXT")
+    private String adminNotes;
 }

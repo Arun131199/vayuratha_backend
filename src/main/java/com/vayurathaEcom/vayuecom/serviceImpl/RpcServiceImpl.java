@@ -41,6 +41,8 @@ public class RpcServiceImpl implements RpcService {
     @Autowired
     private final RpcRepository repository;
     private final FileExportImportService fileService;
+    private final com.vayurathaEcom.vayuecom.repository.StudentRepository studentRepository;
+    private final com.vayurathaEcom.vayuecom.repository.CoursesRepository coursesRepository;
 
     private static final String COMPANY =
             "VAYURATHA PRIVATE LIMITED";
@@ -53,20 +55,6 @@ public class RpcServiceImpl implements RpcService {
 
     @Override
     public ApiResponseDto<?> enroll(RpcRequestDTO requestDTO) {
-        if(repository.existsByEmail(requestDTO.getEmail())){
-            return ApiResponseDto.builder()
-                    .success(false)
-                    .message("Email already exists")
-                    .statusCode(409)
-                    .build();
-        }
-        if(repository.existsByMobile(requestDTO.getMobile())){
-            return ApiResponseDto.builder()
-                    .success(false)
-                    .message("Mobile Number Already Exists")
-                    .statusCode(409)
-                    .build();
-        }
         RpcEnroll enroll= RpcEnroll.builder().
                 username(requestDTO.getUsername())
                 .email(requestDTO.getEmail())
@@ -96,7 +84,9 @@ public class RpcServiceImpl implements RpcService {
 
     @Override
     public ApiResponseDto<?> getAllEnrollments() {
-        List<RpcEnroll> rpcEnrolls=repository.findAll();
+        List<RpcEnroll> rpcEnrolls=repository.findAll().stream()
+                .sorted(java.util.Comparator.comparing(RpcEnroll::getId))
+                .toList();
 
         if(rpcEnrolls.isEmpty()){
             return ApiResponseDto.builder()
@@ -116,6 +106,25 @@ public class RpcServiceImpl implements RpcService {
     }
 
     @Override
+    public ApiResponseDto<?> getEnrollmentById(Long id) {
+        RpcEnroll enroll = repository.findById(id).orElse(null);
+        if (enroll == null) {
+            return ApiResponseDto.builder()
+                    .success(false)
+                    .statusCode(404)
+                    .message("Enrollment not found")
+                    .build();
+        }
+        return ApiResponseDto.builder()
+                .success(true)
+                .statusCode(200)
+                .message("Enrollment found")
+                .data(enroll)
+                .build();
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional
     public ApiResponseDto<?> updateEnrollmentStatus(Long id, UpdateEnrollmentStatusRequest request) {
         RpcEnroll enroll=repository.findById(id).orElse(null);
         if(enroll==null){
@@ -127,8 +136,18 @@ public class RpcServiceImpl implements RpcService {
                     .build();
         }
 
+        com.vayurathaEcom.vayuecom.enums.EnrollmentStatus oldStatus = enroll.getStatus();
         enroll.setStatus(request.getStatus());
+        if (request.getRemarks() != null && !request.getRemarks().isBlank()) {
+            enroll.setAdminNotes(request.getRemarks());
+        }
         repository.save(enroll);
+
+        // Auto-create Student record when RPC enrollment moves to ENROLLED
+        if (request.getStatus() == com.vayurathaEcom.vayuecom.enums.EnrollmentStatus.ENROLLED
+                && oldStatus != com.vayurathaEcom.vayuecom.enums.EnrollmentStatus.ENROLLED) {
+            createStudentFromRpcEnrollment(enroll);
+        }
 
         return ApiResponseDto.builder()
                 .success(true)
@@ -137,6 +156,45 @@ public class RpcServiceImpl implements RpcService {
                 .data(enroll)
                 .build();
 
+    }
+
+    private void createStudentFromRpcEnrollment(RpcEnroll enroll) {
+        if (studentRepository.existsByEmail(enroll.getEmail())) {
+            log.info("Student already exists for email {}, skipping auto-create", enroll.getEmail());
+            return;
+        }
+
+        com.vayurathaEcom.vayuecom.enitity.CoursesEntity course =
+                coursesRepository.findByCourseNameIgnoreCase("Drone Pilot Training").orElse(null);
+
+        if (course == null) {
+            log.warn("'Drone Pilot Training' course not found — cannot auto-create student for RPC enrollment {}", enroll.getId());
+            return;
+        }
+
+        long count = studentRepository.count() + 1;
+        String studentId;
+        do {
+            studentId = String.format("STU%03d", count);
+            count++;
+        } while (studentRepository.existsByStudentId(studentId));
+
+        com.vayurathaEcom.vayuecom.enitity.Student student =
+                com.vayurathaEcom.vayuecom.enitity.Student.builder()
+                        .studentId(studentId)
+                        .fullName(enroll.getUsername())
+                        .email(enroll.getEmail())
+                        .mobile(enroll.getMobile())
+                        .emergencyContact(enroll.getMobile())
+                        .address(enroll.getAddress() + ", " + enroll.getCity() + ", " + enroll.getState())
+                        .notes("Auto-created from RPC enrollment #" + enroll.getEnrollmentId())
+                        .course(course)
+                        .progressPercent(0)
+                        .archived(false)
+                        .build();
+
+        studentRepository.save(student);
+        log.info("Student auto-created from RPC enrollment: {} -> {}", enroll.getEnrollmentId(), studentId);
     }
 
     @Override

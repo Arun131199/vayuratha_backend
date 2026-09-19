@@ -9,6 +9,7 @@ import com.vayurathaEcom.vayuecom.serviceImpl.CourseServiceImpl;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -26,6 +27,8 @@ import java.util.List;
 public class CourseController {
     private final CourseService courseService;
     private final ObjectMapper objectMapper;
+    private final com.vayurathaEcom.vayuecom.component.FileExportImportService fileService;
+
 
     // POST /api/courses
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -220,6 +223,31 @@ public class CourseController {
             return ResponseEntity.ok().headers(headers).body(data.readAllBytes());
         } catch (Exception e) {
             throw new RuntimeException("Failed to export courses: " + e.getMessage());
+        }
+    }
+
+    @PatchMapping("/enrollments/{id}/status")
+    public ResponseEntity<ApiResponseDto<?>> updateEnrollmentStatus(
+            @PathVariable Long id,
+            @RequestBody java.util.Map<String, String> body) {
+        com.vayurathaEcom.vayuecom.enums.EnrollmentStatus status =
+                com.vayurathaEcom.vayuecom.enums.EnrollmentStatus.valueOf(body.get("status"));
+        String remarks = body.get("remarks");
+        return ResponseEntity.ok(courseService.updateEnrollmentStatus(id, status, remarks));
+    }
+
+    @GetMapping("/enrollments/export")
+    public ResponseEntity<byte[]> exportEnrollments(
+            @RequestParam com.vayurathaEcom.vayuecom.enums.ExportType exportType) {
+        var data = courseService.exportEnrollments(exportType);
+        HttpHeaders headers = new HttpHeaders();
+        headers.add(HttpHeaders.CONTENT_DISPOSITION,
+                "attachment; filename=" + fileService.getFilename(exportType, "course_enrollments"));
+        headers.add(HttpHeaders.CONTENT_TYPE, fileService.getContentType(exportType));
+        try {
+            return ResponseEntity.ok().headers(headers).body(data.readAllBytes());
+        } catch (Exception e) {
+            throw new RuntimeException("Export failed");
         }
     }
 

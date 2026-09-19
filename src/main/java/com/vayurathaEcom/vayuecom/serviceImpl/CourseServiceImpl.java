@@ -5,9 +5,11 @@ import com.vayurathaEcom.vayuecom.DTO.response.*;
 import com.vayurathaEcom.vayuecom.enitity.*;
 import com.vayurathaEcom.vayuecom.enums.*;
 import com.vayurathaEcom.vayuecom.repository.*;
+import com.vayurathaEcom.vayuecom.service.CertificateGeneratorService;
 import com.vayurathaEcom.vayuecom.service
         .CloudinaryService;
 import com.vayurathaEcom.vayuecom.service.CourseService;
+import com.vayurathaEcom.vayuecom.service.EmailService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -38,11 +40,14 @@ public class CourseServiceImpl implements CourseService {
     private final CartRepository cartRepo;
     private final CloudinaryService cloudinaryService;
     private final CloudinaryServiceImpl cloudinaryServiceImpl;
-
+    private final EmailService emailService;
+    private final StudentRepository studentRepository;
+    private final CertificateGeneratorService certificateGeneratorService;
     private final FileExportImportService fileService;
     private static final String DEFAULT_PLACEHOLDER_IMAGE ="https://via.placeholder.com/400x300.png?text=No+Image";
 
     private static final String FOLDER = "courses";
+
     @Override
     @Transactional
     public ApiResponseDto<?> createCourse(
@@ -200,8 +205,9 @@ public class CourseServiceImpl implements CourseService {
     @Override
     public ApiResponseDto<?> getAllCourses(Long userId) {
         List<CoursesEntity> courses = courseRepo.findAll().stream()
-                        .filter(c -> c.getCourseStatus() != CourseStatus.ARCHIVED)
-                        .toList();
+                .sorted(java.util.Comparator.comparing(CoursesEntity::getId))
+                .filter(c -> c.getCourseStatus() == CourseStatus.ACTIVE)
+                .toList();
         if (courses.isEmpty()) {
             return error(404, "No courses found");
         }
@@ -215,8 +221,8 @@ public class CourseServiceImpl implements CourseService {
     @Override
     public ApiResponseDto<?> getCourseById(Long id, Long userId) {
         CoursesEntity course = courseRepo.findById(id).orElse(null);
-        if (course == null) {
-            return error(404, "Course not found with ID: " + id);
+        if (course == null || course.getCourseStatus() != CourseStatus.ACTIVE) {
+            return error(404, "Course not found");
         }
         return success(200, "Course found", toCourseResponse(course, userId));
     }
@@ -261,9 +267,24 @@ public class CourseServiceImpl implements CourseService {
                         .course(course)
                         .progressPercent(0)
                         .status(EnrollmentStatus.PENDING)
+                        .paymentId(dto.getPaymentId())
+                        .paymentReference(dto.getPaymentReference())
+                        .paymentStatus(dto.getPaymentId() != null ?
+                                com.vayurathaEcom.vayuecom.enums.PaymentStatus.SUCCESS :
+                                com.vayurathaEcom.vayuecom.enums.PaymentStatus.PENDING)
                         .build();
 
         enrollRepo.save(enrollment);
+
+        try {
+            emailService.sendEmail(
+                    dto.getEmail(),
+                    "Course Enrollment Confirmed — " + course.getCourseName(),
+                    com.vayurathaEcom.vayuecom.util.EmailTemplates.courseEnrolled(dto.getFullName(), course.getCourseName())
+            );
+        } catch (Exception e) {
+            log.error("Failed to send course-enrolled email: {}", e.getMessage());
+        }
         courseRepo.incrementEnrolledCount(
                 course.getId());
 
@@ -287,8 +308,9 @@ public class CourseServiceImpl implements CourseService {
     @Override
     public ApiResponseDto<?> getAllEnrollments() {
 
-        List<CourseEnrollment> list =
-                enrollRepo.findAll();
+        List<CourseEnrollment> list = enrollRepo.findAll().stream()
+                .sorted(java.util.Comparator.comparing(CourseEnrollment::getId))
+                .toList();
 
         if (list.isEmpty()) {
             return error(404,
@@ -574,6 +596,92 @@ public class CourseServiceImpl implements CourseService {
         return result;
     }
 
+    @Override
+    @org.springframework.transaction.annotation.Transactional
+    public ApiResponseDto<?> updateEnrollmentStatus(Long id, com.vayurathaEcom.vayuecom.enums.EnrollmentStatus status, String remarks) {
+        CourseEnrollment enrollment = enrollRepo.findById(id).orElse(null);
+        if (enrollment == null) {
+            return ApiResponseDto.builder()
+                    .success(false)
+                    .statusCode(404)
+                    .message("Enrollment not found")
+                    .build();
+        }
+
+        EnrollmentStatus oldStatus = enrollment.getStatus();
+        enrollment.setStatus(status);
+        if (remarks != null && !remarks.isBlank()) {
+            enrollment.setAdminNotes(remarks);
+        }
+        enrollRepo.save(enrollment);
+
+        try {
+            emailService.sendEmail(
+                    enrollment.getEmail(),
+                    "Course Status Update — " + enrollment.getCourse().getCourseName(),
+                    com.vayurathaEcom.vayuecom.util.EmailTemplates.statusUpdate(enrollment.getFullName(), enrollment.getEnrollmentId(), status.name())
+            );
+        } catch (Exception e) {
+            log.error("Failed to send course-status email: {}", e.getMessage());
+        }
+
+        if (status == EnrollmentStatus.ENROLLED && oldStatus != EnrollmentStatus.ENROLLED) {
+            createStudentFromCourseEnrollment(enrollment);
+        }
+
+        return ApiResponseDto.builder()
+                .success(true)
+                .statusCode(200)
+                .message("Enrollment status updated successfully")
+                .data(toEnrollmentResponse(enrollment))
+                .build();
+    }
+
+    private void createStudentFromCourseEnrollment(CourseEnrollment enrollment) {
+        if (studentRepository.existsByEmail(enrollment.getEmail())) {
+            log.info("Student already exists for email {}, skipping auto-create", enrollment.getEmail());
+            return;
+        }
+
+        long count = studentRepository.count() + 1;
+        String studentId;
+        do {
+            studentId = String.format("STU%03d", count);
+            count++;
+        } while (studentRepository.existsByStudentId(studentId));
+
+        Student student = Student.builder()
+                .studentId(studentId)
+                .fullName(enrollment.getFullName())
+                .email(enrollment.getEmail())
+                .mobile(enrollment.getMobile())
+                .emergencyContact(enrollment.getMobile())
+                .notes("Auto-created from course enrollment #" + enrollment.getEnrollmentId())
+                .course(enrollment.getCourse())
+                .progressPercent(enrollment.getProgressPercent() != null ? enrollment.getProgressPercent() : 0)
+                .archived(false)
+                .build();
+
+        studentRepository.save(student);
+        log.info("Student auto-created from course enrollment: {} -> {}", enrollment.getEnrollmentId(), studentId);
+    }
+
+    @Override
+    public java.io.ByteArrayInputStream exportEnrollments(com.vayurathaEcom.vayuecom.enums.ExportType exportType) {
+        if (exportType == null) {
+            throw new RuntimeException("ExportType is required (EXCEL,CSV,PDF)");
+        }
+        List<CourseEnrollment> data = enrollRepo.findAll().stream()
+                .sorted(java.util.Comparator.comparing(CourseEnrollment::getId))
+                .toList();
+        return fileService.export(
+                data,
+                exportType,
+                "Vayuratha Private Limited",
+                "Course Enrollments Report",
+                CourseEnrollment.class);
+    }
+
     private CoursesEntity parseCourseRow(int rowNum, String courseName, String courseCode,
                                          String description, String priceStr, String category,
                                          String duration, String highlights, String learnContent) {
@@ -663,7 +771,9 @@ public class CourseServiceImpl implements CourseService {
         if (request.getCourseIds() != null && !request.getCourseIds().isEmpty()) {
             data = courseRepo.findByCourseIdIn(request.getCourseIds());
         } else {
-            data = courseRepo.findAll();
+            data = courseRepo.findAll().stream()
+                    .sorted(java.util.Comparator.comparing(CoursesEntity::getId))
+                    .toList();
         }
 
         if (data.isEmpty()) {
@@ -682,9 +792,18 @@ public class CourseServiceImpl implements CourseService {
     }
 
     private String generateCertificate(CourseEnrollment e) {
-        return String.format("https://vayuratha.com/certificates" + "/%s_%s.pdf",
+        String completionDate = java.time.LocalDate.now().format(
+                java.time.format.DateTimeFormatter.ofPattern("dd MMMM yyyy"));
+
+        String url = certificateGeneratorService.generateAndUploadCertificate(
+                e.getFullName(),
+                e.getCourse().getCourseName(),
                 e.getEnrollmentId(),
-                e.getCourse().getCourseCode());
+                completionDate
+        );
+
+        return url != null ? url : String.format("https://vayuratha.com/certificates/%s_%s.pdf",
+                e.getEnrollmentId(), e.getCourse().getCourseCode());
     }
 
     public CourseResponse toCourseResponse(CoursesEntity c, Long userId) {
@@ -721,7 +840,7 @@ public class CourseServiceImpl implements CourseService {
                 .courseMedia(c.getCourseMedia())
                 .instructor(c.getInstructor())
                 .maxStudents(c.getMaxStudents())
-                .enrolledCount(c.getEnrolledCount())
+                .enrolledCount((int) enrollRepo.countByCourseId(c.getId()))
                 .createdAt(c.getCreatedAt())
                 .isWishlisted(wishlisted)
                 .isInCart(inCart)
@@ -730,7 +849,8 @@ public class CourseServiceImpl implements CourseService {
                 .build();
     }
 
-    public CourseEnrollmentResponse  toEnrollmentResponse(CourseEnrollment e) {
+    private CourseEnrollmentResponse toEnrollmentResponse(
+            CourseEnrollment e) {
 
         return CourseEnrollmentResponse.builder()
                 .id(e.getId())
@@ -740,17 +860,20 @@ public class CourseServiceImpl implements CourseService {
                 .email(e.getEmail())
                 .mobile(e.getMobile())
                 .courseId(e.getCourse().getCourseId())
-                .courseName(
-                        e.getCourse().getCourseName())
-                .courseImage(
-                        e.getCourse().getCourseImage())
+                .courseName(e.getCourse().getCourseName())
+                .courseImage(e.getCourse().getCourseImage())
                 .progressPercent(e.getProgressPercent())
                 .status(e.getStatus())
                 .certificateUrl(e.getCertificateUrl())
-                .certificateIssuedAt(
-                        e.getCertificateIssuedAt())
+                .certificateIssuedAt(e.getCertificateIssuedAt())
                 .completedAt(e.getCompletedAt())
                 .enrolledAt(e.getEnrolledAt())
+                .paymentId(e.getPaymentId())
+                .paymentReference(e.getPaymentReference())
+                .courseId(e.getCourse().getCourseId())
+                .courseDbId(e.getCourse().getId())
+                .courseName(e.getCourse().getCourseName())
+                .paymentStatus(e.getPaymentStatus() != null ? e.getPaymentStatus().name() : null)
                 .build();
     }
 

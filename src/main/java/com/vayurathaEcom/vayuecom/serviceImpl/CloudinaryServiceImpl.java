@@ -31,10 +31,8 @@ public class CloudinaryServiceImpl implements CloudinaryService {
             "video/mov", "video/mkv"
     );
 
-    private static final long MAX_IMAGE_SIZE =
-            5L * 1024 * 1024;  // 5MB
-    private static final long MAX_VIDEO_SIZE =
-            50L * 1024 * 1024; // 50MB
+    private static final long MAX_IMAGE_SIZE = 15 * 1024 * 1024; // 15MB
+    private static final long MAX_VIDEO_SIZE = 100 * 1024 * 1024; // 100MB
 
     @Override
     public String uploadFile(MultipartFile file, String folder) {
@@ -167,6 +165,8 @@ public class CloudinaryServiceImpl implements CloudinaryService {
                     "Video size exceeds 50MB limit");
         }
     }
+
+
 
     private Map<String, Object> buildUploadParams(
             String folder,

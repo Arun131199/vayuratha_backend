@@ -1,0 +1,37 @@
+package com.vayurathaEcom.vayuecom.DTO.response;
+
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+@Data
+@Builder
+@AllArgsConstructor
+@NoArgsConstructor
+public class CompanyUserResponseDto {
+    private Long id;
+    private String name;
+    private String email;
+    private Long roleId;
+    private String roleName;
+    private Boolean active;
+    private LocalDateTime createdAt;
+    private List<ModulePermissionDto> permissions;
+
+    @Data
+    @Builder
+    @AllArgsConstructor
+    @NoArgsConstructor
+    public static class ModulePermissionDto {
+        private String module;
+        private boolean canCreate;
+        private boolean canRead;
+        private boolean canDelete;
+        private boolean canImport;
+        private boolean canExport;
+    }
+}

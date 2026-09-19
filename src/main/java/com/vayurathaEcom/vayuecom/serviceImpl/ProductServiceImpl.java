@@ -8,6 +8,8 @@ import com.vayurathaEcom.vayuecom.enitity.*;
 import com.vayurathaEcom.vayuecom.enums.*;
 import com.vayurathaEcom.vayuecom.repository.*;
 import com.vayurathaEcom.vayuecom.service.CloudinaryService;
+import com.vayurathaEcom.vayuecom.service.EmailService;
+import com.vayurathaEcom.vayuecom.service.ExpoPushService;
 import com.vayurathaEcom.vayuecom.service.ProductService;
 
 import lombok.RequiredArgsConstructor;
@@ -37,6 +39,9 @@ public class ProductServiceImpl implements ProductService {
     private final CloudinaryServiceImpl cloudinaryImpl;
     private final FileExportImportService fileService;
     private final UserAddressRepository addressRepo;
+    private final EmailService emailService;
+    private final ExpoPushService expoPushService;
+    private final com.vayurathaEcom.vayuecom.repository.UserRepository userRepository;
 
     private final ProjectRepository projectRepo;
 
@@ -192,6 +197,7 @@ public class ProductServiceImpl implements ProductService {
     public ApiResponseDto<?> getAllProducts(Long userId) {
         List<ProductEntity> products =
                 productRepo.findAll().stream()
+                        .sorted(java.util.Comparator.comparing(ProductEntity::getId))
                         .filter(ProductEntity::isActive)
                         .toList();
 
@@ -382,18 +388,10 @@ public class ProductServiceImpl implements ProductService {
 
         if (request.getAddressId() != null) {
             // to use saved address
-            AddressEntity savedAddress =
-                    addressRepo.findByIdAndUserId(
-                                    request.getAddressId(),
-                                    request.getUserId())
-                            .orElse(null);
-
+            AddressEntity savedAddress =addressRepo.findByIdAndUserId(request.getAddressId(), request.getUserId()).orElse(null);
             if (savedAddress == null) {
-                return error(404,
-                        "Selected address not found. " +
-                                "Please choose another address");
+                return error(404,"Selected address not found. " +"Please choose another address");
             }
-
             address = savedAddress.getAddress();
             city = savedAddress.getCity();
             state = savedAddress.getState();
@@ -403,12 +401,8 @@ public class ProductServiceImpl implements ProductService {
 
         } else {
             //to use the Manual address
-            if (request.getAddress() == null ||
-                    request.getAddress().isBlank()) {
-                return error(400,
-                        "Please select a saved address " +
-                                "or enter address manually");
-            }
+            if (request.getAddress() == null || request.getAddress().isBlank()) {
+                return error(400, "Please select a saved address " + "or enter address manually");}
             address = request.getAddress();
             city = request.getCity();
             state = request.getState();
@@ -420,27 +414,17 @@ public class ProductServiceImpl implements ProductService {
 
 
         for (var itemReq : request.getItems()) {
-            ProductEntity product =
-                    productRepo.findById(
-                                    itemReq.getProductId())
-                            .orElse(null);
-
+            ProductEntity product = productRepo.findById(itemReq.getProductId()).orElse(null);
             if (product == null) {
-                return error(404,
-                        "Product not found: ID " +
-                                itemReq.getProductId());
+                return error(404, "Product not found: ID " + itemReq.getProductId());
             }
 
             if (!product.isActive()) {
-                return error(400,
-                        "Product '" +
-                                product.getProductName() +
-                                "' is not available");
+                return error(400, "Product '" + product.getProductName() + "' is not available");
             }
 
             if (product.getStock() < itemReq.getQuantity()) {
-                return error(400,
-                        "Insufficient stock for '" +
+                return error(400,"Insufficient stock for '" +
                                 product.getProductName() +
                                 "'. Available: " +
                                 product.getStock() +
@@ -448,70 +432,49 @@ public class ProductServiceImpl implements ProductService {
                                 itemReq.getQuantity());
             }
 
-            BigDecimal price =
-                    product.getDiscountPrice() != null
+            BigDecimal price =product.getDiscountPrice() != null
                             ? product.getDiscountPrice()
                             : product.getPrice();
 
-            BigDecimal itemTotal = price.multiply(
-                    BigDecimal.valueOf(
+            BigDecimal itemTotal = price.multiply(BigDecimal.valueOf(
                             itemReq.getQuantity()));
 
             total = total.add(itemTotal);
 
-            validatedItems.add(new OrderItemValidated(
-                    product, itemReq.getQuantity(),
-                    price, itemTotal));
+            validatedItems.add(new OrderItemValidated(product, itemReq.getQuantity(),price, itemTotal));
         }
         PaymentStatus paymentStatus;
         OrderStatus orderStatus;
         String trackingDesc;
         TrackingStatus trackingStatus;
 
-        if (request.getPaymentType() ==
-                PaymentType.CASH_ON_DELIVERY) {
+        if (request.getPaymentType() ==PaymentType.CASH_ON_DELIVERY) {
             paymentStatus = PaymentStatus.PENDING;
             orderStatus = OrderStatus.CONFIRMED;
-            trackingDesc =
-                    "Order confirmed. " +
-                            "Pay on delivery ₹" + total;
-            trackingStatus =
-                    TrackingStatus.PAYMENT_CONFIRMED;
-
+            trackingDesc ="Order confirmed. " +"Pay on delivery ₹" + total;
+            trackingStatus =TrackingStatus.PAYMENT_CONFIRMED;
         } else {
-            if (request.getPaymentId() == null ||
-                    request.getPaymentId().isBlank()) {
-                return error(400,
-                        "Payment ID is required for " +
-                                request.getPaymentType() +
-                                " payment");
+            if (request.getPaymentId() == null ||request.getPaymentId().isBlank()) {
+                return error(400,"Payment ID is required for " +request.getPaymentType() +" payment");
             }
             paymentStatus = PaymentStatus.SUCCESS;
             orderStatus = OrderStatus.CONFIRMED;
-            trackingDesc =
-                    "Payment received via " +
-                            request.getPaymentType().name()
-                                    .replace("_", " ") +
-                            ". Order confirmed!";
-            trackingStatus =
-                    TrackingStatus.PAYMENT_CONFIRMED;
+            trackingDesc ="Payment received via " +request.getPaymentType().name().replace("_", " ") +". Order confirmed!";
+            trackingStatus =TrackingStatus.PAYMENT_CONFIRMED;
         }
 
         long count = orderRepo.count() + 1;
-        String orderId = String.format(
-                "ORD%06d", count);
-
+        String orderId = String.format("ORD%06d", count);
         Order order = Order.builder()
                 .orderId(orderId)
                 .userId(request.getUserId())
-                .customerName(request.getCustomerName())
+                .customerName(customerName)
                 .customerEmail(request.getCustomerEmail())
-                .customerMobile(
-                        request.getCustomerMobile())
-                .address(request.getAddress())
-                .city(request.getCity())
-                .state(request.getState())
-                .postalCode(request.getPostalCode())
+                .customerMobile(customerMobile)
+                .address(address)
+                .city(city)
+                .state(state)
+                .postalCode(postalCode)
                 .totalAmount(total)
                 .paymentType(request.getPaymentType())
                 .paymentId(request.getPaymentId())
@@ -522,8 +485,16 @@ public class ProductServiceImpl implements ProductService {
                 .specialInstructions(
                         request.getSpecialInstructions())
                 .build();
-
         Order savedOrder = orderRepo.save(order);
+        try {
+            emailService.sendEmail(
+                    order.getCustomerEmail(),
+                    "Order Placed — " + order.getOrderId(),
+                    com.vayurathaEcom.vayuecom.util.EmailTemplates.orderPlaced(order.getCustomerName(), order.getOrderId(), order.getTotalAmount().toString())
+            );
+        } catch (Exception e) {
+            log.error("Failed to send order-placed email: {}", e.getMessage());
+        }
 
         List<OrderItem> orderItems = new ArrayList<>();
         for (var v : validatedItems) {
@@ -539,8 +510,7 @@ public class ProductServiceImpl implements ProductService {
         orderRepo.save(savedOrder);
 
         for (var v : validatedItems) {
-            productRepo
-                    .incrementSoldAndDecrementStock(
+            productRepo.incrementSoldAndDecrementStock(
                             v.product().getId(),
                             v.quantity());
 
@@ -563,14 +533,12 @@ public class ProductServiceImpl implements ProductService {
                 orderId,
                 request.getPaymentType(),
                 paymentStatus);
-
-
-
         return success(201,
                 buildSuccessMessage(
                         request.getPaymentType(),
                         orderId, total),
                 toOrderResponse(savedOrder));
+
     }
 
     @Override
@@ -608,13 +576,16 @@ public class ProductServiceImpl implements ProductService {
 
     @Override
     public ApiResponseDto<?> getAllOrders() {
-        List<Order> orders = orderRepo.findAll();
+        List<Order> orders = orderRepo.findAll().stream()
+                .sorted(java.util.Comparator.comparing(Order::getId))
+                .toList();
         return success(200,
                 "Total orders: " + orders.size(),
                 orders.stream()
                         .map(this::toOrderResponse)
                         .toList());
     }
+
     @Override
     public ApiResponseDto<?> updateOrderStatus(Long orderId, UpdateOrderStatusRequest request) {
         Order order = orderRepo
@@ -627,6 +598,7 @@ public class ProductServiceImpl implements ProductService {
         OrderStatus old = order.getOrderStatus();
         order.setOrderStatus(request.getOrderStatus());
         orderRepo.save(order);
+
         TrackingStatus trackingStatus = request.getTrackingStatus() != null
                 ? request.getTrackingStatus()
                 : mapOrderStatusToTrackingStatus(request.getOrderStatus());
@@ -643,6 +615,30 @@ public class ProductServiceImpl implements ProductService {
             addTracking(order, trackingStatus, description, location);
         }
 
+
+        if (order.getUserId() != null) {
+            userRepository.findById(order.getUserId()).ifPresent(user -> {
+                if (user.getPushToken() != null && !user.getPushToken().isBlank()) {
+                    expoPushService.sendPushNotification(
+                            user.getPushToken(),
+                            "Order Update",
+                            "Your order " + order.getOrderId() + " is now " +
+                                    request.getOrderStatus().name().replace("_", " "),
+                            java.util.Map.of("orderId", order.getOrderId(), "type", "ORDER_STATUS")
+                    );
+                }
+            });
+        }
+        try {
+            emailService.sendEmail(
+                    order.getCustomerEmail(),
+                    "Order Update — " + order.getOrderId(),
+                    com.vayurathaEcom.vayuecom.util.EmailTemplates.statusUpdate(order.getCustomerName(), order.getOrderId(), request.getOrderStatus().name())
+            );
+        } catch (Exception e) {
+            log.error("Failed to send order-status email: {}", e.getMessage());
+        }
+
         log.info("Order status: {} {} → {}",
                 order.getOrderId(), old,
                 request.getOrderStatus());
@@ -651,6 +647,49 @@ public class ProductServiceImpl implements ProductService {
                 "Order status updated: " + old +
                         " → " + request.getOrderStatus(),
                 toOrderResponse(order));
+    }
+
+    @Override
+    @Transactional
+    public ApiResponseDto<?> cancelOrder(Long orderId, Long userId, String reason) {
+        Order order = orderRepo.findById(orderId).orElse(null);
+
+        if (order == null) {
+            return error(404, "Order not found");
+        }
+
+        if (!order.getUserId().equals(userId)) {
+            return error(403, "You are not authorized to cancel this order");
+        }
+
+        if (order.getOrderStatus() == OrderStatus.SHIPPED
+                || order.getOrderStatus() == OrderStatus.OUT_FOR_DELIVERY
+                || order.getOrderStatus() == OrderStatus.DELIVERED
+                || order.getOrderStatus() == OrderStatus.CANCELLED) {
+            return error(400, "This order can no longer be cancelled");
+        }
+
+        order.setOrderStatus(OrderStatus.CANCELLED);
+        if (reason != null && !reason.isBlank()) {
+            order.setSpecialInstructions(
+                    (order.getSpecialInstructions() != null ? order.getSpecialInstructions() + " | " : "")
+                            + "Cancelled by customer: " + reason);
+        }
+        orderRepo.save(order);
+
+        try {
+            emailService.sendEmail(
+                    order.getCustomerEmail(),
+                    "Order Cancelled — " + order.getOrderId(),
+                    com.vayurathaEcom.vayuecom.util.EmailTemplates.orderCancelled(order.getCustomerName(), order.getOrderId())
+            );
+        } catch (Exception e) {
+            log.error("Failed to send order-cancelled email: {}", e.getMessage());
+        }
+
+        addTracking(order, TrackingStatus.CANCELLED, "Order cancelled by customer" + (reason != null && !reason.isBlank() ? ": " + reason : ""), order.getCity());
+
+        return success(200, "Order cancelled successfully", toOrderResponse(order));
     }
 
     private TrackingStatus mapOrderStatusToTrackingStatus(OrderStatus status) {
@@ -713,7 +752,9 @@ public class ProductServiceImpl implements ProductService {
 
     @Override
     public ByteArrayInputStream exportOrders(ExportType exportType) {
-        List<Order> orders = orderRepo.findAll();
+        List<Order> orders = orderRepo.findAll().stream()
+                .sorted(java.util.Comparator.comparing(Order::getId))
+                .toList();
 
 
         return fileService.export(
@@ -824,6 +865,7 @@ public class ProductServiceImpl implements ProductService {
     @Override
     public ApiResponseDto<?> getArchivedProducts() {
         List<ProductEntity> products = productRepo.findAll().stream()
+                .sorted(java.util.Comparator.comparing(ProductEntity::getId))
                 .filter(p -> !p.isActive())
                 .toList();
 

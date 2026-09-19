@@ -1,8 +1,6 @@
 package com.vayurathaEcom.vayuecom.controller;
 
-import com.vayurathaEcom.vayuecom.DTO.request.GoogleAuthRequestDto;
-import com.vayurathaEcom.vayuecom.DTO.request.LoginRequestDto;
-import com.vayurathaEcom.vayuecom.DTO.request.RegisterRequestDto;
+import com.vayurathaEcom.vayuecom.DTO.request.*;
 import com.vayurathaEcom.vayuecom.DTO.response.ApiResponseDto;
 import com.vayurathaEcom.vayuecom.DTO.response.UserResponseDto;
 import com.vayurathaEcom.vayuecom.enitity.User;
@@ -13,10 +11,12 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/auth")
@@ -40,6 +40,7 @@ public class AuthController {
     @GetMapping("/users")
     public ResponseEntity<ApiResponseDto<?>> getUsers(){
         List<UserResponseDto> users = userRepository.findAll().stream()
+                .sorted(java.util.Comparator.comparing(User::getId))
                 .map(this::toUserResponseDto)
                 .toList();
 
@@ -50,6 +51,18 @@ public class AuthController {
                 .data(users)
                 .build();
         return toResponseEntity(response);
+    }
+
+    @PatchMapping("/push-token")
+    public ResponseEntity<ApiResponseDto<?>> updatePushToken(@RequestBody Map<String, Object> body) {
+        Long userId = Long.valueOf(body.get("userId").toString());
+        String token = (String) body.get("token");
+        userRepository.updatePushToken(userId, token);
+        return ResponseEntity.ok(ApiResponseDto.builder()
+                .success(true)
+                .statusCode(200)
+                .message("Push token updated")
+                .build());
     }
 
     private UserResponseDto toUserResponseDto(User user) {
@@ -83,6 +96,24 @@ public class AuthController {
     public ApiResponseDto<?> getMyself() {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
         return ApiResponseDto.builder().success(true).message("Authenticated").data(email).build();
+    }
+
+    @PutMapping("/profile")
+    public ResponseEntity<ApiResponseDto<?>> updateProfile(@Valid @RequestBody UpdateProfileRequest request) {
+        return ResponseEntity.ok(authService.updateProfile(request));
+    }
+    @DeleteMapping("/account")
+    public ResponseEntity<ApiResponseDto<?>> deleteAccount(Authentication authentication) {
+        String email = authentication.getName();
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new RuntimeException("User not found"));
+
+        ApiResponseDto<?> response = authService.deleteAccount(user.getId());
+        return ResponseEntity.status(response.getStatusCode()).body(response);
+    }
+    @PostMapping("/reset-password")
+    public ResponseEntity<ApiResponseDto<?>> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
+        return ResponseEntity.ok(authService.resetPassword(request));
     }
 
 }

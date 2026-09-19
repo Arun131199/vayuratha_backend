@@ -36,6 +36,6 @@ public interface CourseService {
     ApiResponseDto<?> archiveCourse(Long id);
     ApiResponseDto<?> restoreCourse(Long id);
     ApiResponseDto<?> getArchivedCourses();
-
-
+    ApiResponseDto<?> updateEnrollmentStatus(Long id, com.vayurathaEcom.vayuecom.enums.EnrollmentStatus status, String remarks);
+    ByteArrayInputStream exportEnrollments(com.vayurathaEcom.vayuecom.enums.ExportType exportType);
 }

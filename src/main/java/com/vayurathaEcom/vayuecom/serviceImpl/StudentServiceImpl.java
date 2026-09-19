@@ -327,7 +327,9 @@ public class StudentServiceImpl implements StudentService {
             throw new RuntimeException("Export type is required please select one (Excel,Pdf,Csv)");
         }
 
-        List<Student> data = studentRepo.findAll();
+        List<Student> data = studentRepo.findAll().stream()
+                .sorted(java.util.Comparator.comparing(Student::getId))
+                .toList();
 
         if (data.isEmpty()) {
             throw new RuntimeException("No student found to export");
@@ -346,7 +348,9 @@ public class StudentServiceImpl implements StudentService {
 
     @Override
     public ApiResponseDto<?> getStudentsFiltered(StudentSearchRequest request) {
-        List<Student> students = studentRepo.findAll();
+        List<Student> students = studentRepo.findAll().stream()
+                .sorted(java.util.Comparator.comparing(Student::getId))
+                .toList();
 
         if (request.getSearch() != null && !request.getSearch().isBlank()) {
             String needle = request.getSearch().toLowerCase();

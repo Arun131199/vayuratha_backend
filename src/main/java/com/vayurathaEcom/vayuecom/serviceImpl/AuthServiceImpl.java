@@ -2,39 +2,59 @@ package com.vayurathaEcom.vayuecom.serviceImpl;
 
 import com.google.api.client.googleapis.auth.oauth2.GoogleIdToken;
 import com.google.api.client.googleapis.auth.oauth2.GoogleIdTokenVerifier;
-import com.vayurathaEcom.vayuecom.DTO.request.GoogleAuthRequestDto;
-import com.vayurathaEcom.vayuecom.DTO.request.LoginRequestDto;
-import com.vayurathaEcom.vayuecom.DTO.request.RegisterRequestDto;
+import com.vayurathaEcom.vayuecom.DTO.request.*;
 import com.vayurathaEcom.vayuecom.DTO.response.ApiResponseDto;
 import com.vayurathaEcom.vayuecom.DTO.response.LoginResponseDTO;
+import com.vayurathaEcom.vayuecom.enitity.RefreshToken;
 import com.vayurathaEcom.vayuecom.enitity.User;
 import com.vayurathaEcom.vayuecom.enums.AuthProvider;
 import com.vayurathaEcom.vayuecom.enums.OtpType;
+import com.vayurathaEcom.vayuecom.repository.RefreshTokenRepository;
 import com.vayurathaEcom.vayuecom.repository.UserOtpRepository;
 import com.vayurathaEcom.vayuecom.repository.UserRepository;
 import com.vayurathaEcom.vayuecom.security.JwtUtils;
 import com.vayurathaEcom.vayuecom.service.AuthService;
 import com.vayurathaEcom.vayuecom.service.OtpService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
 import java.security.GeneralSecurityException;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class AuthServiceImpl implements AuthService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final OtpService otpService;
     private final UserOtpRepository userOtpRepository;
-
     private final JwtUtils jwtUtils;
     private final GoogleIdTokenVerifier googleIdTokenVerifier;
+    private final RefreshTokenRepository refreshTokenRepository;
+
+
+    @Value("${jwt.refresh-expiration-ms}")
+    private long refreshExpirationMs;
+
+    private String createRefreshToken(Long userId) {
+        refreshTokenRepository.deleteByUserId(userId); // single-session: old refresh token invalidate
+
+        String token = java.util.UUID.randomUUID().toString();
+        RefreshToken refreshToken = RefreshToken.builder()
+                .token(token)
+                .userId(userId)
+                .expiryDate(java.time.LocalDateTime.now().plusSeconds(refreshExpirationMs / 1000))
+                .build();
+        refreshTokenRepository.save(refreshToken);
+        return token;
+    }
 
     @Override
     @Transactional
@@ -94,6 +114,7 @@ public class AuthServiceImpl implements AuthService {
     }
 
     @Override
+    @Transactional
     public ApiResponseDto<?> login(LoginRequestDto request) {
         User user=userRepository.findByEmail(request.getEmail()).orElse(null);
         if(user==null){
@@ -113,14 +134,16 @@ public class AuthServiceImpl implements AuthService {
         }
 
         String token=jwtUtils.generateToken(user.getEmail(),user.getId());
+        String refreshToken = createRefreshToken(user.getId());
 
         LoginResponseDTO response=LoginResponseDTO.builder()
+                .token(token)
+                .refreshToken(refreshToken)
                 .id(user.getId())
                 .mobile(user.getMobile())
                 .email(user.getEmail())
                 .profileImage(user.getProfileImage())
                 .name(user.getName())
-                .token(token)
                 .build();
 
         return ApiResponseDto.builder()
@@ -132,6 +155,7 @@ public class AuthServiceImpl implements AuthService {
     }
 
     @Override
+    @Transactional
     public ResponseEntity<ApiResponseDto<?>> googleAuth(GoogleAuthRequestDto request) {
         GoogleIdToken idToken;
         try {
@@ -174,17 +198,19 @@ public class AuthServiceImpl implements AuthService {
         boolean isNewUser = user == null;
 
         if(isNewUser){
-           user=User.builder()
-                   .name(name!=null?name:"Google User")
-                   .email(email)
-                   .profileImage(picture)
-                   .authProvider(AuthProvider.GOOGLE)
-                   .providerId(googleId)
-                   .emailVerified(true)
-                   .mobileVerified(true)
-                   .active(true)
-                   .build();
-           userRepository.save(user);
+            user = User.builder()
+                    .name(name != null ? name : "Google User")
+                    .email(email)
+                    .mobile("GOOGLE_" + googleId)
+                    .password(passwordEncoder.encode(java.util.UUID.randomUUID().toString()))
+                    .profileImage(picture)
+                    .authProvider(AuthProvider.GOOGLE)
+                    .providerId(googleId)
+                    .emailVerified(true)
+                    .mobileVerified(true)
+                    .active(true)
+                    .build();
+            userRepository.save(user);
         }else if(user.getAuthProvider()==AuthProvider.LOCAL){
             user.setAuthProvider(AuthProvider.GOOGLE);
             user.setProviderId(googleId);
@@ -201,8 +227,180 @@ public class AuthServiceImpl implements AuthService {
         return ResponseEntity.status(isNewUser?HttpStatus.CREATED:HttpStatus.OK).body(response);
     }
 
+    @Override
+    @Transactional
+    public ApiResponseDto<?> refreshToken(String refreshTokenValue) {
+        RefreshToken stored = refreshTokenRepository.findByToken(refreshTokenValue).orElse(null);
+
+        if (stored == null) {
+            return ApiResponseDto.builder()
+                    .success(false)
+                    .statusCode(401)
+                    .message("Invalid refresh token")
+                    .build();
+        }
+
+        if (stored.getExpiryDate().isBefore(java.time.LocalDateTime.now())) {
+            refreshTokenRepository.delete(stored);
+            return ApiResponseDto.builder()
+                    .success(false)
+                    .statusCode(401)
+                    .message("Refresh token expired. Please login again")
+                    .build();
+        }
+
+        User user = userRepository.findById(stored.getUserId()).orElse(null);
+        if (user == null) {
+            return ApiResponseDto.builder()
+                    .success(false)
+                    .statusCode(404)
+                    .message("User not found")
+                    .build();
+        }
+
+        String newAccessToken = jwtUtils.generateToken(user.getEmail(), user.getId());
+        String newRefreshToken = createRefreshToken(user.getId());
+
+        LoginResponseDTO response = LoginResponseDTO.builder()
+                .token(newAccessToken)
+                .refreshToken(newRefreshToken)
+                .id(user.getId())
+                .mobile(user.getMobile())
+                .email(user.getEmail())
+                .profileImage(user.getProfileImage())
+                .name(user.getName())
+                .build();
+
+        return ApiResponseDto.builder()
+                .success(true)
+                .statusCode(200)
+                .message("Token refreshed successfully")
+                .data(response)
+                .build();
+    }
+
+    @Override
+    @Transactional
+    public ApiResponseDto<?> updateProfile(UpdateProfileRequest request) {
+        User user = userRepository.findById(request.getUserId()).orElse(null);
+        if (user == null) {
+            return ApiResponseDto.builder()
+                    .success(false)
+                    .statusCode(404)
+                    .message("User not found")
+                    .build();
+        }
+
+        if (!user.getEmail().equalsIgnoreCase(request.getEmail())
+                && userRepository.existsByEmailAndIdNot(request.getEmail(), user.getId())) {
+            return ApiResponseDto.builder()
+                    .success(false)
+                    .statusCode(409)
+                    .message("Email already in use")
+                    .build();
+        }
+
+        if (!user.getMobile().equals(request.getMobile())
+                && userRepository.existsByMobileAndIdNot(request.getMobile(), user.getId())) {
+            return ApiResponseDto.builder()
+                    .success(false)
+                    .statusCode(409)
+                    .message("Mobile number already in use")
+                    .build();
+        }
+
+        user.setName(request.getName());
+        user.setEmail(request.getEmail());
+        user.setMobile(request.getMobile());
+        if (request.getProfileImage() != null) {
+            user.setProfileImage(request.getProfileImage());
+        }
+        userRepository.save(user);
+
+        LoginResponseDTO response = LoginResponseDTO.builder()
+                .id(user.getId())
+                .name(user.getName())
+                .email(user.getEmail())
+                .mobile(user.getMobile())
+                .profileImage(user.getProfileImage())
+                .build();
+
+        return ApiResponseDto.builder()
+                .success(true)
+                .statusCode(200)
+                .message("Profile updated successfully")
+                .data(response)
+                .build();
+    }
+
+    @Override
+    @Transactional
+    public ApiResponseDto<?> deleteAccount(Long userId) {
+        User user = userRepository.findById(userId).orElse(null);
+        if (user == null) {
+            return ApiResponseDto.builder()
+                    .success(false)
+                    .statusCode(404)
+                    .message("User not found")
+                    .build();
+        }
+        refreshTokenRepository.deleteByUserId(userId);
+        userRepository.delete(user);
+        log.info("Account deleted for user: {}", userId);
+        return ApiResponseDto.builder()
+                .success(true)
+                .statusCode(200)
+                .message("Account deleted successfully")
+                .build();
+    }
+
+    @Override
+    @Transactional
+    public ApiResponseDto<?> resetPassword(ResetPasswordRequest request) {
+        User user = userRepository.findByEmail(request.getEmail()).orElse(null);
+
+        if (user == null) {
+            return ApiResponseDto.builder()
+                    .success(false)
+                    .statusCode(404)
+                    .message("No account found with this email")
+                    .build();
+        }
+
+        ApiResponseDto<?> verifyResult = otpService.verifyOtp(
+                OtpVerifyRequestDto.builder()
+                        .identifier(request.getEmail())
+                        .otp(request.getOtp())
+                        .otpType(OtpType.EMAIL)
+                        .build()
+        );
+
+        if (!verifyResult.isSuccess()) {
+            return ApiResponseDto.builder()
+                    .success(false)
+                    .statusCode(400)
+                    .message("Invalid or expired OTP")
+                    .build();
+        }
+
+        user.setPassword(passwordEncoder.encode(request.getNewPassword()));
+        userRepository.save(user);
+
+        refreshTokenRepository.deleteByUserId(user.getId());
+
+        log.info("Password reset for user: {}", user.getEmail());
+
+        return ApiResponseDto.builder()
+                .success(true)
+                .statusCode(200)
+                .message("Password reset successfully. Please login with your new password")
+                .build();
+    }
+
+
     private LoginResponseDTO buildLoginResponse(User user){
         String token=jwtUtils.generateToken(user.getEmail(),user.getId());
+        String refreshToken = createRefreshToken(user.getId());
         return LoginResponseDTO.builder()
                 .id(user.getId())
                 .name(user.getName())
@@ -210,8 +408,7 @@ public class AuthServiceImpl implements AuthService {
                 .mobile(user.getMobile())
                 .profileImage(user.getProfileImage())
                 .token(token)
+                .refreshToken(refreshToken)
                 .build();
     }
-
-
 }

@@ -13,6 +13,7 @@ import com.vayurathaEcom.vayuecom.enitity.ServiceEnrollment;
 import com.vayurathaEcom.vayuecom.enums.EnrollmentStatus;
 import com.vayurathaEcom.vayuecom.mapper.ServiceEnrollmentMapper;
 import com.vayurathaEcom.vayuecom.repository.ServiceEnrollmentRepository;
+import com.vayurathaEcom.vayuecom.service.EmailService;
 import com.vayurathaEcom.vayuecom.service.ServiceEnrollService;
 import com.vayurathaEcom.vayuecom.specification.ServiceEnrollmentSpecification;
 import lombok.RequiredArgsConstructor;
@@ -38,7 +39,7 @@ import java.util.stream.Collectors;
 public class ServiceEnrollServiceImpl implements ServiceEnrollService {
     private final ServiceEnrollmentRepository repository;
     private final FileExportImportService fileService;
-
+    private final EmailService emailService;
     private static final String COMPANY ="VAYURATHA PRIVATE LIMITED";
     private static final String REPORT ="Service Enrollment Report";
 
@@ -46,32 +47,6 @@ public class ServiceEnrollServiceImpl implements ServiceEnrollService {
 
     @Override
     public ApiResponseDto<?> enroll(ServiceEnrollmentRequestDto dto) {
-        if (repository
-                .existsByEmailAndServiceName(
-                        dto.getEmail(),
-                        dto.getServiceName())) {
-            return ApiResponseDto.builder()
-                    .success(false)
-                    .statusCode(409)
-                    .message("You have already enrolled " +
-                            "for '" + dto.getServiceName() +
-                            "' with this email")
-                    .build();
-        }
-
-        if (repository
-                .existsByMobileNumberAndServiceName(
-                        dto.getMobileNumber(),
-                        dto.getServiceName())) {
-            return ApiResponseDto.builder()
-                    .success(false)
-                    .statusCode(409)
-                    .message("This mobile number is " +
-                            "already enrolled for '" +
-                            dto.getServiceName() + "'")
-                    .build();
-        }
-
         // Build entity
         ServiceEnrollment enrollment =
                 ServiceEnrollment.builder()
@@ -88,11 +63,19 @@ public class ServiceEnrollServiceImpl implements ServiceEnrollService {
                         .status(EnrollmentStatus.PENDING)
                         .build();
 
-        ServiceEnrollment saved =
-                repository.save(enrollment);
+        ServiceEnrollment saved =repository.save(enrollment);
 
-        log.info("Service enrollment created: {}",
-                saved.getServiceEnrollmentId());
+        try {
+            emailService.sendEmail(
+                    dto.getEmail(),
+                    "Service Booking Confirmed — " + dto.getServiceName(),
+                    com.vayurathaEcom.vayuecom.util.EmailTemplates.serviceBooked(dto.getFullName(), dto.getServiceName(), dto.getBookingDate(), dto.getSlotTime())
+            );
+        } catch (Exception e) {
+            log.error("Failed to send service-booked email: {}", e.getMessage());
+        }
+
+        log.info("Service enrollment created: {}",saved.getServiceEnrollmentId());
 
         return ApiResponseDto.builder()
                 .success(true)
@@ -106,8 +89,9 @@ public class ServiceEnrollServiceImpl implements ServiceEnrollService {
 
     @Override
     public ApiResponseDto<?> getAll() {
-        List<ServiceEnrollment> list =
-                repository.findAll();
+        List<ServiceEnrollment> list = repository.findAll().stream()
+                .sorted(java.util.Comparator.comparingLong(ServiceEnrollment::getId))
+                .toList();
 
         if (list.isEmpty()) {
             return ApiResponseDto.builder()
@@ -202,10 +186,22 @@ public class ServiceEnrollServiceImpl implements ServiceEnrollService {
                     .build();
         }
 
-        EnrollmentStatus oldStatus =
-                enrollment.getStatus();
+        EnrollmentStatus oldStatus =enrollment.getStatus();
         enrollment.setStatus(request.getStatus());
         repository.save(enrollment);
+
+        try {
+            emailService.sendEmail(
+                    enrollment.getEmail(),
+                    "Booking Status Update — " + enrollment.getServiceName(),
+                    com.vayurathaEcom.vayuecom.util.EmailTemplates.statusUpdate(
+                            enrollment.getFullName(),
+                            enrollment.getServiceEnrollmentId(),
+                            request.getStatus().name())
+            );
+        } catch (Exception e) {
+            log.error("Failed to send service-status email: {}", e.getMessage());
+        }
 
         log.info("Enrollment {} status: {} → {}",
                 enrollment.getServiceEnrollmentId(),

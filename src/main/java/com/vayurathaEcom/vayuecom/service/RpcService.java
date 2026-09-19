@@ -15,16 +15,10 @@ import java.io.ByteArrayInputStream;
 public interface RpcService {
     ApiResponseDto<?> enroll(RpcRequestDTO requestDTO);
     ApiResponseDto<?> getAllEnrollments();
-
     ApiResponseDto<?> updateEnrollmentStatus(Long id, UpdateEnrollmentStatusRequest request);
-    ApiResponseDto<?> searchEnrollments(
-            EnrollmentSearchRequest request);
-
-    ByteArrayInputStream exportEnrollments(
-            EnrollmentSearchRequest request
-    );
-
-    ImportResult<RpcEnroll> importEnrollments(
-            MultipartFile file);
+    ApiResponseDto<?> searchEnrollments(EnrollmentSearchRequest request);
+    ByteArrayInputStream exportEnrollments(EnrollmentSearchRequest request);
+    ImportResult<RpcEnroll> importEnrollments(MultipartFile file);
+    ApiResponseDto<?> getEnrollmentById(Long id);
 
 }

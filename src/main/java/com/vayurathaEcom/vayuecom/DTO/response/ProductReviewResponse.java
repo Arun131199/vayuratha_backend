@@ -20,6 +20,7 @@ public class ProductReviewResponse {
     private String review;
     private String adminReply;
     private String imageUrl;
+    private String userProfileImage;
     private boolean isVerified;
     private boolean isVisible;
     private LocalDateTime createdAt;

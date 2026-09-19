@@ -47,6 +47,9 @@ public class User{
     @Column(name = "email_verified")
     private Boolean emailVerified=false;
 
+    @Column(name = "push_token")
+    private String pushToken;
+
     @Column(name = "is_active")
     private Boolean active=true;
 

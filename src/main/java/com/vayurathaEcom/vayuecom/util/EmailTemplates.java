@@ -1,0 +1,81 @@
+package com.vayurathaEcom.vayuecom.util;
+
+public class EmailTemplates {
+
+    private static final String SIGNATURE =
+            "\n\nWarm regards,\n" +
+                    "Team Vayuratha\n" +
+                    "Vayuratha Private Limited\n" +
+                    "support@vayuratha.com | www.vayuratha.com";
+
+    public static String orderPlaced(String name, String orderId, String amount) {
+        return "Hi " + name + ",\n\n" +
+                "Thank you for shopping with Vayuratha! 🎉\n\n" +
+                "Your order has been placed successfully. Here are the details:\n\n" +
+                "  Order ID     : " + orderId + "\n" +
+                "  Total Amount : ₹" + amount + "\n\n" +
+                "We'll keep you updated as your order moves through processing, shipping, and delivery. " +
+                "You can track your order anytime from the 'My Orders' section in the app." +
+                SIGNATURE;
+    }
+
+    public static String statusUpdate(String name, String refId, String newStatus) {
+        String readableStatus = newStatus.replace("_", " ");
+        return "Hi " + name + ",\n\n" +
+                "Here's an update on your request:\n\n" +
+                "  Reference ID : " + refId + "\n" +
+                "  New Status   : " + readableStatus + "\n\n" +
+                "If you have any questions about this update, feel free to reach out to our support team." +
+                SIGNATURE;
+    }
+
+    public static String orderCancelled(String name, String orderId) {
+        return "Hi " + name + ",\n\n" +
+                "As requested, your order has been cancelled.\n\n" +
+                "  Order ID : " + orderId + "\n\n" +
+                "If this was a mistake or you'd like to place a new order, we're just an app away. " +
+                "If you've already made a payment for this order, any applicable refund will be processed shortly." +
+                SIGNATURE;
+    }
+
+    public static String replacementRequested(String name, String orderId, String replacementId) {
+        return "Hi " + name + ",\n\n" +
+                "We've received your replacement request and our team will review it shortly.\n\n" +
+                "  Order ID         : " + orderId + "\n" +
+                "  Request ID       : " + replacementId + "\n" +
+                "  Current Status   : Pending Review\n\n" +
+                "We'll notify you by email as soon as there's an update. Thank you for your patience." +
+                SIGNATURE;
+    }
+
+    public static String courseEnrolled(String name, String courseName) {
+        return "Hi " + name + ",\n\n" +
+                "Congratulations and welcome aboard! 🎓\n\n" +
+                "You have successfully enrolled in:\n\n" +
+                "  Course : " + courseName + "\n\n" +
+                "You can track your progress, view course materials, and access your certificate " +
+                "(once completed) from the 'My Courses' section in the app. We're excited to have you with us!" +
+                SIGNATURE;
+    }
+
+    public static String serviceBooked(String name, String serviceName, String date, String time) {
+        return "Hi " + name + ",\n\n" +
+                "Your service booking has been received successfully.\n\n" +
+                "  Service : " + serviceName + "\n" +
+                "  Date    : " + date + "\n" +
+                "  Time    : " + time + "\n\n" +
+                "Our team will confirm your appointment shortly. You'll receive another email once it's confirmed." +
+                SIGNATURE;
+    }
+
+    public static String appointmentBooked(String name, String service, String date, String time) {
+        return "Hi " + name + ",\n\n" +
+                "Thank you for booking an appointment with us!\n\n" +
+                "  Service : " + service + "\n" +
+                "  Date    : " + date + "\n" +
+                "  Time    : " + time + "\n\n" +
+                "Our team will reach out to you shortly to confirm the details. " +
+                "If you need to reschedule or have any questions, please contact our support team." +
+                SIGNATURE;
+    }
+}

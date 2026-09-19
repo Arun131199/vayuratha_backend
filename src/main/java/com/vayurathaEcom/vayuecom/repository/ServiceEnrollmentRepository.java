@@ -25,10 +25,17 @@ public interface ServiceEnrollmentRepository extends JpaRepository<ServiceEnroll
     List<ServiceEnrollment> findByStatus(EnrollmentStatus status);
 
     @Query(value = """
-            select coalesce(max(cast(substring(service_enrollment_id from 3) as integer)), 0)
-            from service_enrollment
-            where service_enrollment_id like 'SE%'
-            """, nativeQuery = true)
+        select coalesce(max(cast(substring(service_enrollment_id from 3) as integer)), 0)
+        from ecom.service_enrollment
+        where service_enrollment_id like 'SE%'
+        """, nativeQuery = true)
     Integer findMaxServiceEnrollmentNumber();
+
+    long countByStatusNotIn(java.util.List<EnrollmentStatus> statuses);
+
+    @Query(value = "SELECT status, COUNT(*) FROM ecom.service_enrollment GROUP BY status", nativeQuery = true)
+    List<Object[]> countGroupByStatus();
+
+    List<ServiceEnrollment> findTop10ByOrderByCreatedAtDesc();
 
 }

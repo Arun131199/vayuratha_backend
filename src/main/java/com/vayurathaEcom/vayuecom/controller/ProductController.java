@@ -161,8 +161,7 @@ public class ProductController {
 
     // ── USER ORDERS ──
     @GetMapping("/orders/user/{userId}")
-    public ResponseEntity<ApiResponseDto<?>>
-    getUserOrders(
+    public ResponseEntity<ApiResponseDto<?>> getUserOrders(
             @PathVariable Long userId) {
         return ResponseEntity.ok(productService.getUserOrders(userId));
     }
@@ -255,6 +254,16 @@ public class ProductController {
     @PatchMapping("/{id}/restore")
     public ResponseEntity<ApiResponseDto<?>> restore(@PathVariable Long id) {
         return ResponseEntity.ok(productService.restoreProduct(id));
+    }
+
+    @PatchMapping("/orders/{orderId}/cancel")
+    public ResponseEntity<ApiResponseDto<?>> cancelOrder(
+            @PathVariable Long orderId,
+            @RequestBody java.util.Map<String, Object> body) {
+        Long userId = Long.valueOf(body.get("userId").toString());
+        String reason = (String) body.get("reason");
+        ApiResponseDto<?> response = productService.cancelOrder(orderId, userId, reason);
+        return ResponseEntity.status(response.getStatusCode()).body(response);
     }
 
     // ── Helpers ──

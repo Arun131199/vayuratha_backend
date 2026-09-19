@@ -8,4 +8,6 @@ import lombok.Data;
 public class UpdateEnrollmentStatusRequest {
     @NotNull(message = "status is required")
     private EnrollmentStatus status;
+
+    private String remarks;
 }

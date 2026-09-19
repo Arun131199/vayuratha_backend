@@ -27,7 +27,7 @@ public class OtpServiceImpl implements OtpService {
     private final SmsService smsService;
 
     private static final SecureRandom random = new SecureRandom();
-    private static final int OTP_VALID_SECONDS = 120;
+    private static final int OTP_VALID_SECONDS = 60;
     private static final String MOBILE_REGEX = "^[6-9]\\d{9}$";
     private static final String EMAIL_REGEX = "^[\\w.+-]+@[\\w-]+\\.[a-zA-Z]{2,}$";
 

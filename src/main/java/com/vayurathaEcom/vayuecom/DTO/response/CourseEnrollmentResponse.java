@@ -25,6 +25,10 @@ public class CourseEnrollmentResponse {
     private Integer progressPercent;
     private EnrollmentStatus status;
     private String certificateUrl;
+    private String paymentId;
+    private String paymentReference;
+    private String paymentStatus;
+    private Long courseDbId;
     private LocalDateTime certificateIssuedAt;
     private LocalDateTime completedAt;
     private LocalDateTime enrolledAt;

@@ -33,7 +33,7 @@ public class ServiceEntity {
     @ExportColumn(header = "Service Name",order = 2)
     private String serviceName;
 
-    @Column(nullable = false)
+    @Column(nullable = false,columnDefinition = "TEXT")
     @ExportColumn(header = "About Service",order = 3)
     private String aboutService;
 
@@ -95,8 +95,6 @@ public class ServiceEntity {
     @ExportColumn(header = "Active", order = 12)
     @Builder.Default
     private Boolean active = true;
-
-
-
-
 }
+
+

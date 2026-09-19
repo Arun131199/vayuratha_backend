@@ -15,6 +15,6 @@ public interface RpcRepository extends JpaRepository<RpcEnroll,Long>, JpaSpecifi
     Optional<RpcEnroll> findByMobile(String mobile);
     boolean existsByEmail(String email);
     boolean existsByMobile(String mobile);
-
+    List<RpcEnroll> findTop10ByOrderByCreatedAtDesc();
     List<RpcEnroll> findByEnrollmentIdIn(List<String>  enrollmentIds);
 }

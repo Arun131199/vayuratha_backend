@@ -28,16 +28,9 @@ public class PlaceOrderRequest {
     @Pattern(regexp = "^[6-9]\\d{9}$", message = "Invalid mobile")
     private String customerMobile;
 
-    @NotBlank(message = "Address required")
     private String address;
-
-    @NotBlank(message = "City required")
     private String city;
-
-    @NotBlank(message = "State required")
     private String state;
-
-    @NotBlank(message = "Postal code required")
     private String postalCode;
 
     @NotEmpty(message = "Items required")
