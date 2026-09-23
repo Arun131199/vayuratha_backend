@@ -124,12 +124,13 @@ public class StudentServiceImpl implements StudentService {
 
             byte[] pdfBytes = certificateGenerator.generate(
                     student.getFullName(),
-                    student.getCourse().getCourseName(),
+                    student.getCourse() != null ? student.getCourse().getCourseName() : "Course",
                     student.getStudentId(),
                     completedAt
             );
 
-            String publicId = student.getStudentId() + "_" + student.getCourse().getCourseCode() + ".pdf";
+            String courseCodeSuffix = student.getCourse() != null ? student.getCourse().getCourseCode() : "GEN";
+            String publicId = student.getStudentId() + "_" + courseCodeSuffix + ".pdf";
             String certUrl = cloudinaryService.uploadBytes(pdfBytes, "certificates", publicId);
             student.setCertificateUrl(certUrl);
 
@@ -400,9 +401,9 @@ public class StudentServiceImpl implements StudentService {
                 .emergencyContact(s.getEmergencyContact())
                 .address(s.getAddress())
                 .notes(s.getNotes())
-                .courseId(s.getCourse().getId())
-                .courseName(s.getCourse().getCourseName())
-                .courseImage(s.getCourse().getCourseImage())
+                .courseId(s.getCourse() != null ? s.getCourse().getId() : null)
+                .courseName(s.getCourse() != null ? s.getCourse().getCourseName() : "RPC")
+                .courseImage(s.getCourse() != null ? s.getCourse().getCourseImage() : null)
                 .progressPercent(s.getProgressPercent())
                 .certificateUrl(s.getCertificateUrl())
                 .status(s.getStatus())

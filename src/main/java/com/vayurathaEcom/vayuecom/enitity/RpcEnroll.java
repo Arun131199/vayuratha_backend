@@ -86,6 +86,13 @@ public class RpcEnroll {
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
 
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "assigned_to", nullable = true)
+    private CompanyUser assignedTo;
+
+    @Column(name = "assigned_at")
+    private LocalDateTime assignedAt;
+
     @PrePersist
     public void onCreate(){
         createdAt=LocalDateTime.now();

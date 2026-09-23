@@ -2,6 +2,7 @@ package com.vayurathaEcom.vayuecom.service;
 
 import com.vayurathaEcom.vayuecom.DTO.request.*;
 import com.vayurathaEcom.vayuecom.DTO.response.ApiResponseDto;
+import com.vayurathaEcom.vayuecom.enitity.Order;
 import com.vayurathaEcom.vayuecom.enums.ExportType;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -53,6 +54,7 @@ public interface ProductService {
     ApiResponseDto<?> getArchivedProducts();
     ApiResponseDto<?> restoreProduct(Long id);
     ApiResponseDto<?> cancelOrder(Long orderId, Long userId, String reason);
+    com.vayurathaEcom.vayuecom.component.imports.ImportResult<Order> importOrders(MultipartFile file);
 
 
 }

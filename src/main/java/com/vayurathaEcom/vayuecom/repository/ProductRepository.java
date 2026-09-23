@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface ProductRepository extends JpaRepository<ProductEntity,Long>, JpaSpecificationExecutor<ProductEntity> {
@@ -40,4 +41,6 @@ public interface ProductRepository extends JpaRepository<ProductEntity,Long>, Jp
             "LOWER(p.productName) LIKE LOWER(CONCAT('%', :query, '%')) OR " +
             "LOWER(CAST(p.category AS string)) LIKE LOWER(CONCAT('%', :query, '%'))")
     List<ProductEntity> searchByNameOrCategory(@Param("query") String query);
+
+    Optional<ProductEntity> findByProductNameIgnoreCase(String productName);
 }

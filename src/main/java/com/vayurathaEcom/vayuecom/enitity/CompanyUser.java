@@ -38,6 +38,10 @@ public class CompanyUser {
     @Builder.Default
     private Boolean active = true;
 
+    @Column(name = "two_factor_enabled")
+    @Builder.Default
+    private Boolean twoFactorEnabled = false;
+
     @Column(name = "created_at")
     private LocalDateTime createdAt;
 

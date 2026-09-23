@@ -1,0 +1,34 @@
+package com.vayurathaEcom.vayuecom.enitity;
+
+import com.vayurathaEcom.vayuecom.enums.LeadType;
+import jakarta.persistence.*;
+import lombok.*;
+
+import java.time.LocalDateTime;
+
+@Entity
+@Data
+@AllArgsConstructor
+@NoArgsConstructor
+@Builder
+@Table(name = "archived_records", schema = "ecom",
+        uniqueConstraints = @UniqueConstraint(columnNames = {"lead_type", "entity_id"}))
+public class ArchivedRecord {
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "lead_type", nullable = false)
+    private LeadType leadType;
+
+    @Column(name = "entity_id", nullable = false)
+    private Long entityId;
+
+    @Column(name = "archived_at", nullable = false)
+    private LocalDateTime archivedAt;
+
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "archived_by")
+    private CompanyUser archivedBy;
+}

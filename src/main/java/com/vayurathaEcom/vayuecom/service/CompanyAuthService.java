@@ -1,5 +1,6 @@
 package com.vayurathaEcom.vayuecom.service;
 
+import com.vayurathaEcom.vayuecom.DTO.request.ChangePasswordRequest;
 import com.vayurathaEcom.vayuecom.DTO.request.CompanyLoginRequestDto;
 import com.vayurathaEcom.vayuecom.DTO.request.CompanyUserCreateRequestDto;
 import com.vayurathaEcom.vayuecom.DTO.request.CompanyUserUpdateRequestDto;
@@ -12,4 +13,7 @@ public interface CompanyAuthService {
     ApiResponseDto<?> updateCompanyUser(Long id, CompanyUserUpdateRequestDto request);
     ApiResponseDto<?> deleteCompanyUser(Long id);
     ApiResponseDto<?> getCompanyUserById(Long id);
+    ApiResponseDto<?> changePassword(String currentUserEmail, ChangePasswordRequest request);
+    ApiResponseDto<?> toggleTwoFactor(String currentUserEmail, boolean enabled, String otp);
+    ApiResponseDto<?> getCurrentUser(String currentUserEmail);
 }

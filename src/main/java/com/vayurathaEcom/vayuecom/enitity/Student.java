@@ -50,7 +50,7 @@ public class Student {
     private String notes;
 
     @ManyToOne(fetch = FetchType.EAGER)
-    @JoinColumn(name = "course_id", nullable = false)
+    @JoinColumn(name = "course_id", nullable = true)
     private CoursesEntity course;
 
     @Enumerated(EnumType.STRING)

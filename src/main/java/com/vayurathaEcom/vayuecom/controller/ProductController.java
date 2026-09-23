@@ -266,6 +266,16 @@ public class ProductController {
         return ResponseEntity.status(response.getStatusCode()).body(response);
     }
 
+    @PostMapping("/orders/import")
+    public ResponseEntity<ApiResponseDto<?>> importOrders(@RequestParam("file") MultipartFile file) {
+        var result = productService.importOrders(file);
+        return ResponseEntity.ok(ApiResponseDto.builder()
+                .success(true)
+                .statusCode(200)
+                .message(result.getSuccessItems().size() + " orders imported, " + result.getErrors().size() + " failed")
+                .data(result)
+                .build());
+    }
     // ── Helpers ──
     private ResponseEntity<byte[]> buildExportResponse(
             java.io.ByteArrayInputStream data,

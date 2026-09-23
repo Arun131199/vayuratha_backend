@@ -42,6 +42,7 @@ public class ProductServiceImpl implements ProductService {
     private final EmailService emailService;
     private final ExpoPushService expoPushService;
     private final com.vayurathaEcom.vayuecom.repository.UserRepository userRepository;
+    private final com.vayurathaEcom.vayuecom.component.imports.GenericImporter genericImporter;
 
     private final ProjectRepository projectRepo;
 
@@ -894,6 +895,109 @@ public class ProductServiceImpl implements ProductService {
                         .location(location)
                         .build();
         trackingRepo.save(tracking);
+    }
+
+    @Override
+    public com.vayurathaEcom.vayuecom.component.imports.ImportResult<Order> importOrders(MultipartFile file) {
+
+        com.vayurathaEcom.vayuecom.component.imports.GenericImporter.RowMapper<Order> mapper =
+                new com.vayurathaEcom.vayuecom.component.imports.GenericImporter.RowMapper<>() {
+                    @Override
+                    public Order mapExcelRow(org.apache.poi.ss.usermodel.Row row, int rowNum) throws Exception {
+                        return parseOrderRow(rowNum,
+                                getCellStr(row, 0), // customerEmail
+                                getCellStr(row, 1), // customerName
+                                getCellStr(row, 2), // customerMobile
+                                getCellStr(row, 3), // address
+                                getCellStr(row, 4), // city
+                                getCellStr(row, 5), // state
+                                getCellStr(row, 6), // postalCode
+                                getCellStr(row, 7), // productName
+                                getCellStr(row, 8)  // quantity
+                        );
+                    }
+
+                    @Override
+                    public Order mapCsvRow(String[] cols, int rowNum) throws Exception {
+                        return parseOrderRow(rowNum,
+                                getCol(cols, 0), getCol(cols, 1), getCol(cols, 2), getCol(cols, 3),
+                                getCol(cols, 4), getCol(cols, 5), getCol(cols, 6), getCol(cols, 7), getCol(cols, 8));
+                    }
+
+                    private String getCol(String[] cols, int i) {
+                        return i < cols.length ? cols[i].trim() : "";
+                    }
+                };
+
+        com.vayurathaEcom.vayuecom.component.imports.GenericImporter.DuplicateChecker<Order> checker =
+                (item, existing) -> null; // orders always created fresh, no duplicate check needed
+
+        var result = genericImporter.importExcel(file, mapper, checker);
+
+        // persist successfully parsed orders
+        for (Order order : result.getSuccessItems()) {
+            orderRepo.save(order);
+        }
+
+        return result;
+    }
+
+    private String getCellStr(org.apache.poi.ss.usermodel.Row row, int column) {
+        org.apache.poi.ss.usermodel.Cell cell = row.getCell(
+                column,
+                org.apache.poi.ss.usermodel.Row.MissingCellPolicy.RETURN_BLANK_AS_NULL);
+        if (cell == null) {
+            return "";
+        }
+
+        return switch (cell.getCellType()) {
+            case STRING -> cell.getStringCellValue().trim();
+            case NUMERIC -> String.valueOf((long) cell.getNumericCellValue());
+            default -> "";
+        };
+    }
+
+    private Order parseOrderRow(int rowNum, String email, String name, String mobile, String address,
+                                String city, String state, String postalCode, String productName, String qtyStr) throws Exception {
+
+        var user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new Exception("No registered customer found with email: " + email));
+
+        var product = productRepo.findByProductNameIgnoreCase(productName)
+                .orElseThrow(() -> new Exception("Product not found: " + productName));
+
+        int quantity = Integer.parseInt(qtyStr.trim());
+        java.math.BigDecimal unitPrice = product.getPrice();
+        java.math.BigDecimal total = unitPrice.multiply(java.math.BigDecimal.valueOf(quantity));
+
+        long count = orderRepo.count() + 1;
+        String orderId = String.format("ORD%06d", count);
+
+        Order order = Order.builder()
+                .orderId(orderId)
+                .userId(user.getId())
+                .customerName(name)
+                .customerEmail(email)
+                .customerMobile(mobile)
+                .address(address)
+                .city(city)
+                .state(state)
+                .postalCode(postalCode)
+                .totalAmount(total)
+                .paymentStatus(com.vayurathaEcom.vayuecom.enums.PaymentStatus.PENDING)
+                .orderStatus(com.vayurathaEcom.vayuecom.enums.OrderStatus.PENDING)
+                .build();
+
+        OrderItem item = OrderItem.builder()
+                .order(order)
+                .product(product)
+                .quantity(quantity)
+                .unitPrice(unitPrice)
+                .totalPrice(total)
+                .build();
+
+        order.setItems(java.util.List.of(item));
+        return order;
     }
 
     private void updateProductRating(Long productId) {

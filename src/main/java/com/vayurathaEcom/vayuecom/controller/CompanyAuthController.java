@@ -1,14 +1,13 @@
 package com.vayurathaEcom.vayuecom.controller;
 
-import com.vayurathaEcom.vayuecom.DTO.request.CompanyLoginRequestDto;
-import com.vayurathaEcom.vayuecom.DTO.request.CompanyUserCreateRequestDto;
-import com.vayurathaEcom.vayuecom.DTO.request.CompanyUserUpdateRequestDto;
+import com.vayurathaEcom.vayuecom.DTO.request.*;
 import com.vayurathaEcom.vayuecom.DTO.response.ApiResponseDto;
 import com.vayurathaEcom.vayuecom.service.CompanyAuthService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -51,5 +50,24 @@ public class CompanyAuthController {
     public ResponseEntity<ApiResponseDto<?>> getCompanyUserById(@PathVariable Long id) {
         ApiResponseDto<?> response = companyAuthService.getCompanyUserById(id);
         return ResponseEntity.status(response.getStatusCode()).body(response);
+    }
+
+    @PatchMapping("/api/admin/auth/change-password")
+    public ResponseEntity<ApiResponseDto<?>> changePassword(
+            @Valid @RequestBody ChangePasswordRequest request,
+            Authentication authentication) {
+        return ResponseEntity.ok(companyAuthService.changePassword(authentication.getName(), request));
+    }
+
+    @PatchMapping("/api/admin/auth/two-factor")
+    public ResponseEntity<ApiResponseDto<?>> toggleTwoFactor(
+            @RequestBody ToggleTwoFactorRequest request,
+            Authentication authentication) {
+        return ResponseEntity.ok(companyAuthService.toggleTwoFactor(authentication.getName(), request.isEnabled(), request.getOtp()));
+    }
+
+    @GetMapping("/api/admin/auth/me")
+    public ResponseEntity<ApiResponseDto<?>> getCurrentUser(Authentication authentication) {
+        return ResponseEntity.ok(companyAuthService.getCurrentUser(authentication.getName()));
     }
 }

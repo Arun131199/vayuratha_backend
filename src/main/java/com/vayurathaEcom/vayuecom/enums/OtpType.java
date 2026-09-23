@@ -3,5 +3,6 @@ package com.vayurathaEcom.vayuecom.enums;
 public enum OtpType {
     EMAIL,
     MOBILE,
-    FORGOT_PASSWORD
+    FORGOT_PASSWORD,
+    TWO_FACTOR_SETUP
 }

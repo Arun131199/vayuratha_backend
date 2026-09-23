@@ -1,10 +1,7 @@
 package com.vayurathaEcom.vayuecom.service;
 
 
-import com.vayurathaEcom.vayuecom.DTO.request.EnrollmentSearchRequest;
-import com.vayurathaEcom.vayuecom.DTO.request.RpcFilterRequest;
-import com.vayurathaEcom.vayuecom.DTO.request.RpcRequestDTO;
-import com.vayurathaEcom.vayuecom.DTO.request.UpdateEnrollmentStatusRequest;
+import com.vayurathaEcom.vayuecom.DTO.request.*;
 import com.vayurathaEcom.vayuecom.DTO.response.ApiResponseDto;
 import com.vayurathaEcom.vayuecom.component.imports.ImportResult;
 import com.vayurathaEcom.vayuecom.enitity.RpcEnroll;
@@ -21,4 +18,9 @@ public interface RpcService {
     ImportResult<RpcEnroll> importEnrollments(MultipartFile file);
     ApiResponseDto<?> getEnrollmentById(Long id);
 
+    ApiResponseDto<?> assignLead(Long id, AssignLeadRequest request);
+    ApiResponseDto<?> addRemark(Long id, AddRemarkRequest request, String currentUserEmail);
+    ApiResponseDto<?> getRemarks(Long id);
+    ApiResponseDto<?> getMyAssignedLeads(String currentUserEmail);
 }
+

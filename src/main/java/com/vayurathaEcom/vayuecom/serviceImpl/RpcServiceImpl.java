@@ -42,7 +42,9 @@ public class RpcServiceImpl implements RpcService {
     private final RpcRepository repository;
     private final FileExportImportService fileService;
     private final com.vayurathaEcom.vayuecom.repository.StudentRepository studentRepository;
-    private final com.vayurathaEcom.vayuecom.repository.CoursesRepository coursesRepository;
+
+    private final com.vayurathaEcom.vayuecom.repository.CompanyUserRepository companyUserRepository;
+    private final com.vayurathaEcom.vayuecom.repository.RpcRemarkRepository rpcRemarkRepository;
 
     private static final String COMPANY =
             "VAYURATHA PRIVATE LIMITED";
@@ -151,7 +153,7 @@ public class RpcServiceImpl implements RpcService {
 
         return ApiResponseDto.builder()
                 .success(true)
-                .message("Enrollment Status of the"+ id +"id updated successfully")
+                .message("Enrollment Status of the "+ id +" id updated successfully")
                 .statusCode(200)
                 .data(enroll)
                 .build();
@@ -161,14 +163,6 @@ public class RpcServiceImpl implements RpcService {
     private void createStudentFromRpcEnrollment(RpcEnroll enroll) {
         if (studentRepository.existsByEmail(enroll.getEmail())) {
             log.info("Student already exists for email {}, skipping auto-create", enroll.getEmail());
-            return;
-        }
-
-        com.vayurathaEcom.vayuecom.enitity.CoursesEntity course =
-                coursesRepository.findByCourseNameIgnoreCase("Drone Pilot Training").orElse(null);
-
-        if (course == null) {
-            log.warn("'Drone Pilot Training' course not found — cannot auto-create student for RPC enrollment {}", enroll.getId());
             return;
         }
 
@@ -188,7 +182,6 @@ public class RpcServiceImpl implements RpcService {
                         .emergencyContact(enroll.getMobile())
                         .address(enroll.getAddress() + ", " + enroll.getCity() + ", " + enroll.getState())
                         .notes("Auto-created from RPC enrollment #" + enroll.getEnrollmentId())
-                        .course(course)
                         .progressPercent(0)
                         .archived(false)
                         .build();
@@ -209,11 +202,11 @@ public class RpcServiceImpl implements RpcService {
 
     @Override
     public ByteArrayInputStream exportEnrollments(EnrollmentSearchRequest request) {
-       if(request.getExportType()==null){
-           throw new RuntimeException("ExportType is required"+"(EXCEL,CSV,PDF)");
-       }
+        if(request.getExportType()==null){
+            throw new RuntimeException("ExportType is required"+"(EXCEL,CSV,PDF)");
+        }
 
-       List<RpcEnroll>data=getFilteredData(request);
+        List<RpcEnroll>data=getFilteredData(request);
         log.info("Exporting {} enrollments as {}",
                 data.size(), request.getExportType());
 
@@ -230,47 +223,47 @@ public class RpcServiceImpl implements RpcService {
 
         GenericImporter.RowMapper<RpcEnroll> mapper =
                 new GenericImporter.RowMapper<>() {
-            @Override
-            public RpcEnroll mapExcelRow(
-                    Row row, int rowNum)
-                    throws Exception {
-                return parseRow(rowNum,
-                        getCellStr(row, 0), // username
-                        getCellStr(row, 1), // email
-                        getCellStr(row, 2), // mobile
-                        getCellStr(row, 3), // age
-                        getCellStr(row, 4), // gender
-                        getCellStr(row, 5), // address
-                        getCellStr(row, 6), // city
-                        getCellStr(row, 7), // state
-                        getCellStr(row, 8), // postalCode
-                        getCellStr(row, 9)  // country
-                );
-            }
+                    @Override
+                    public RpcEnroll mapExcelRow(
+                            Row row, int rowNum)
+                            throws Exception {
+                        return parseRow(rowNum,
+                                getCellStr(row, 0), // username
+                                getCellStr(row, 1), // email
+                                getCellStr(row, 2), // mobile
+                                getCellStr(row, 3), // age
+                                getCellStr(row, 4), // gender
+                                getCellStr(row, 5), // address
+                                getCellStr(row, 6), // city
+                                getCellStr(row, 7), // state
+                                getCellStr(row, 8), // postalCode
+                                getCellStr(row, 9)  // country
+                        );
+                    }
 
-            @Override
-            public RpcEnroll mapCsvRow(
-                    String[] cols, int rowNum)
-                    throws Exception {
-                return parseRow(rowNum,
-                        getCol(cols, 0),
-                        getCol(cols, 1),
-                        getCol(cols, 2),
-                        getCol(cols, 3),
-                        getCol(cols, 4),
-                        getCol(cols, 5),
-                        getCol(cols, 6),
-                        getCol(cols, 7),
-                        getCol(cols, 8),
-                        getCol(cols, 9));
-            }
+                    @Override
+                    public RpcEnroll mapCsvRow(
+                            String[] cols, int rowNum)
+                            throws Exception {
+                        return parseRow(rowNum,
+                                getCol(cols, 0),
+                                getCol(cols, 1),
+                                getCol(cols, 2),
+                                getCol(cols, 3),
+                                getCol(cols, 4),
+                                getCol(cols, 5),
+                                getCol(cols, 6),
+                                getCol(cols, 7),
+                                getCol(cols, 8),
+                                getCol(cols, 9));
+                    }
 
-            private String getCol(
-                    String[] cols, int i) {
-                return i < cols.length
-                        ? cols[i].trim() : "";
-            }
-        };
+                    private String getCol(
+                            String[] cols, int i) {
+                        return i < cols.length
+                                ? cols[i].trim() : "";
+                    }
+                };
 
         GenericImporter.DuplicateChecker<RpcEnroll>
                 checker = (item, existing) -> {
@@ -312,6 +305,111 @@ public class RpcServiceImpl implements RpcService {
         }
 
         return result;
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional
+    public ApiResponseDto<?> assignLead(Long id, com.vayurathaEcom.vayuecom.DTO.request.AssignLeadRequest request) {
+        RpcEnroll enroll = repository.findById(id).orElse(null);
+        if (enroll == null) {
+            return ApiResponseDto.builder()
+                    .success(false).statusCode(404).message("Enrollment not found").build();
+        }
+
+        com.vayurathaEcom.vayuecom.enitity.CompanyUser employee =
+                companyUserRepository.findById(request.getEmployeeId()).orElse(null);
+        if (employee == null) {
+            return ApiResponseDto.builder()
+                    .success(false).statusCode(404).message("Employee not found").build();
+        }
+
+        enroll.setAssignedTo(employee);
+        enroll.setAssignedAt(java.time.LocalDateTime.now());
+        repository.save(enroll);
+
+        return ApiResponseDto.builder()
+                .success(true).statusCode(200)
+                .message("Lead assigned to " + employee.getName() + " successfully")
+                .data(enroll)
+                .build();
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional
+    public ApiResponseDto<?> addRemark(Long id, com.vayurathaEcom.vayuecom.DTO.request.AddRemarkRequest request, String currentUserEmail) {
+        RpcEnroll enroll = repository.findById(id).orElse(null);
+        if (enroll == null) {
+            return ApiResponseDto.builder()
+                    .success(false).statusCode(404).message("Enrollment not found").build();
+        }
+
+        com.vayurathaEcom.vayuecom.enitity.CompanyUser employee =
+                companyUserRepository.findByEmail(currentUserEmail).orElse(null);
+        if (employee == null) {
+            return ApiResponseDto.builder()
+                    .success(false).statusCode(403).message("Company user not found for this token").build();
+        }
+
+        com.vayurathaEcom.vayuecom.enitity.RpcRemark remark =
+                com.vayurathaEcom.vayuecom.enitity.RpcRemark.builder()
+                        .rpcEnroll(enroll)
+                        .addedBy(employee)
+                        .remark(request.getRemark())
+                        .build();
+
+        rpcRemarkRepository.save(remark);
+
+        return ApiResponseDto.builder()
+                .success(true).statusCode(201)
+                .message("Remark added successfully")
+                .data(remark)
+                .build();
+    }
+
+    @Override
+    public ApiResponseDto<?> getRemarks(Long id) {
+        if (!repository.existsById(id)) {
+            return ApiResponseDto.builder()
+                    .success(false).statusCode(404).message("Enrollment not found").build();
+        }
+
+        java.util.List<com.vayurathaEcom.vayuecom.DTO.response.RemarkResponse> remarks =
+                rpcRemarkRepository.findByRpcEnroll_IdOrderByCreatedAtDesc(id).stream()
+                        .map(r -> com.vayurathaEcom.vayuecom.DTO.response.RemarkResponse.builder()
+                                .id(r.getId())
+                                .remark(r.getRemark())
+                                .employeeId(r.getAddedBy().getId())
+                                .employeeName(r.getAddedBy().getName())
+                                .createdAt(r.getCreatedAt())
+                                .build())
+                        .toList();
+
+        return ApiResponseDto.builder()
+                .success(true).statusCode(200)
+                .message("Remarks fetched successfully")
+                .data(remarks)
+                .build();
+    }
+
+    @Override
+    public ApiResponseDto<?> getMyAssignedLeads(String currentUserEmail) {
+        com.vayurathaEcom.vayuecom.enitity.CompanyUser employee =
+                companyUserRepository.findByEmail(currentUserEmail).orElse(null);
+        if (employee == null) {
+            return ApiResponseDto.builder()
+                    .success(false).statusCode(403).message("Company user not found for this token").build();
+        }
+
+        java.util.List<RpcEnroll> myLeads = repository.findAll().stream()
+                .filter(e -> e.getAssignedTo() != null && e.getAssignedTo().getId().equals(employee.getId()))
+                .sorted(java.util.Comparator.comparing(RpcEnroll::getId).reversed())
+                .toList();
+
+        return ApiResponseDto.builder()
+                .success(true).statusCode(200)
+                .message("Assigned leads fetched successfully")
+                .data(myLeads)
+                .build();
     }
 
     private RpcEnroll parseRow(
@@ -383,8 +481,7 @@ public class RpcServiceImpl implements RpcService {
                 .build();
     }
 
-    private void saveWithEnrollmentId(
-            List<RpcEnroll> items) {
+    private void saveWithEnrollmentId(List<RpcEnroll> items) {
         for (RpcEnroll e : items) {
             RpcEnroll saved = repository.save(e);
             saved.setEnrollmentId(
@@ -394,10 +491,7 @@ public class RpcServiceImpl implements RpcService {
         }
     }
 
-    private List<RpcEnroll> getFilteredData(
-            EnrollmentSearchRequest request) {
-
-        // Specific IDs export
+    private List<RpcEnroll> getFilteredData(EnrollmentSearchRequest request) {
         if (request.getEnrollmentId() != null &&
                 !request.getEnrollmentId().isEmpty()) {
             return repository.findByEnrollmentIdIn(
@@ -491,8 +585,6 @@ public class RpcServiceImpl implements RpcService {
                 .build();
     }
 
-
-
     private static final Set<String> ALLOWED_SORT_FIELDS = Set.of(
             "createdAt",
             "updatedAt",
@@ -502,6 +594,4 @@ public class RpcServiceImpl implements RpcService {
             "city",
             "country"
     );
-
-
 }

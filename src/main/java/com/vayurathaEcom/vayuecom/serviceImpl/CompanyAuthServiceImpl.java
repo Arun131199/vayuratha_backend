@@ -1,5 +1,6 @@
 package com.vayurathaEcom.vayuecom.serviceImpl;
 
+import com.vayurathaEcom.vayuecom.DTO.request.ChangePasswordRequest;
 import com.vayurathaEcom.vayuecom.DTO.request.CompanyLoginRequestDto;
 import com.vayurathaEcom.vayuecom.DTO.request.CompanyUserCreateRequestDto;
 import com.vayurathaEcom.vayuecom.DTO.request.CompanyUserUpdateRequestDto;
@@ -13,6 +14,7 @@ import com.vayurathaEcom.vayuecom.repository.CompanyUserRepository;
 import com.vayurathaEcom.vayuecom.repository.RoleRepository;
 import com.vayurathaEcom.vayuecom.security.JwtUtils;
 import com.vayurathaEcom.vayuecom.service.CompanyAuthService;
+import com.vayurathaEcom.vayuecom.service.OtpService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -30,6 +32,7 @@ public class CompanyAuthServiceImpl implements CompanyAuthService {
     private final RoleRepository roleRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtUtils jwtUtils;
+    private final OtpService otpService;
 
     @Override
     public ApiResponseDto<?> login(CompanyLoginRequestDto request) {
@@ -166,6 +169,82 @@ public class CompanyAuthServiceImpl implements CompanyAuthService {
                 .success(true)
                 .statusCode(200)
                 .message("Company user deleted successfully")
+                .build();
+    }
+
+    @Override
+    @Transactional
+    public ApiResponseDto<?> changePassword(String currentUserEmail, ChangePasswordRequest request) {
+        CompanyUser user = companyUserRepository.findByEmail(currentUserEmail).orElse(null);
+        if (user == null) {
+            return ApiResponseDto.builder().success(false).statusCode(404).message("User not found").build();
+        }
+
+        if (!passwordEncoder.matches(request.getCurrentPassword(), user.getPassword())) {
+            return ApiResponseDto.builder().success(false).statusCode(400).message("Current password is incorrect").build();
+        }
+
+        user.setPassword(passwordEncoder.encode(request.getNewPassword()));
+        companyUserRepository.save(user);
+
+        return ApiResponseDto.builder()
+                .success(true).statusCode(200)
+                .message("Password updated successfully")
+                .build();
+    }
+
+    @Override
+    @Transactional
+    public ApiResponseDto<?> toggleTwoFactor(String currentUserEmail, boolean enabled, String otp) {
+        CompanyUser user = companyUserRepository.findByEmail(currentUserEmail).orElse(null);
+        if (user == null) {
+            return ApiResponseDto.builder().success(false).statusCode(404).message("User not found").build();
+        }
+
+        if (enabled) {
+            // Enabling requires a verified OTP
+            var verifyRequest = com.vayurathaEcom.vayuecom.DTO.request.OtpVerifyRequestDto.builder()
+                    .identifier(currentUserEmail)
+                    .otp(otp)
+                    .otpType(com.vayurathaEcom.vayuecom.enums.OtpType.TWO_FACTOR_SETUP)
+                    .build();
+
+            ApiResponseDto<?> otpResult = otpService.verifyOtp(verifyRequest);
+            if (!Boolean.TRUE.equals(otpResult.isSuccess())) {
+                return ApiResponseDto.builder()
+                        .success(false).statusCode(400)
+                        .message(otpResult.getMessage() != null ? otpResult.getMessage() : "Invalid or expired OTP")
+                        .build();
+            }
+        }
+
+        user.setTwoFactorEnabled(enabled);
+        companyUserRepository.save(user);
+
+        return ApiResponseDto.builder()
+                .success(true).statusCode(200)
+                .message("Two-Factor Authentication " + (enabled ? "enabled" : "disabled") + " successfully")
+                .data(java.util.Map.of("twoFactorEnabled", enabled))
+                .build();
+    }
+
+    @Override
+    public ApiResponseDto<?> getCurrentUser(String currentUserEmail) {
+        CompanyUser user = companyUserRepository.findByEmail(currentUserEmail).orElse(null);
+        if (user == null) {
+            return ApiResponseDto.builder().success(false).statusCode(404).message("User not found").build();
+        }
+
+        return ApiResponseDto.builder()
+                .success(true).statusCode(200)
+                .message("Current user fetched successfully")
+                .data(java.util.Map.of(
+                        "id", user.getId(),
+                        "name", user.getName(),
+                        "email", user.getEmail(),
+                        "role", user.getRole().getName(),
+                        "twoFactorEnabled", Boolean.TRUE.equals(user.getTwoFactorEnabled())
+                ))
                 .build();
     }
 

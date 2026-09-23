@@ -147,6 +147,35 @@ public class RpcController {
                 .body(content);
     }
 
+    @PatchMapping("/{id}/assign")
+    public ResponseEntity<ApiResponseDto<?>> assignLead(
+            @PathVariable Long id,
+            @RequestBody @jakarta.validation.Valid com.vayurathaEcom.vayuecom.DTO.request.AssignLeadRequest request) {
+        ApiResponseDto<?> response = service.assignLead(id, request);
+        return ResponseEntity.status(response.getStatusCode()).body(response);
+    }
+
+    @PostMapping("/{id}/remarks")
+    public ResponseEntity<ApiResponseDto<?>> addRemark(
+            @PathVariable Long id,
+            @RequestBody @jakarta.validation.Valid com.vayurathaEcom.vayuecom.DTO.request.AddRemarkRequest request,
+            org.springframework.security.core.Authentication authentication) {
+        ApiResponseDto<?> response = service.addRemark(id, request, authentication.getName());
+        return ResponseEntity.status(response.getStatusCode()).body(response);
+    }
+
+    @GetMapping("/{id}/remarks")
+    public ResponseEntity<ApiResponseDto<?>> getRemarks(@PathVariable Long id) {
+        ApiResponseDto<?> response = service.getRemarks(id);
+        return ResponseEntity.status(response.getStatusCode()).body(response);
+    }
+
+    @GetMapping("/my-leads")
+    public ResponseEntity<ApiResponseDto<?>> getMyAssignedLeads(org.springframework.security.core.Authentication authentication) {
+        ApiResponseDto<?> response = service.getMyAssignedLeads(authentication.getName());
+        return ResponseEntity.status(response.getStatusCode()).body(response);
+    }
+
     private byte[] buildExcelTemplate() {
         try(
                 Workbook wb=new XSSFWorkbook();
