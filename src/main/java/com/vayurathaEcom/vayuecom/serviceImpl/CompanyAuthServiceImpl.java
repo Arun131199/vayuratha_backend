@@ -10,6 +10,8 @@ import com.vayurathaEcom.vayuecom.DTO.response.CompanyUserResponseDto;
 import com.vayurathaEcom.vayuecom.enitity.CompanyUser;
 import com.vayurathaEcom.vayuecom.enitity.Role;
 import com.vayurathaEcom.vayuecom.enums.Permission;
+import com.vayurathaEcom.vayuecom.repository.CompanyLoginSessionRepository;
+import com.vayurathaEcom.vayuecom.repository.CompanyTrustedDeviceRepository;
 import com.vayurathaEcom.vayuecom.repository.CompanyUserRepository;
 import com.vayurathaEcom.vayuecom.repository.RoleRepository;
 import com.vayurathaEcom.vayuecom.security.JwtUtils;
@@ -33,6 +35,8 @@ public class CompanyAuthServiceImpl implements CompanyAuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtUtils jwtUtils;
     private final OtpService otpService;
+    private final CompanyTrustedDeviceRepository trustedDeviceRepository;
+    private final CompanyLoginSessionRepository loginSessionRepository;
 
     @Override
     public ApiResponseDto<?> login(CompanyLoginRequestDto request) {
@@ -47,23 +51,97 @@ public class CompanyAuthServiceImpl implements CompanyAuthService {
                     .message("Invalid email or password").build();
         }
 
+        // === 2FA device check ===
+        if (Boolean.TRUE.equals(user.getTwoFactorEnabled())) {
+            String deviceId = request.getDeviceId();
+            boolean isTrustedDevice = deviceId != null && trustedDeviceRepository
+                    .findByCompanyUser_IdAndDeviceId(user.getId(), deviceId)
+                    .isPresent();
+
+            if (!isTrustedDevice) {
+                otpService.sendOtp(user.getEmail(), com.vayurathaEcom.vayuecom.enums.OtpType.TWO_FACTOR_LOGIN);
+                return ApiResponseDto.builder()
+                        .success(true).statusCode(200)
+                        .message("Verification code sent to your email")
+                        .data(java.util.Map.of("requiresOtp", true, "email", user.getEmail()))
+                        .build();
+            }
+
+            // trusted device — update last used
+            var trusted = trustedDeviceRepository.findByCompanyUser_IdAndDeviceId(user.getId(), deviceId).get();
+            trusted.setLastUsedAt(java.time.LocalDateTime.now());
+            trustedDeviceRepository.save(trusted);
+        }
+
+        return buildLoginSuccessResponse(user);
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional
+    public ApiResponseDto<?> verifyDeviceLogin(com.vayurathaEcom.vayuecom.DTO.request.VerifyDeviceLoginRequest request) {
+        CompanyUser user = companyUserRepository.findByEmail(request.getEmail()).orElse(null);
+        if (user == null) {
+            return ApiResponseDto.builder().success(false).statusCode(404).message("User not found").build();
+        }
+
+        var verifyRequest = com.vayurathaEcom.vayuecom.DTO.request.OtpVerifyRequestDto.builder()
+                .identifier(request.getEmail())
+                .otp(request.getOtp())
+                .otpType(com.vayurathaEcom.vayuecom.enums.OtpType.TWO_FACTOR_LOGIN)
+                .build();
+
+        ApiResponseDto<?> otpResult = otpService.verifyOtp(verifyRequest);
+        if (!Boolean.TRUE.equals(otpResult.isSuccess())) {
+            return ApiResponseDto.builder().success(false).statusCode(400)
+                    .message(otpResult.getMessage() != null ? otpResult.getMessage() : "Invalid or expired code")
+                    .build();
+        }
+
+        // mark device as trusted
+        var device = com.vayurathaEcom.vayuecom.enitity.CompanyTrustedDevice.builder()
+                .companyUser(user)
+                .deviceId(request.getDeviceId())
+                .createdAt(java.time.LocalDateTime.now())
+                .lastUsedAt(java.time.LocalDateTime.now())
+                .build();
+        trustedDeviceRepository.save(device);
+
+        return buildLoginSuccessResponse(user);
+    }
+
+    private ApiResponseDto<?> buildLoginSuccessResponse(CompanyUser user) {
+        user.setIsOnline(true);
+        companyUserRepository.save(user);
+
+
+        loginSessionRepository.findFirstByCompanyUser_IdAndLogoutAtIsNullOrderByLoginAtDesc(user.getId())
+                .ifPresent(staleSession -> {
+                    staleSession.setLogoutAt(java.time.LocalDateTime.now());
+                    loginSessionRepository.save(staleSession);
+                });
+
+        var session = com.vayurathaEcom.vayuecom.enitity.CompanyLoginSession.builder()
+                .companyUser(user)
+                .loginAt(java.time.LocalDateTime.now())
+                .build();
+        loginSessionRepository.save(session);
+
         Set<Permission> effectivePermissions = (user.getCustomPermissions() != null && !user.getCustomPermissions().isEmpty())
                 ? user.getCustomPermissions()
                 : user.getRole().getPermissions();
 
         String token = jwtUtils.generateCompanyToken(user.getEmail(), user.getId(), user.getRole().getName(), effectivePermissions);
 
-        System.out.println("ROLE: " + user.getRole().getName());
-        System.out.println("PERMISSIONS: " + user.getRole().getPermissions());
-
         CompanyLoginResponseDTO response = CompanyLoginResponseDTO.builder()
                 .id(user.getId()).name(user.getName()).email(user.getEmail())
                 .role(user.getRole().getName()).permissions(effectivePermissions)
                 .token(token).build();
-        System.out.println(response);
 
-        return ApiResponseDto.builder().success(true).statusCode(200)
-                .message("Login Successful").data(response).build();
+        return ApiResponseDto.builder()
+                .success(true).statusCode(200)
+                .message("Login successful")
+                .data(response)
+                .build();
     }
 
     @Override
@@ -229,6 +307,57 @@ public class CompanyAuthServiceImpl implements CompanyAuthService {
     }
 
     @Override
+    @Transactional
+    public ApiResponseDto<?> logout(String currentUserEmail) {
+        CompanyUser user = companyUserRepository.findByEmail(currentUserEmail).orElse(null);
+        if (user != null) {
+            user.setIsOnline(false);
+            companyUserRepository.save(user);
+
+            // NEW — close the open session
+            loginSessionRepository.findFirstByCompanyUser_IdAndLogoutAtIsNullOrderByLoginAtDesc(user.getId())
+                    .ifPresent(session -> {
+                        session.setLogoutAt(java.time.LocalDateTime.now());
+                        loginSessionRepository.save(session);
+                    });
+        }
+        return ApiResponseDto.builder()
+                .success(true).statusCode(200)
+                .message("Logged out successfully")
+                .build();
+    }
+
+    @Override
+    public ApiResponseDto<?> getLoginHistory(Long userId) {
+        List<com.vayurathaEcom.vayuecom.enitity.CompanyLoginSession> sessions =
+                loginSessionRepository.findByCompanyUser_IdOrderByLoginAtDesc(userId);
+
+        List<com.vayurathaEcom.vayuecom.DTO.response.LoginSessionResponse> response = sessions.stream()
+                .map(s -> {
+                    String duration = "-";
+                    if (s.getLogoutAt() != null) {
+                        long minutes = java.time.Duration.between(s.getLoginAt(), s.getLogoutAt()).toMinutes();
+                        duration = (minutes / 60) + "h " + (minutes % 60) + "m";
+                    } else {
+                        duration = "Active now";
+                    }
+                    return com.vayurathaEcom.vayuecom.DTO.response.LoginSessionResponse.builder()
+                            .date(s.getLoginAt().toLocalDate())
+                            .loginAt(s.getLoginAt())
+                            .logoutAt(s.getLogoutAt())
+                            .durationText(duration)
+                            .build();
+                })
+                .toList();
+
+        return ApiResponseDto.builder()
+                .success(true).statusCode(200)
+                .message("Login history fetched successfully")
+                .data(response)
+                .build();
+    }
+
+    @Override
     public ApiResponseDto<?> getCurrentUser(String currentUserEmail) {
         CompanyUser user = companyUserRepository.findByEmail(currentUserEmail).orElse(null);
         if (user == null) {
@@ -295,6 +424,7 @@ public class CompanyAuthServiceImpl implements CompanyAuthService {
                 .active(user.getActive())
                 .createdAt(user.getCreatedAt())
                 .permissions(permissions)
+                .isOnline(Boolean.TRUE.equals(user.getIsOnline()))
                 .build();
     }
 }

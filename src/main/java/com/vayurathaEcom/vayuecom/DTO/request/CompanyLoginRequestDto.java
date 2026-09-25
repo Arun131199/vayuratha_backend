@@ -18,4 +18,6 @@ public class CompanyLoginRequestDto {
 
     @NotBlank
     private String password;
+    private String deviceId;
+
 }

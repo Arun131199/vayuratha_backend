@@ -33,7 +33,6 @@ public class SecurityConfig {
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception{
         http.csrf(AbstractHttpConfigurer::disable)
                 .cors(cors -> cors.configurationSource(corsConfigurationSource))
-
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(
                                 "/api/auth/**",
@@ -44,8 +43,10 @@ public class SecurityConfig {
                                 "/v3/api-docs/**",
                                 "/v3/api-docs.yaml",
                                 "/api/v1/search/**",
-                                "/api/auth/**"
+                                "/api/auth/**",
+                                "/api/admin/auth/login/verify-device"
                         ).permitAll()
+                        .requestMatchers("/api/admin/auth/logout","/api/admin/auth/two-factor", "/api/admin/auth/change-password", "/api/admin/auth/me").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/v1/appointments").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/appointments/user/**").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/appointments/**").hasAuthority("PERMISSION_ORDER_READ")
@@ -216,15 +217,10 @@ public class SecurityConfig {
                                     writeErrorResponse(response, HttpServletResponse.SC_FORBIDDEN,
                                             "You do not have permission to access this endpoint"))
                     )
-
                     .formLogin(AbstractHttpConfigurer::disable)
-
                     .httpBasic(AbstractHttpConfigurer::disable);
-
             return http.build();
         }
-
-
 
         private void writeErrorResponse(HttpServletResponse response, int status, String message) throws IOException {
             response.setStatus(status);

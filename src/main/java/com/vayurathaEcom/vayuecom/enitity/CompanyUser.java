@@ -42,6 +42,10 @@ public class CompanyUser {
     @Builder.Default
     private Boolean twoFactorEnabled = false;
 
+    @Column(name = "is_online")
+    @Builder.Default
+    private Boolean isOnline = false;
+
     @Column(name = "created_at")
     private LocalDateTime createdAt;
 

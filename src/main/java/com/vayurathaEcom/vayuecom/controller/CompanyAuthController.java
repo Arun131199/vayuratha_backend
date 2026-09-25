@@ -70,4 +70,19 @@ public class CompanyAuthController {
     public ResponseEntity<ApiResponseDto<?>> getCurrentUser(Authentication authentication) {
         return ResponseEntity.ok(companyAuthService.getCurrentUser(authentication.getName()));
     }
+
+    @PostMapping("/api/admin/auth/login/verify-device")
+    public ResponseEntity<ApiResponseDto<?>> verifyDeviceLogin(@Valid @RequestBody VerifyDeviceLoginRequest request) {
+        return ResponseEntity.ok(companyAuthService.verifyDeviceLogin(request));
+    }
+
+    @PostMapping("/api/admin/auth/logout")
+    public ResponseEntity<ApiResponseDto<?>> logout(Authentication authentication) {
+        return ResponseEntity.ok(companyAuthService.logout(authentication.getName()));
+    }
+
+    @GetMapping("/api/admin/users/{id}/login-history")
+    public ResponseEntity<ApiResponseDto<?>> getLoginHistory(@PathVariable Long id) {
+        return ResponseEntity.ok(companyAuthService.getLoginHistory(id));
+    }
 }
