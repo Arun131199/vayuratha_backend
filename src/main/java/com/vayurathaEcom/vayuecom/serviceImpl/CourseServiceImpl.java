@@ -44,6 +44,8 @@ public class CourseServiceImpl implements CourseService {
     private final StudentRepository studentRepository;
     private final CertificateGeneratorService certificateGeneratorService;
     private final FileExportImportService fileService;
+    private final com.vayurathaEcom.vayuecom.repository.UserRepository pushUserRepository;
+    private final com.vayurathaEcom.vayuecom.service.ExpoPushService expoPushService;
     private static final String DEFAULT_PLACEHOLDER_IMAGE ="https://via.placeholder.com/400x300.png?text=No+Image";
 
     private static final String FOLDER = "courses";
@@ -600,6 +602,7 @@ public class CourseServiceImpl implements CourseService {
     @org.springframework.transaction.annotation.Transactional
     public ApiResponseDto<?> updateEnrollmentStatus(Long id, com.vayurathaEcom.vayuecom.enums.EnrollmentStatus status, String remarks) {
         CourseEnrollment enrollment = enrollRepo.findById(id).orElse(null);
+
         if (enrollment == null) {
             return ApiResponseDto.builder()
                     .success(false)
@@ -614,6 +617,23 @@ public class CourseServiceImpl implements CourseService {
             enrollment.setAdminNotes(remarks);
         }
         enrollRepo.save(enrollment);
+        if (oldStatus != status && enrollment.getUserId() != null) {
+            pushUserRepository.findById(enrollment.getUserId())
+                    .ifPresent(user ->
+                            expoPushService.sendPushNotification(
+                                    user.getPushToken(),
+                                    "Course Update",
+                                    "Your enrollment "
+                                            + enrollment.getEnrollmentId()
+                                            + " is now "
+                                            + status.name().replace("_", " "),
+                                    java.util.Map.of(
+                                            "type", "COURSE_STATUS",
+                                            "id", enrollment.getEnrollmentId()
+                                    )
+                            )
+                    );
+        }
 
         try {
             emailService.sendEmail(

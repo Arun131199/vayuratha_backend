@@ -5,9 +5,10 @@ import org.springframework.web.multipart.MultipartFile;
 import java.util.List;
 
 public interface CloudinaryService {
-    String uploadFile(MultipartFile file,String folder);
-    List<String> uploadFiles(List<MultipartFile> files,String folder);
+    String uploadFile(MultipartFile file, String folder);
+    List<String> uploadFiles(List<MultipartFile> files, String folder);
+    String uploadDocument(MultipartFile file, String folder);
     void deleteFile(String publicId);
-    void deleteFiles(List<String>  publicIds);
+    void deleteFiles(List<String> publicIds);
     String uploadBytes(byte[] data, String folder, String publicId);
 }

@@ -17,7 +17,6 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
-
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -33,11 +32,55 @@ public class RpcController {
     private final FileExportImportService fileService;
 
 
-    @PostMapping("/enroll")
-    public ResponseEntity<ApiResponseDto<?>> enroll(@RequestBody RpcRequestDTO request) {
-        ApiResponseDto<?> res=service.enroll(request);
-        System.out.println(res);
+    @PostMapping(
+            value = "/enroll",
+            consumes = MediaType.MULTIPART_FORM_DATA_VALUE
+    )
+    public ResponseEntity<ApiResponseDto<?>> enrollWithDocuments(
+            @Valid @ModelAttribute RpcRequestDTO request,
+            @RequestPart("tenthMarksheet")
+            MultipartFile tenthMarksheet,
+            @RequestPart("aadhaarCard")
+            MultipartFile aadhaarCard,
+            @RequestPart("passport")
+            MultipartFile passport
+    ) {
+
+        ApiResponseDto<?> res = service.enrollWithDocuments(
+                        request,
+                        tenthMarksheet,
+                        aadhaarCard,
+                        passport
+                );
         return ResponseEntity.status(res.getStatusCode()).body(res);
+    }
+
+    @PostMapping("/{enrollmentId}/payment/create")
+    public ResponseEntity<ApiResponseDto<?>> createPaymentOrder(@PathVariable String enrollmentId) {
+        ApiResponseDto<?> response = service.createPaymentOrder(enrollmentId);
+        return ResponseEntity
+                .status(response.getStatusCode())
+                .body(response);
+    }
+
+    @PostMapping("/payment/verify")
+    public ResponseEntity<ApiResponseDto<?>> verifyPayment(@RequestBody @Valid RpcPaymentVerifyRequest request) {
+        ApiResponseDto<?> response = service.verifyPayment(request);
+        return ResponseEntity.status(response.getStatusCode()).body(response);
+    }
+
+    @GetMapping("/slots")
+    public ResponseEntity<ApiResponseDto<?>> getAvailableSlots() {
+        ApiResponseDto<?> response = service.getAvailableSlots();
+        return ResponseEntity.status(response.getStatusCode()).body(response);
+    }
+
+    @PostMapping("/{enrollmentId}/slot")
+    public ResponseEntity<ApiResponseDto<?>> selectSlot(
+            @PathVariable String enrollmentId,
+            @RequestBody @Valid RpcSlotSelectionRequest request) {
+        ApiResponseDto<?> response = service.selectSlot(enrollmentId, request);
+        return ResponseEntity.status(response.getStatusCode()).body(response);
     }
 
     @GetMapping
@@ -175,6 +218,8 @@ public class RpcController {
         ApiResponseDto<?> response = service.getMyAssignedLeads(authentication.getName());
         return ResponseEntity.status(response.getStatusCode()).body(response);
     }
+
+
 
     private byte[] buildExcelTemplate() {
         try(

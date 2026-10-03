@@ -4,6 +4,7 @@ import com.vayurathaEcom.vayuecom.DTO.request.*;
 import com.vayurathaEcom.vayuecom.DTO.response.ApiResponseDto;
 import com.vayurathaEcom.vayuecom.component.FileExportImportService;
 import com.vayurathaEcom.vayuecom.enums.ExportType;
+import com.vayurathaEcom.vayuecom.service.InvoiceService;
 import com.vayurathaEcom.vayuecom.service.ProductService;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
@@ -28,12 +29,10 @@ public class ProductController {
     private final ProductService productService;
     private final FileExportImportService fileService;
     private final ObjectMapper objectMapper;
+    private final InvoiceService invoiceService;
 
-    @PostMapping(
-            consumes = MediaType
-                    .MULTIPART_FORM_DATA_VALUE)
-    public ResponseEntity<ApiResponseDto<?>>
-    create(
+    @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ApiResponseDto<?>> create(
             @RequestPart("data") String dataJson,
             @RequestPart(value = "mainImage",
                     required = false)
@@ -46,9 +45,7 @@ public class ProductController {
         return ResponseEntity.status(HttpStatus.CREATED).body(productService.createProduct(dto, mainImage, images));
     }
 
-    @PutMapping(value = "/{id}",
-            consumes = MediaType
-                    .MULTIPART_FORM_DATA_VALUE)
+    @PutMapping(value = "/{id}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ApiResponseDto<?>> update(
             @PathVariable Long id,
             @RequestPart("data") String dataJson,
@@ -276,6 +273,24 @@ public class ProductController {
                 .data(result)
                 .build());
     }
+
+    @GetMapping("/orders/{orderId}/invoice")
+    public ResponseEntity<byte[]> downloadInvoice(@PathVariable String orderId) {
+        byte[] pdfBytes = invoiceService.generateOrderInvoice(orderId);
+        HttpHeaders headers = new HttpHeaders();
+        headers.add(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=invoice_" + orderId + ".pdf");
+        headers.add(HttpHeaders.CONTENT_TYPE, "application/pdf");
+        return ResponseEntity.ok().headers(headers).body(pdfBytes);
+    }
+    @PostMapping("/orders/{orderId}/invoice/email")
+    public ResponseEntity<ApiResponseDto<?>> emailInvoice(@PathVariable String orderId) {
+        invoiceService.emailInvoice(orderId);
+        return ResponseEntity.ok(ApiResponseDto.builder()
+                .success(true).statusCode(200)
+                .message("Invoice sent to your email successfully")
+                .build());
+    }
+
     // ── Helpers ──
     private ResponseEntity<byte[]> buildExportResponse(
             java.io.ByteArrayInputStream data,

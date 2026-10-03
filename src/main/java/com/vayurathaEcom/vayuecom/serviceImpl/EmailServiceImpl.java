@@ -48,4 +48,22 @@ public class EmailServiceImpl implements EmailService {
         message.setText(body);
         javaMailSender.send(message);
     }
+
+    @Override
+    public void sendEmailWithAttachment(String toEmail, String subject, String body, byte[] attachment, String attachmentName) {
+        try {
+            jakarta.mail.internet.MimeMessage mimeMessage = javaMailSender.createMimeMessage();
+            org.springframework.mail.javamail.MimeMessageHelper helper =
+                    new org.springframework.mail.javamail.MimeMessageHelper(mimeMessage, true);
+
+            helper.setTo(toEmail);
+            helper.setSubject(subject);
+            helper.setText(body);
+            helper.addAttachment(attachmentName, new org.springframework.core.io.ByteArrayResource(attachment));
+
+            javaMailSender.send(mimeMessage);
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to send email with attachment: " + e.getMessage(), e);
+        }
+    }
 }

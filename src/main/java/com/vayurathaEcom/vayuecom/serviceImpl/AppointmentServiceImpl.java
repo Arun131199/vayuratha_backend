@@ -26,6 +26,8 @@ public class AppointmentServiceImpl implements AppointmentService {
     private final AppointmentRepository repository;
     private final FileExportImportService fileService;
     private final EmailService emailService;
+    private final com.vayurathaEcom.vayuecom.repository.UserRepository pushUserRepository;
+    private final com.vayurathaEcom.vayuecom.service.ExpoPushService expoPushService;
 
     private String generateAppointmentId() {
         long count = repository.count() + 1;
@@ -108,12 +110,30 @@ public class AppointmentServiceImpl implements AppointmentService {
     @Transactional
     public ApiResponseDto<?> updateStatus(Long id, AppointmentStatus status, String remarks) {
         Appointment appointment = repository.findById(id).orElse(null);
+        AppointmentStatus oldStatus = appointment.getStatus();
         if (appointment == null) {
             return ApiResponseDto.builder()
                     .success(false)
                     .statusCode(404)
                     .message("Appointment not found")
                     .build();
+        }
+        if (oldStatus != status && appointment.getUserId() != null) {
+            pushUserRepository.findById(appointment.getUserId())
+                    .ifPresent(user ->
+                            expoPushService.sendPushNotification(
+                                    user.getPushToken(),
+                                    "Appointment Update",
+                                    "Your appointment "
+                                            + appointment.getAppointmentId()
+                                            + " is now "
+                                            + status.name().replace("_", " "),
+                                    java.util.Map.of(
+                                            "type", "APPOINTMENT_STATUS",
+                                            "id", appointment.getAppointmentId()
+                                    )
+                            )
+                    );
         }
 
         appointment.setStatus(status);

@@ -6,6 +6,7 @@ public enum EnrollmentStatus {
     UNDER_REVIEW,
     PAYMENT_APPROVED,
     PAYMENT_PENDING,
+    SLOT_SELECTION_PENDING,
     ENROLLED,
     COMPLETED,
     DROPPED

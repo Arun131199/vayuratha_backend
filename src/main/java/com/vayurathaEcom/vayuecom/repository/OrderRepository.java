@@ -17,4 +17,5 @@ public interface OrderRepository extends JpaRepository<Order,Long>, JpaSpecifica
 
     List<Order> findByOrderStatus(OrderStatus status);
     List<Order> findByUserIdOrderByOrderedAtDesc(Long userId);
+
 }

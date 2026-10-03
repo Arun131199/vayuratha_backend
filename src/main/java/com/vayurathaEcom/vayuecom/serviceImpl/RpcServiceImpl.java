@@ -1,12 +1,16 @@
 package com.vayurathaEcom.vayuecom.serviceImpl;
 
 import com.vayurathaEcom.vayuecom.DTO.request.EnrollmentSearchRequest;
-
 import com.vayurathaEcom.vayuecom.DTO.request.RpcRequestDTO;
+import com.vayurathaEcom.vayuecom.DTO.request.RpcPaymentVerifyRequest;
+import com.vayurathaEcom.vayuecom.DTO.request.RpcSlotSelectionRequest;
 import com.vayurathaEcom.vayuecom.DTO.request.UpdateEnrollmentStatusRequest;
-import com.vayurathaEcom.vayuecom.DTO.response.ApiResponseDto;
-import com.vayurathaEcom.vayuecom.DTO.response.EnrollmentResponse;
-import com.vayurathaEcom.vayuecom.DTO.response.PageResponse;
+import com.vayurathaEcom.vayuecom.DTO.response.*;
+import com.vayurathaEcom.vayuecom.enitity.RpcBatchSlot;
+import com.vayurathaEcom.vayuecom.enums.PaymentStatus;
+import com.vayurathaEcom.vayuecom.enums.SlotStatus;
+import com.vayurathaEcom.vayuecom.repository.RpcBatchSlotRepository;
+import com.vayurathaEcom.vayuecom.service.CloudinaryService;
 import com.vayurathaEcom.vayuecom.specification.RpcSpecification;
 import com.vayurathaEcom.vayuecom.component.FileExportImportService;
 import com.vayurathaEcom.vayuecom.component.imports.GenericImporter;
@@ -15,21 +19,28 @@ import com.vayurathaEcom.vayuecom.enitity.RpcEnroll;
 import com.vayurathaEcom.vayuecom.enums.EnrollmentStatus;
 import com.vayurathaEcom.vayuecom.mapper.EnrollmentMapper;
 import com.vayurathaEcom.vayuecom.repository.RpcRepository;
-
+import com.vayurathaEcom.vayuecom.service.RpcBatchService;
 import com.vayurathaEcom.vayuecom.service.RpcService;
+import com.razorpay.Order;
+import com.razorpay.RazorpayClient;
+import com.razorpay.Utils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.json.JSONObject;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.Row;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.ByteArrayInputStream;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -42,18 +53,30 @@ public class RpcServiceImpl implements RpcService {
     private final RpcRepository repository;
     private final FileExportImportService fileService;
     private final com.vayurathaEcom.vayuecom.repository.StudentRepository studentRepository;
-
+    private final CloudinaryService cloudinaryService;
     private final com.vayurathaEcom.vayuecom.repository.CompanyUserRepository companyUserRepository;
     private final com.vayurathaEcom.vayuecom.repository.RpcRemarkRepository rpcRemarkRepository;
+    private final RpcRepository rpcRepository;
+    private final RpcBatchSlotRepository slotRepository;
+    private final RazorpayClient razorpayClient;
+    private final RpcBatchService rpcBatchService;
 
-    private static final String COMPANY =
-            "VAYURATHA PRIVATE LIMITED";
-    private static final String REPORT_TITLE =
-            "RPC Enrollment Report";
+    @Value("${razorpay.key-secret:${RAZORPAY_KEY_SECRET:}}")
+    private String razorpayKeySecret;
+
+    @Value("${razorpay.key-id:${RAZORPAY_KEY_ID:}}")
+    private String razorpayKeyId;
+
+    private static final long RPC_AMOUNT_RUPEES = 41300L;
+    private static final long RPC_AMOUNT_PAISE =RPC_AMOUNT_RUPEES * 100L;
+
+    private static final String COMPANY = "VAYURATHA PRIVATE LIMITED";
+    private static final String REPORT_TITLE = "RPC Enrollment Report";
 
     private static final Set<String> ALLOWED_SORT = Set.of(
             "createdAt", "updatedAt", "username",
-            "age", "status", "city", "country");
+            "age", "status", "city", "country"
+    );
 
     @Override
     public ApiResponseDto<?> enroll(RpcRequestDTO requestDTO) {
@@ -412,6 +435,221 @@ public class RpcServiceImpl implements RpcService {
                 .build();
     }
 
+    @Override
+    @Transactional
+    public ApiResponseDto<?> enrollWithDocuments(
+            RpcRequestDTO request,
+            MultipartFile tenthMarksheet,
+            MultipartFile aadhaarCard,
+            MultipartFile passport
+    ) {
+
+        if (tenthMarksheet == null || tenthMarksheet.isEmpty()) {
+            return error(400, "10th marksheet is required");
+        }
+
+        if (aadhaarCard == null || aadhaarCard.isEmpty()) {
+            return error(400, "Aadhaar card is required");
+        }
+        if (passport == null || passport.isEmpty()) {
+            return error(400, "Passport is required");
+        }
+
+
+
+        long count = rpcRepository.count() + 1;
+        String enrollmentId = String.format("RPC%03d", count);
+        String folder = "rpc-documents/" + enrollmentId;
+        String tenthUrl = cloudinaryService.uploadDocument(tenthMarksheet, folder);
+        String aadhaarUrl = cloudinaryService.uploadDocument(aadhaarCard, folder);
+        String passportUrl = cloudinaryService.uploadDocument(passport, folder);
+        RpcEnroll enrollment = RpcEnroll.builder()
+                        .enrollmentId(enrollmentId)
+                        .username(request.getUsername())
+                        .email(request.getEmail())
+                        .mobile(request.getMobile())
+                        .age(request.getAge())
+                        .gender(request.getGender())
+                        .address(request.getAddress())
+                        .city(request.getCity())
+                        .state(request.getState())
+                        .postalCode(request.getPostalCode())
+                        .country(request.getCountry())
+                        .tenthMarksheetUrl(tenthUrl)
+                        .aadhaarCardUrl(aadhaarUrl)
+                        .passportUrl(passportUrl)
+                        .paymentStatus(PaymentStatus.PENDING)
+                        .status(EnrollmentStatus.PAYMENT_PENDING)
+                        .build();
+
+
+        RpcEnroll saved = rpcRepository.save(enrollment);
+        return success(201, "RPC enrollment created. Proceed to payment.", saved.getEnrollmentId());
+    }
+
+
+    @Override
+    @Transactional
+    public ApiResponseDto<?> createPaymentOrder(String enrollmentId) {
+        RpcEnroll enrollment = rpcRepository.findByEnrollmentIdForUpdate(enrollmentId).orElse(null);
+        if (enrollment == null) {
+            return error(404, "RPC enrollment not found");
+        }
+
+        if (enrollment.getPaymentStatus() == PaymentStatus.SUCCESS) {
+            return error(400, "Payment is already completed");
+        }
+
+
+        try {
+            JSONObject options = new JSONObject();
+            options.put("amount", RPC_AMOUNT_PAISE);
+            options.put("currency", "INR");
+            options.put("receipt", enrollmentId);
+            Order order = razorpayClient.orders.create(options);
+            String orderId = order.get("id");
+            enrollment.setRazorpayOrderId(orderId);
+            enrollment.setPaymentStatus(PaymentStatus.PENDING);
+            enrollment.setStatus(EnrollmentStatus.PAYMENT_PENDING);
+
+            // Student is about to pay: give the held seat a fresh time window
+            if (enrollment.getBatchSlot() != null && enrollment.getSlotReservedAt() != null) {
+                enrollment.setSlotReservedAt(java.time.LocalDateTime.now(java.time.ZoneId.of("Asia/Kolkata")));
+            }
+
+            rpcRepository.save(enrollment);
+            RpcPaymentResponse response = RpcPaymentResponse.builder()
+                    .enrollmentId(enrollmentId)
+                    .razorpayOrderId(orderId)
+                    .keyId(razorpayKeyId)
+                    .amount(RPC_AMOUNT_PAISE)
+                    .currency("INR")
+                    .paymentStatus(PaymentStatus.PENDING.name())
+                    .enrollmentStatus(EnrollmentStatus.PAYMENT_PENDING.name())
+                    .build();
+
+            return success(200, "Razorpay order created", response);
+        } catch (Exception e) {
+            log.error("Razorpay order creation failed", e);
+            return error(500, "Unable to create payment order");
+        }
+    }
+
+    @Override
+    @Transactional
+    public ApiResponseDto<?> verifyPayment(RpcPaymentVerifyRequest request) {
+        // Row lock: payment and the seat-hold clean-up job can never change this student at the same time
+        RpcEnroll enrollment = rpcRepository.findByEnrollmentIdForUpdate(request.getEnrollmentId()).orElse(null);
+        if (enrollment == null) {
+            return error(404, "RPC enrollment not found");
+        }
+
+        if (enrollment.getRazorpayOrderId() == null) {
+            return error(400, "Razorpay order not found");
+        }
+
+        try {
+            JSONObject attributes = new JSONObject();
+            attributes.put("razorpay_order_id", request.getRazorpayOrderId());
+            attributes.put("razorpay_payment_id", request.getRazorpayPaymentId());
+            attributes.put("razorpay_signature", request.getRazorpaySignature());
+            boolean verified = Utils.verifyPaymentSignature(attributes, getRazorpayKeySecret());
+            if (!verified) {
+                enrollment.setPaymentStatus(PaymentStatus.FAILED);
+                rpcRepository.save(enrollment);
+                return error(400, "Payment verification failed");
+            }
+
+            if (!enrollment.getRazorpayOrderId().equals(request.getRazorpayOrderId())) {
+                return error(400, "Invalid Razorpay order");
+            }
+
+            enrollment.setRazorpayOrderId(request.getRazorpayOrderId());
+            enrollment.setRazorpayPaymentId(request.getRazorpayPaymentId());
+            enrollment.setRazorpaySignature(request.getRazorpaySignature());
+            enrollment.setPaymentStatus(PaymentStatus.SUCCESS);
+
+
+            boolean slotConfirmed = enrollment.getBatchSlot() != null;
+            enrollment.setSlotReservedAt(null);
+            enrollment.setStatus(slotConfirmed
+                    ? EnrollmentStatus.ENROLLED
+                    : EnrollmentStatus.PAYMENT_APPROVED);
+            rpcRepository.save(enrollment);
+
+            RpcPaymentVerifyResponse data = RpcPaymentVerifyResponse.builder()
+                    .enrollmentId(enrollment.getEnrollmentId())
+                    .slotConfirmed(slotConfirmed)
+                    .build();
+
+            return success(
+                    200,
+                    slotConfirmed
+                            ? "Payment verified successfully. Your batch is confirmed."
+                            : "Payment verified successfully. Please select your batch.",
+                    data
+            );
+        } catch (Exception e) {
+            log.error("Payment verification error", e);
+            return error(500, "Unable to verify payment");
+        }
+    }
+
+    @Override
+    public ApiResponseDto<?> getAvailableSlots() {
+        LocalDate today = LocalDate.now();
+        List<RpcBatchSlot> slots = slotRepository.findByBatchDateGreaterThanEqualAndStatusOrderByBatchDateAsc(
+                today, SlotStatus.AVAILABLE
+        );
+        List<RpcSlotResponse> response = slots.stream().map(slot ->
+                                RpcSlotResponse
+                                        .builder()
+                                        .id(slot.getId())
+                                        .batchDate(slot.getBatchDate())
+                                        .batchDay(slot.getBatchDay().name())
+                                        .maxStudents(slot.getMaxStudents())
+                                        .bookedStudents(slot.getBookedStudents())
+                                        .availableSeats(slot.getMaxStudents() - slot.getBookedStudents())
+                                        .status(slot.getStatus().name())
+                                        .build()).toList();
+        return success(
+                200,
+                "Available RPC slots",
+                response
+        );
+    }
+
+    @Override
+    @Transactional
+    public ApiResponseDto<?> selectSlot(String enrollmentId, RpcSlotSelectionRequest request) {
+        return rpcBatchService.reserveSlotForStudent(enrollmentId, request.getSlotId());
+    }
+
+    private String getRazorpayKeySecret() {
+        if (razorpayKeySecret == null || razorpayKeySecret.isBlank()) {
+            throw new RuntimeException("RAZORPAY_KEY_SECRET is not configured");
+        }
+        return razorpayKeySecret;
+    }
+
+    private ApiResponseDto<?> success(int status, String message, Object data) {
+        return ApiResponseDto.builder()
+                .statusCode(status)
+                .success(true)
+                .message(message)
+                .data(data)
+                .build();
+    }
+
+    private ApiResponseDto<?> error(int status, String message) {
+        return ApiResponseDto.builder()
+                .statusCode(status)
+                .success(false)
+                .message(message)
+                .data(null)
+                .build();
+    }
+
     private RpcEnroll parseRow(
             int rowNum,
             String username, String email,
@@ -524,7 +762,6 @@ public class RpcServiceImpl implements RpcService {
             default -> "";
         };
     }
-
 
     private Pageable buildPageable(EnrollmentSearchRequest request) {
 

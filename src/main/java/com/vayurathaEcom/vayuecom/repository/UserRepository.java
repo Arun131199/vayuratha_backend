@@ -15,7 +15,13 @@ public interface UserRepository extends JpaRepository<User,Long> {
     boolean existsByEmailAndIdNot(String email, Long id);
     boolean existsByMobileAndIdNot(String mobile, Long id);
 
+    @org.springframework.transaction.annotation.Transactional
     @org.springframework.data.jpa.repository.Modifying
-    @org.springframework.data.jpa.repository.Query("update User u set u.pushToken = :token where u.Id = :userId")
-    void updatePushToken(Long userId, String token);
+    @org.springframework.data.jpa.repository.Query(
+            "update User u set u.pushToken = :token where u.Id = :userId"
+    )
+    void updatePushToken(
+            @org.springframework.data.repository.query.Param("userId") Long userId,
+            @org.springframework.data.repository.query.Param("token") String token
+    );
 }

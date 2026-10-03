@@ -132,6 +132,74 @@ public class CloudinaryServiceImpl implements CloudinaryService {
         }
     }
 
+    @Override
+    public String uploadDocument(MultipartFile file,String folder) {
+        if (file == null || file.isEmpty()) {
+            throw new RuntimeException(
+                    "Document file is empty"
+            );
+        }
+        String contentType = file.getContentType();
+        if (contentType == null) {
+            throw new RuntimeException(
+                    "Unknown document type"
+            );
+        }
+        Set<String> allowedTypes = Set.of(
+                "application/pdf",
+                "image/jpeg",
+                "image/jpg",
+                "image/png"
+        );
+        if (!allowedTypes.contains(contentType)) {
+            throw new RuntimeException(
+                    "Only PDF, JPG and PNG documents are allowed"
+            );
+        }
+        // 10 MB maximum
+        long maxSize = 10 * 1024 * 1024;
+
+        if (file.getSize() > maxSize) {
+            throw new RuntimeException(
+                    "Document size cannot exceed 10 MB"
+            );
+        }
+        try {
+            String originalName =file.getOriginalFilename();
+
+            if (originalName == null) {
+                originalName = "document";
+            }
+            String cleanName = originalName.replaceAll("[^a-zA-Z0-9._-]", "_");
+
+            String publicId = System.currentTimeMillis() + "_"
+                            + UUID.randomUUID()
+                            .toString()
+                            .substring(0, 8);
+
+            Map<String, Object> params = ObjectUtils.asMap(
+                            "folder",
+                            "vayuratha/" + folder,
+                            "public_id",
+                            publicId,
+                            "resource_type",
+                            "raw",
+                            "use_filename",
+                            false,
+                            "unique_filename",
+                            true
+                    );
+
+            Map<?, ?> result = cloudinary.uploader().upload(file.getBytes(), params);
+            String url = (String) result.get("secure_url");
+            log.info("Document uploaded successfully: {}", url);
+            return url;
+        } catch (IOException e) {
+            log.error("Document upload failed", e);
+            throw new RuntimeException("Failed to upload document: " + e.getMessage());
+        }
+    }
+
     private void validateFile(MultipartFile file) {
         if (file == null || file.isEmpty()) {
             throw new RuntimeException(
@@ -165,8 +233,6 @@ public class CloudinaryServiceImpl implements CloudinaryService {
                     "Video size exceeds 50MB limit");
         }
     }
-
-
 
     private Map<String, Object> buildUploadParams(
             String folder,

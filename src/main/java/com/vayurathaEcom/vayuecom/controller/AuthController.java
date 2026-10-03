@@ -27,8 +27,7 @@ public class AuthController {
     private final UserRepository userRepository;
 
     @PostMapping("/register")
-    public ResponseEntity<ApiResponseDto<?>> register(
-            @Valid @RequestBody RegisterRequestDto request){
+    public ResponseEntity<ApiResponseDto<?>> register(@Valid @RequestBody RegisterRequestDto request){
         return toResponseEntity(authService.register(request));
     }
 
@@ -55,14 +54,66 @@ public class AuthController {
 
     @PatchMapping("/push-token")
     public ResponseEntity<ApiResponseDto<?>> updatePushToken(@RequestBody Map<String, Object> body) {
-        Long userId = Long.valueOf(body.get("userId").toString());
-        String token = (String) body.get("token");
-        userRepository.updatePushToken(userId, token);
-        return ResponseEntity.ok(ApiResponseDto.builder()
-                .success(true)
-                .statusCode(200)
-                .message("Push token updated")
-                .build());
+        Authentication authentication =SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || !authentication.isAuthenticated() || "anonymousUser".equals(authentication.getPrincipal())) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED
+            );
+        }
+
+        User owner = userRepository.findByEmail(authentication.getName())
+                .orElseThrow(() ->
+                        new org.springframework.web.server.ResponseStatusException(
+                                HttpStatus.UNAUTHORIZED
+                        )
+                );
+
+        Long userId = owner.getId();
+        if (body.get("userId") != null
+                && !userId.toString().equals(body.get("userId").toString())) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    HttpStatus.FORBIDDEN
+            );
+        }
+        Object rawToken = body.get("token");
+        if (!body.containsKey("token")
+                || (rawToken != null
+                && (!(rawToken instanceof String)
+                || !((String) rawToken).matches(
+                "^(ExponentPushToken|ExpoPushToken)\\[[A-Za-z0-9_-]+\\]$"
+        )))) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Invalid Expo push token"
+            );
+        }
+        userRepository.updatePushToken(userId, (String) rawToken);
+        return ResponseEntity.ok(
+                ApiResponseDto.builder()
+                        .success(true)
+                        .statusCode(200)
+                        .message("Push token updated")
+                        .build()
+        );
+    }
+
+    @ExceptionHandler(
+            org.springframework.web.server.ResponseStatusException.class
+    )
+    public ResponseEntity<ApiResponseDto<?>> handlePushTokenError(
+            org.springframework.web.server.ResponseStatusException error) {
+
+        return ResponseEntity.status(error.getStatusCode()).body(
+                ApiResponseDto.builder()
+                        .success(false)
+                        .statusCode(error.getStatusCode().value())
+                        .message(
+                                error.getReason() == null
+                                        ? "Push token request rejected"
+                                        : error.getReason()
+                        )
+                        .build()
+        );
     }
 
     private UserResponseDto toUserResponseDto(User user) {
@@ -102,6 +153,7 @@ public class AuthController {
     public ResponseEntity<ApiResponseDto<?>> updateProfile(@Valid @RequestBody UpdateProfileRequest request) {
         return ResponseEntity.ok(authService.updateProfile(request));
     }
+
     @DeleteMapping("/account")
     public ResponseEntity<ApiResponseDto<?>> deleteAccount(Authentication authentication) {
         String email = authentication.getName();
@@ -111,9 +163,16 @@ public class AuthController {
         ApiResponseDto<?> response = authService.deleteAccount(user.getId());
         return ResponseEntity.status(response.getStatusCode()).body(response);
     }
+
     @PostMapping("/reset-password")
     public ResponseEntity<ApiResponseDto<?>> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
         return ResponseEntity.ok(authService.resetPassword(request));
+    }
+
+    @PostMapping("/refresh")
+    public ResponseEntity<ApiResponseDto<?>> refresh(@RequestBody Map<String, String> body) {
+        String refreshToken = body.get("refreshToken");
+        return toResponseEntity(authService.refreshToken(refreshToken));
     }
 
 }

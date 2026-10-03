@@ -1,0 +1,17 @@
+package com.vayurathaEcom.vayuecom.DTO.response;
+
+import lombok.*;
+
+@Getter
+@Setter
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
+public class RpcPaymentVerifyResponse {
+
+    private String enrollmentId;
+
+    // false -> payment is done but the held seat had already expired,
+    //          the student has to choose a batch again
+    private boolean slotConfirmed;
+}

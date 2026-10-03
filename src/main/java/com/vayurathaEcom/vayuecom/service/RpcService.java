@@ -17,10 +17,14 @@ public interface RpcService {
     ByteArrayInputStream exportEnrollments(EnrollmentSearchRequest request);
     ImportResult<RpcEnroll> importEnrollments(MultipartFile file);
     ApiResponseDto<?> getEnrollmentById(Long id);
-
+    ApiResponseDto<?> enrollWithDocuments(RpcRequestDTO request,MultipartFile tenthMarksheet,MultipartFile aadhaarCard,MultipartFile passport);
     ApiResponseDto<?> assignLead(Long id, AssignLeadRequest request);
     ApiResponseDto<?> addRemark(Long id, AddRemarkRequest request, String currentUserEmail);
     ApiResponseDto<?> getRemarks(Long id);
     ApiResponseDto<?> getMyAssignedLeads(String currentUserEmail);
+    ApiResponseDto<?> createPaymentOrder(String enrollmentId);
+    ApiResponseDto<?> verifyPayment(RpcPaymentVerifyRequest request);
+    ApiResponseDto<?> getAvailableSlots();
+    ApiResponseDto<?> selectSlot(String enrollmentId,RpcSlotSelectionRequest request);
 }
 

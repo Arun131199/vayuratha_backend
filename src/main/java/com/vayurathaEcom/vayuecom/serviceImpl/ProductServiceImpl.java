@@ -10,6 +10,7 @@ import com.vayurathaEcom.vayuecom.repository.*;
 import com.vayurathaEcom.vayuecom.service.CloudinaryService;
 import com.vayurathaEcom.vayuecom.service.EmailService;
 import com.vayurathaEcom.vayuecom.service.ExpoPushService;
+import com.vayurathaEcom.vayuecom.service.InvoiceService;
 import com.vayurathaEcom.vayuecom.service.ProductService;
 
 import lombok.RequiredArgsConstructor;
@@ -40,6 +41,7 @@ public class ProductServiceImpl implements ProductService {
     private final FileExportImportService fileService;
     private final UserAddressRepository addressRepo;
     private final EmailService emailService;
+    private final InvoiceService invoiceService;
     private final ExpoPushService expoPushService;
     private final com.vayurathaEcom.vayuecom.repository.UserRepository userRepository;
     private final com.vayurathaEcom.vayuecom.component.imports.GenericImporter genericImporter;
@@ -487,16 +489,20 @@ public class ProductServiceImpl implements ProductService {
                         request.getSpecialInstructions())
                 .build();
         Order savedOrder = orderRepo.save(order);
-        try {
-            emailService.sendEmail(
-                    order.getCustomerEmail(),
-                    "Order Placed — " + order.getOrderId(),
-                    com.vayurathaEcom.vayuecom.util.EmailTemplates.orderPlaced(order.getCustomerName(), order.getOrderId(), order.getTotalAmount().toString())
-            );
-        } catch (Exception e) {
-            log.error("Failed to send order-placed email: {}", e.getMessage());
-        }
+        userRepository.findById(request.getUserId()).ifPresent(user -> {
+            if (user.getPushToken() != null && !user.getPushToken().isBlank()) {
 
+                expoPushService.sendPushNotification(
+                        user.getPushToken(),
+                        "Order Confirmed",
+                        "Your order " + savedOrder.getOrderId() + " has been confirmed.",
+                        java.util.Map.of(
+                                "type", "ORDER",
+                                "orderId", savedOrder.getOrderId()
+                        )
+                );
+            }
+        });
         List<OrderItem> orderItems = new ArrayList<>();
         for (var v : validatedItems) {
             orderItems.add(OrderItem.builder()
@@ -509,6 +515,12 @@ public class ProductServiceImpl implements ProductService {
         }
         savedOrder.setItems(orderItems);
         orderRepo.save(savedOrder);
+
+        try {
+            invoiceService.emailInvoice(savedOrder.getOrderId());
+        } catch (Exception e) {
+            log.error("Failed to send order confirmation with invoice: {}", e.getMessage());
+        }
 
         for (var v : validatedItems) {
             productRepo.incrementSoldAndDecrementStock(
@@ -544,11 +556,7 @@ public class ProductServiceImpl implements ProductService {
 
     @Override
     public ApiResponseDto<?> getUserOrders(Long userId) {
-        List<Order> orders =
-                orderRepo
-                        .findByUserIdOrderByOrderedAtDesc(
-                                userId);
-
+        List<Order> orders =orderRepo.findByUserIdOrderByOrderedAtDesc(userId);
         if (orders.isEmpty()) {
             return success(200,
                     "No orders found", List.of());
@@ -588,14 +596,12 @@ public class ProductServiceImpl implements ProductService {
     }
 
     @Override
+    @Transactional
     public ApiResponseDto<?> updateOrderStatus(Long orderId, UpdateOrderStatusRequest request) {
-        Order order = orderRepo
-                .findById(orderId).orElse(null);
-
+        Order order = orderRepo.findById(orderId).orElse(null);
         if (order == null) {
             return error(404, "Order not found");
         }
-
         OrderStatus old = order.getOrderStatus();
         order.setOrderStatus(request.getOrderStatus());
         orderRepo.save(order);
@@ -628,6 +634,21 @@ public class ProductServiceImpl implements ProductService {
                             java.util.Map.of("orderId", order.getOrderId(), "type", "ORDER_STATUS")
                     );
                 }
+            });
+        }
+        if (old != request.getOrderStatus() && order.getUserId() != null) {
+            userRepository.findById(order.getUserId()).ifPresent(user -> {
+                expoPushService.sendPushNotification(
+                        user.getPushToken(),
+                        "Order Update",
+                        "Your order " + order.getOrderId()
+                                + " is now "
+                                + request.getOrderStatus().name().replace("_", " "),
+                        java.util.Map.of(
+                                "orderId", order.getOrderId(),
+                                "type", "ORDER_STATUS"
+                        )
+                );
             });
         }
         try {

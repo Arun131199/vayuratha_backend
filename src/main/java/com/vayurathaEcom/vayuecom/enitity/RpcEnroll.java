@@ -2,6 +2,7 @@ package com.vayurathaEcom.vayuecom.enitity;
 
 import com.vayurathaEcom.vayuecom.component.export.ExportColumn;
 import com.vayurathaEcom.vayuecom.enums.EnrollmentStatus;
+import com.vayurathaEcom.vayuecom.enums.PaymentStatus;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.Email;
 import lombok.AllArgsConstructor;
@@ -82,6 +83,49 @@ public class RpcEnroll {
     @Column(name = "admin_notes", columnDefinition = "TEXT")
     @ExportColumn(header = "Admin notes",order = 14)
     private String adminNotes;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @ExportColumn(header = "Admin notes",order = 15)
+    @JoinColumn(name = "batch_slot_id")
+    private RpcBatchSlot batchSlot;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "payment_status")
+    @ExportColumn(header = "Admin notes",order = 16)
+    @Builder.Default
+    private PaymentStatus paymentStatus = PaymentStatus.PENDING;
+
+    @Column(name = "razorpay_order_id")
+    @ExportColumn(header = "Admin notes",order = 17)
+    private String razorpayOrderId;
+
+    @Column(name = "razorpay_payment_id")
+    @ExportColumn(header = "Admin notes",order = 18)
+    private String razorpayPaymentId;
+
+    @Column(name = "razorpay_signature", columnDefinition = "TEXT")
+    private String razorpaySignature;
+
+    @Column(
+            name = "tenth_marksheet_url",
+            columnDefinition = "TEXT"
+    )
+    private String tenthMarksheetUrl;
+
+    @Column(
+            name = "aadhaar_card_url",
+            columnDefinition = "TEXT"
+    )
+    private String aadhaarCardUrl;
+
+    @Column(
+            name = "passport_url",
+            columnDefinition = "TEXT"
+    )
+    private String passportUrl;
+
+    @Column(name = "slot_reserved_at")
+    private LocalDateTime slotReservedAt;
 
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;

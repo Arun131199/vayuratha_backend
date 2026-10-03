@@ -46,13 +46,20 @@ public class SecurityConfig {
                                 "/api/auth/**",
                                 "/api/admin/auth/login/verify-device"
                         ).permitAll()
+                        .requestMatchers(HttpMethod.PATCH, "/api/auth/push-token").authenticated()
                         .requestMatchers("/api/admin/auth/logout","/api/admin/auth/two-factor", "/api/admin/auth/change-password", "/api/admin/auth/me").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/v1/appointments").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/appointments/user/**").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/appointments/**").hasAuthority("PERMISSION_ORDER_READ")
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/appointments/**").hasAuthority("PERMISSION_ORDER_UPDATE")
 
+                        // RPC: mobile app endpoints (wildcard-ku mela irukkanum)
                         .requestMatchers(HttpMethod.POST, "/api/v1/rpce-enroll/enroll").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/rpce-enroll/*/payment/create").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/rpce-enroll/payment/verify").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/rpce-enroll/slots").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/rpce-enroll/*/slot").authenticated()
+
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/rpce-enroll/**").hasAuthority("PERMISSION_RPC_UPDATE")
                         .requestMatchers(HttpMethod.GET, "/api/v1/rpce-enroll/**").hasAuthority("PERMISSION_RPC_READ")
 

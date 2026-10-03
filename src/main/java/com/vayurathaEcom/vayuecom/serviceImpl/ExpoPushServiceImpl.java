@@ -2,10 +2,14 @@ package com.vayurathaEcom.vayuecom.serviceImpl;
 
 import com.vayurathaEcom.vayuecom.service.ExpoPushService;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.client.RestTemplate;
 
 import java.util.HashMap;
@@ -15,36 +19,76 @@ import java.util.Map;
 @Service
 public class ExpoPushServiceImpl implements ExpoPushService {
 
-    private final RestTemplate restTemplate = new RestTemplate();
-    private static final String EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
+    private static final String EXPO_PUSH_URL =
+            "https://exp.host/--/api/v2/push/send";
+
+    private final RestTemplate restTemplate;
+
+    @Value("${expo.push.access-token:}")
+    private String accessToken;
+    public ExpoPushServiceImpl() {
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(5000);
+        factory.setReadTimeout(10000);
+        restTemplate = new RestTemplate(factory);
+    }
 
     @Override
     public void sendPushNotification(String pushToken, String title, String body, Object data) {
         if (pushToken == null || pushToken.isBlank()) {
-            log.warn("No push token available, skipping notification");
             return;
         }
+        if (TransactionSynchronizationManager.isActualTransactionActive()
+                && TransactionSynchronizationManager.isSynchronizationActive()) {
 
+            TransactionSynchronizationManager.registerSynchronization(
+                    new TransactionSynchronization() {
+                        @Override
+                        public void afterCommit() {
+                            sendNow(pushToken, title, body, data);
+                        }
+                    }
+            );
+        } else {
+            sendNow(pushToken, title, body, data);
+        }
+    }
+
+    private void sendNow(String pushToken, String title, String body, Object data) {
         try {
             Map<String, Object> payload = new HashMap<>();
             payload.put("to", pushToken);
             payload.put("title", title);
             payload.put("body", body);
             payload.put("sound", "default");
-            if (data != null) {
-                payload.put("data", data);
-            }
-
+            payload.put("priority", "high");
+            payload.put("channelId", "default");
+            if (data != null) {payload.put("data", data);}
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.APPLICATION_JSON);
             headers.set("Accept", "application/json");
-
-            HttpEntity<Map<String, Object>> request = new HttpEntity<>(payload, headers);
-            restTemplate.postForObject(EXPO_PUSH_URL, request, String.class);
-
-            log.info("Push notification sent to token: {}...", pushToken.substring(0, Math.min(15, pushToken.length())));
-        } catch (Exception e) {
-            log.error("Failed to send push notification: {}", e.getMessage(), e);
+            if (accessToken != null && !accessToken.isBlank()) {
+                headers.setBearerAuth(accessToken);
+            }
+            Map<?, ?> response = restTemplate.postForObject(
+                    EXPO_PUSH_URL,
+                    new HttpEntity<>(payload, headers),
+                    Map.class
+            );
+            Object ticketObject = response == null ? null : response.get("data");
+            if (!(ticketObject instanceof Map<?, ?> ticket)) {
+                log.error("Expo returned no push ticket; check credentials and configuration");
+                return;
+            }
+            if (!"ok".equals(ticket.get("status"))) {
+                Object details = ticket.get("details");
+                Object code = details instanceof Map<?, ?> detailMap ? detailMap.get("error"): "unknown";
+                log.error("Expo rejected push notification; error code: {}", code);
+                return;
+            }
+            log.info("Expo accepted push ticket {} (device delivery not yet confirmed)",ticket.get("id"));
+        } catch (Exception error) {
+            log.error("Expo push request failed ({}); verify connectivity and credentials", error.getClass().getSimpleName());
         }
     }
 }
