@@ -45,6 +45,7 @@ public class SecurityConfig {
                                 "/api/v1/search/**",
                                 "/api/auth/**",
                                 "/api/admin/auth/login/verify-device"
+
                         ).permitAll()
                         .requestMatchers(HttpMethod.PATCH, "/api/auth/push-token").authenticated()
                         .requestMatchers("/api/admin/auth/logout","/api/admin/auth/two-factor", "/api/admin/auth/change-password", "/api/admin/auth/me").authenticated()
@@ -62,6 +63,8 @@ public class SecurityConfig {
 
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/rpce-enroll/**").hasAuthority("PERMISSION_RPC_UPDATE")
                         .requestMatchers(HttpMethod.GET, "/api/v1/rpce-enroll/**").hasAuthority("PERMISSION_RPC_READ")
+                        .requestMatchers(HttpMethod.POST,"/api/admin/rpc/batches/**").authenticated()
+
 
                         .requestMatchers("/api/v1/dashboard/**").hasAuthority("PERMISSION_DASHBOARD_VIEW")
                         // Project & Clients

@@ -26,7 +26,8 @@ public interface RpcRepository extends JpaRepository<RpcEnroll,Long>, JpaSpecifi
     boolean existsByMobile(String mobile);
     List<RpcEnroll> findTop10ByOrderByCreatedAtDesc();
     List<RpcEnroll> findByEnrollmentIdIn(List<String>  enrollmentIds);
-
+    // Used when an admin adds a walk-in student: skip rejected/dropped records
+    boolean existsByMobileAndStatusNotIn(String mobile, Collection<EnrollmentStatus> statuses);
     List<RpcEnroll> findByBatchSlot_IdOrderByCreatedAtAsc(Long slotId);
 
     List<RpcEnroll> findByPaymentStatusAndBatchSlotIsNullOrderByCreatedAtAsc(PaymentStatus paymentStatus);
