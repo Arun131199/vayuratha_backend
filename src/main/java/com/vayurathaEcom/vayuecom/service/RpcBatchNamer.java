@@ -3,6 +3,7 @@ package com.vayurathaEcom.vayuecom.service;
 import com.vayurathaEcom.vayuecom.enitity.RpcBatchSlot;
 import com.vayurathaEcom.vayuecom.repository.RpcBatchSlotRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.time.YearMonth;
@@ -15,6 +16,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class RpcBatchNamer {
@@ -34,13 +36,15 @@ public class RpcBatchNamer {
                     month.atEndOfMonth()
             );
 
-            String label = month.getMonth().getDisplayName(TextStyle.SHORT, Locale.ENGLISH);
+            String label = month.getMonth().getDisplayName(TextStyle.NARROW_STANDALONE, Locale.ENGLISH);
+
             int number = 1;
             for (RpcBatchSlot slot : inMonth) {
-                names.put(slot.getId(), String.format("%s %02d", label, number));
+                names.put(slot.getId(), label + number);
                 number++;
             }
         }
+        log.info("{} names found", names);
         return names;
     }
 
@@ -50,7 +54,7 @@ public class RpcBatchNamer {
             return name;
         }
         String label = YearMonth.from(slot.getBatchDate()).getMonth()
-                .getDisplayName(TextStyle.SHORT, Locale.ENGLISH);
-        return label + " " + String.format("%02d", slot.getBatchDate().getDayOfMonth());
+                .getDisplayName(TextStyle.NARROW_STANDALONE, Locale.ENGLISH);
+        return label + slot.getBatchDate().getDayOfMonth();
     }
 }
