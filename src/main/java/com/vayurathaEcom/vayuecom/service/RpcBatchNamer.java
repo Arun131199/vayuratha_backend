@@ -44,7 +44,6 @@ public class RpcBatchNamer {
                 number++;
             }
         }
-        log.info("{} names found", names);
         return names;
     }
 
