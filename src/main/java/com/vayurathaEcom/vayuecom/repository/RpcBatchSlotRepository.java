@@ -27,7 +27,14 @@ public interface RpcBatchSlotRepository
             SlotStatus status
     );
 
+    // Admin dashboard: every batch, oldest first
     List<RpcBatchSlot> findAllByOrderByBatchDateAsc();
+
+    // All batches of one month (used to number them: Oct 01, Oct 02 ...)
+    List<RpcBatchSlot> findByBatchDateBetweenOrderByBatchDateAsc(
+            LocalDate start,
+            LocalDate end
+    );
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""

@@ -38,7 +38,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
-
+import com.vayurathaEcom.vayuecom.service.RpcBatchNamer;
 import java.io.ByteArrayInputStream;
 import java.time.LocalDate;
 import java.util.List;
@@ -60,6 +60,7 @@ public class RpcServiceImpl implements RpcService {
     private final RpcBatchSlotRepository slotRepository;
     private final RazorpayClient razorpayClient;
     private final RpcBatchService rpcBatchService;
+    private final RpcBatchNamer rpcBatchNamer;
 
     @Value("${razorpay.key-secret:${RAZORPAY_KEY_SECRET:}}")
     private String razorpayKeySecret;
@@ -437,12 +438,7 @@ public class RpcServiceImpl implements RpcService {
 
     @Override
     @Transactional
-    public ApiResponseDto<?> enrollWithDocuments(
-            RpcRequestDTO request,
-            MultipartFile tenthMarksheet,
-            MultipartFile aadhaarCard,
-            MultipartFile passport
-    ) {
+    public ApiResponseDto<?> enrollWithDocuments(RpcRequestDTO request,MultipartFile tenthMarksheet,MultipartFile aadhaarCard,MultipartFile passport) {
 
         if (tenthMarksheet == null || tenthMarksheet.isEmpty()) {
             return error(400, "10th marksheet is required");
@@ -486,7 +482,6 @@ public class RpcServiceImpl implements RpcService {
         RpcEnroll saved = rpcRepository.save(enrollment);
         return success(201, "RPC enrollment created. Proceed to payment.", saved.getEnrollmentId());
     }
-
 
     @Override
     @Transactional
@@ -597,21 +592,25 @@ public class RpcServiceImpl implements RpcService {
 
     @Override
     public ApiResponseDto<?> getAvailableSlots() {
-        LocalDate today = LocalDate.now();
+        LocalDate today = LocalDate.now(java.time.ZoneId.of("Asia/Kolkata"));
         List<RpcBatchSlot> slots = slotRepository.findByBatchDateGreaterThanEqualAndStatusOrderByBatchDateAsc(
                 today, SlotStatus.AVAILABLE
         );
+
+        java.util.Map<Long, String> names = rpcBatchNamer.namesFor(slots);
+
         List<RpcSlotResponse> response = slots.stream().map(slot ->
-                                RpcSlotResponse
-                                        .builder()
-                                        .id(slot.getId())
-                                        .batchDate(slot.getBatchDate())
-                                        .batchDay(slot.getBatchDay().name())
-                                        .maxStudents(slot.getMaxStudents())
-                                        .bookedStudents(slot.getBookedStudents())
-                                        .availableSeats(slot.getMaxStudents() - slot.getBookedStudents())
-                                        .status(slot.getStatus().name())
-                                        .build()).toList();
+                RpcSlotResponse
+                        .builder()
+                        .id(slot.getId())
+                        .batchName(names.get(slot.getId()))
+                        .batchDate(slot.getBatchDate())
+                        .batchDay(slot.getBatchDay().name())
+                        .maxStudents(slot.getMaxStudents())
+                        .bookedStudents(slot.getBookedStudents())
+                        .availableSeats(slot.getMaxStudents() - slot.getBookedStudents())
+                        .status(slot.getStatus().name())
+                        .build()).toList();
         return success(
                 200,
                 "Available RPC slots",
@@ -789,15 +788,13 @@ public class RpcServiceImpl implements RpcService {
                 Sort.by(direction, sortBy));
     }
 
-    private List<EnrollmentResponse> mapToResponse(
-            List<RpcEnroll> enrollments) {
+    private List<EnrollmentResponse> mapToResponse(List<RpcEnroll> enrollments) {
         return enrollments.stream()
                 .map(EnrollmentMapper::toResponse)
                 .toList();
     }
 
-    private PageResponse<EnrollmentResponse>
-    buildPageResponse(Page<RpcEnroll> page) {
+    private PageResponse<EnrollmentResponse> buildPageResponse(Page<RpcEnroll> page) {
         return PageResponse
                 .<EnrollmentResponse>builder()
                 .content(mapToResponse(
@@ -811,8 +808,7 @@ public class RpcServiceImpl implements RpcService {
                 .build();
     }
 
-    private ApiResponseDto<?> buildSuccessResponse(
-            Page<RpcEnroll> page) {
+    private ApiResponseDto<?> buildSuccessResponse(Page<RpcEnroll> page) {
         return ApiResponseDto
                 .<PageResponse<EnrollmentResponse>>builder()
                 .success(true)

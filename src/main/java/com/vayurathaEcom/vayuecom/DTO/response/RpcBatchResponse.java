@@ -10,20 +10,13 @@ import java.time.LocalDate;
 @AllArgsConstructor
 @Builder
 public class RpcBatchResponse {
-
     private Long id;
-
+    private String batchName;
     private LocalDate batchDate;
-
     private String batchDay;
-
     private Integer maxStudents;
-
     private Integer bookedStudents;
-
     private Integer availableSeats;
-
     private String status;
-
     private boolean past;
 }

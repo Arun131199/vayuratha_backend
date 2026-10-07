@@ -25,7 +25,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
+import com.vayurathaEcom.vayuecom.service.RpcBatchNamer;
+import java.util.Map;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -42,26 +43,22 @@ public class RpcBatchServiceImpl implements RpcBatchService {
     private static final ZoneId IST = ZoneId.of("Asia/Kolkata");
     private static final long MAX_GENERATE_DAYS = 366;
     private static final int SEARCH_LIMIT = 20;
-
+    private final RpcBatchNamer batchNamer;
     private final RpcBatchSlotRepository slotRepository;
     private final RpcRepository rpcRepository;
 
-    // How long a chosen-but-unpaid seat is held. Override in application.properties:
-    //   rpc.slot-hold-minutes=15
     @Value("${rpc.slot-hold-minutes:15}")
     private long holdMinutes;
-
-    // ====================================================================
-    // Admin dashboard: batches
-    // ====================================================================
 
     @Override
     @Transactional(readOnly = true)
     public ApiResponseDto<?> getAllBatches() {
         LocalDate today = today();
-        List<RpcBatchResponse> batches = slotRepository.findAllByOrderByBatchDateAsc()
-                .stream()
-                .map(slot -> toResponse(slot, today))
+        List<RpcBatchSlot> all = slotRepository.findAllByOrderByBatchDateAsc();
+        Map<Long, String> names = batchNamer.namesFor(all);
+
+        List<RpcBatchResponse> batches = all.stream()
+                .map(slot -> toResponse(slot, today, names.get(slot.getId())))
                 .toList();
         return success(200, "RPC batches", batches);
     }
@@ -214,9 +211,6 @@ public class RpcBatchServiceImpl implements RpcBatchService {
         return success(200, "Batch deleted", null);
     }
 
-    // ====================================================================
-    // Admin dashboard: students inside a batch
-    // ====================================================================
 
     @Override
     @Transactional(readOnly = true)
@@ -248,8 +242,6 @@ public class RpcBatchServiceImpl implements RpcBatchService {
         return success(200, "Students", students);
     }
 
-    // Admin adds a student to a batch (or moves a student from another batch).
-    // The placement is permanent: it is never auto-released like a payment hold.
     @Override
     @Transactional
     public ApiResponseDto<?> assignStudent(Long batchId, RpcBatchAssignRequest request) {
@@ -308,10 +300,6 @@ public class RpcBatchServiceImpl implements RpcBatchService {
         return success(200, "Student removed from batch", null);
     }
 
-    // ====================================================================
-    // Mobile app: choose the batch first, pay afterwards
-    // ====================================================================
-
     @Override
     @Transactional
     public ApiResponseDto<?> reserveSlotForStudent(String enrollmentId, Long slotId) {
@@ -355,17 +343,12 @@ public class RpcBatchServiceImpl implements RpcBatchService {
         return success(200, message, reserveResponse(enrollment, slotId, !paid));
     }
 
-    // ====================================================================
-    // Hold clean-up
-    // ====================================================================
-
     @Override
     @Transactional(readOnly = true)
     public List<Long> findExpiredHoldIds() {
         return rpcRepository.findExpiredHoldIds(PaymentStatus.SUCCESS, holdCutoff());
     }
 
-    // One enrollment per transaction, so the job never keeps many seat locks at once
     @Override
     @Transactional
     public boolean releaseExpiredHold(Long rpcEnrollId) {
@@ -389,10 +372,6 @@ public class RpcBatchServiceImpl implements RpcBatchService {
         return true;
     }
 
-    // ====================================================================
-    // Seat helpers (callers must already hold the enrollment row lock)
-    // ====================================================================
-
     private static class SeatResult {
         final boolean ok;
         final int status;
@@ -415,7 +394,6 @@ public class RpcBatchServiceImpl implements RpcBatchService {
         }
     }
 
-    // Takes one seat in the target batch and frees the seat in the previous batch (if any)
     private SeatResult moveToSlot(RpcEnroll enrollment, Long targetId) {
         RpcBatchSlot current = enrollment.getBatchSlot();
         Long currentId = current != null ? current.getId() : null;
@@ -479,10 +457,7 @@ public class RpcBatchServiceImpl implements RpcBatchService {
         enrollment.setSlotReservedAt(null);
     }
 
-    // ====================================================================
     // Misc helpers
-    // ====================================================================
-
     private LocalDate today() {
         return LocalDate.now(IST);
     }
@@ -521,8 +496,13 @@ public class RpcBatchServiceImpl implements RpcBatchService {
     }
 
     private RpcBatchResponse toResponse(RpcBatchSlot slot, LocalDate today) {
+        return toResponse(slot, today, batchNamer.nameFor(slot));
+    }
+
+    private RpcBatchResponse toResponse(RpcBatchSlot slot, LocalDate today, String batchName) {
         return RpcBatchResponse.builder()
                 .id(slot.getId())
+                .batchName(batchName)
                 .batchDate(slot.getBatchDate())
                 .batchDay(slot.getBatchDay().name())
                 .maxStudents(slot.getMaxStudents())
