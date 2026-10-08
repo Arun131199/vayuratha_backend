@@ -23,6 +23,7 @@ public interface CourseService {
 
     ApiResponseDto<?> getEnrollmentById(Long id);
     ApiResponseDto<?> getAllEnrollments();
+    ApiResponseDto<?> getArchivedEnrollments();
     ApiResponseDto<?> getUserEnrollments(Long userId);
     ApiResponseDto<?> updateProgress(Long userId,Long courseId, UpdateProgressRequest request);
     ApiResponseDto<?> getUserCertificates(Long userId);

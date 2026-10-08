@@ -85,6 +85,11 @@ public class CourseController {
         return ResponseEntity.ok(courseService.getAllEnrollments());
     }
 
+    @GetMapping("/enrollments/archived")
+    public ResponseEntity<ApiResponseDto<?>> getArchivedEnrollments() {
+        return ResponseEntity.ok(courseService.getArchivedEnrollments());
+    }
+
     @GetMapping("/enrollments/{id}")
     public ResponseEntity<ApiResponseDto<?>> getEnrollmentById(@PathVariable Long id) {
         return ResponseEntity.ok(courseService.getEnrollmentById(id));

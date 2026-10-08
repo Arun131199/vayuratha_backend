@@ -26,9 +26,11 @@ import java.math.BigDecimal;
 
 import java.time.LocalDateTime;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 @Service
 @Slf4j
@@ -36,6 +38,7 @@ import java.util.Objects;
 public class CourseServiceImpl implements CourseService {
     private final CoursesRepository courseRepo;
     private final CourseEnrollmentRepository enrollRepo;
+    private final ArchivedRecordRepository archivedRecordRepository;
     private final WishlistRepository wishlistRepo;
     private final CartRepository cartRepo;
     private final CloudinaryService cloudinaryService;
@@ -309,8 +312,13 @@ public class CourseServiceImpl implements CourseService {
 
     @Override
     public ApiResponseDto<?> getAllEnrollments() {
+        Set<Long> archivedIds = new HashSet<>(archivedRecordRepository.findByLeadType(LeadType.COURSE)
+                .stream()
+                .map(ArchivedRecord::getEntityId)
+                .toList());
 
         List<CourseEnrollment> list = enrollRepo.findAll().stream()
+                .filter(enrollment -> !archivedIds.contains(enrollment.getId()))
                 .sorted(java.util.Comparator.comparing(CourseEnrollment::getId))
                 .toList();
 
@@ -324,6 +332,21 @@ public class CourseServiceImpl implements CourseService {
                 list.stream()
                         .map(this::toEnrollmentResponse)
                         .toList());
+    }
+
+    @Override
+    public ApiResponseDto<?> getArchivedEnrollments() {
+        List<Long> archivedIds = archivedRecordRepository.findByLeadType(LeadType.COURSE)
+                .stream()
+                .map(ArchivedRecord::getEntityId)
+                .toList();
+
+        List<CourseEnrollmentResponse> enrollments = enrollRepo.findAllById(archivedIds).stream()
+                .sorted(java.util.Comparator.comparing(CourseEnrollment::getId))
+                .map(this::toEnrollmentResponse)
+                .toList();
+
+        return success(200, "Archived enrollments: " + enrollments.size(), enrollments);
     }
 
     @Override

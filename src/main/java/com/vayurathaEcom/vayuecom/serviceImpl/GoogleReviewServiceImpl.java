@@ -38,7 +38,6 @@ public class GoogleReviewServiceImpl implements GoogleReviewService {
         if (cachedReviews == null) {
             refreshReviews();
         }
-
         if (cachedReviews == null) {
             return ApiResponseDto.builder()
                     .success(false)
@@ -55,45 +54,123 @@ public class GoogleReviewServiceImpl implements GoogleReviewService {
                 .build();
     }
 
-    // Refresh once every 6 hours — avoids excessive Places API billing while keeping reviews reasonably fresh
     @Scheduled(fixedRate = 6 * 60 * 60 * 1000)
     public void refreshReviews() {
         try {
+            if (apiKey == null || apiKey.isBlank()) {
+                log.error("Google Places API key is not configured");
+                return;
+            }
+            if (placeId == null || placeId.isBlank()) {
+                log.error("Google Places place ID is not configured");
+                return;
+            }
             String url = "https://places.googleapis.com/v1/places/" + placeId;
-
             HttpHeaders headers = new HttpHeaders();
             headers.set("X-Goog-Api-Key", apiKey);
             headers.set("X-Goog-FieldMask", "rating,userRatingCount,reviews,googleMapsUri");
-
             HttpEntity<String> entity = new HttpEntity<>(headers);
-            ResponseEntity<String> response = restTemplate.exchange(url, HttpMethod.GET, entity, String.class);
+            ResponseEntity<String> response =
+                    restTemplate.exchange(
+                            url,
+                            HttpMethod.GET,
+                            entity,
+                            String.class
+                    );
 
-            JsonNode root = objectMapper.readTree(response.getBody());
+            if (!response.getStatusCode().is2xxSuccessful()) {
+                log.error(
+                        "Google Places API returned HTTP status: {}",
+                        response.getStatusCode()
+                );
+                return;
+            }
 
+            String responseBody = response.getBody();
+
+            if (responseBody == null || responseBody.isBlank()) {
+                log.error("Google Places API returned an empty response");
+                return;
+            }
+
+            JsonNode root = objectMapper.readTree(responseBody);
             List<GoogleReviewResponse.ReviewItem> items = new ArrayList<>();
-            if (root.has("reviews")) {
-                for (JsonNode r : root.get("reviews")) {
+            JsonNode reviewsNode = root.path("reviews");
+            if (reviewsNode.isArray()) {
+                for (JsonNode review : reviewsNode) {
+                    String authorName = review
+                                    .path("authorAttribution")
+                                    .path("displayName")
+                                    .asText("");
+
+                    String authorPhotoUrl = review
+                                    .path("authorAttribution")
+                                    .path("photoUri")
+                                    .asText("");
+
+                    int rating = review.path("rating").asInt(0);
+
+                    String text = review
+                                    .path("text")
+                                    .path("text")
+                                    .asText("");
+
+                    String relativeTime = review
+                                    .path("relativePublishTimeDescription")
+                                    .asText("");
+
+                    String publishTime = review
+                                    .path("publishTime")
+                                    .asText("");
+
                     items.add(GoogleReviewResponse.ReviewItem.builder()
-                            .authorName(r.path("authorAttribution").path("displayName").asText(""))
-                            .authorPhotoUrl(r.path("authorAttribution").path("photoUri").asText(""))
-                            .rating(r.path("rating").asInt(0))
-                            .text(r.path("text").path("text").asText(""))
-                            .relativeTime(r.path("relativePublishTimeDescription").asText(""))
-                            .publishTime(r.path("publishTime").asText(""))
-                            .build());
+                                    .authorName(authorName)
+                                    .authorPhotoUrl(authorPhotoUrl)
+                                    .rating(rating)
+                                    .text(text)
+                                    .relativeTime(relativeTime)
+                                    .publishTime(publishTime)
+                                    .build()
+                    );
                 }
             }
 
-            cachedReviews = GoogleReviewResponse.builder()
-                    .overallRating(root.path("rating").asDouble(0))
-                    .totalReviews(root.path("userRatingCount").asInt(0))
-                    .reviews(items)
-                    .googleMapsUri(root.path("googleMapsUri").asText(""))
-                    .build();
+            GoogleReviewResponse newReviews =
+                    GoogleReviewResponse.builder()
+                            .overallRating(
+                                    root.path("rating").asDouble(0)
+                            )
+                            .totalReviews(
+                                    root.path("userRatingCount").asInt(0)
+                            )
+                            .reviews(items)
+                            .googleMapsUri(
+                                    root.path("googleMapsUri").asText("")
+                            )
+                            .build();
 
-            log.info("Google reviews refreshed: {} reviews, rating {}", items.size(), cachedReviews.getOverallRating());
+
+            cachedReviews = newReviews;
+
+            log.info(
+                    "Google reviews refreshed successfully: {} reviews, rating {}",
+                    items.size(),
+                    newReviews.getOverallRating()
+            );
+
         } catch (Exception e) {
-            log.error("Failed to fetch Google reviews: {}", e.getMessage());
+
+            /*
+             * Do NOT clear cachedReviews here.
+             *
+             * If Google temporarily fails, the application
+             * can continue serving the previous cached reviews.
+             */
+            log.error(
+                    "Failed to refresh Google reviews: {}",
+                    e.getMessage(),
+                    e
+            );
         }
     }
 }
