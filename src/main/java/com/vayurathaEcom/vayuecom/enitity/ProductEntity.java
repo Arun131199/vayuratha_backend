@@ -78,6 +78,9 @@ public class ProductEntity {
     @Column(name = "spec_value",columnDefinition = "TEXT")
     private java.util.Map<String, String> specifications;
 
+    @Column(name = "odoo_product_id", unique = true)
+    private Integer odooProductId;
+
     @Column(name = "is_active")
     @Builder.Default
     private boolean isActive = true;

@@ -43,4 +43,12 @@ public interface ProductRepository extends JpaRepository<ProductEntity,Long>, Jp
     List<ProductEntity> searchByNameOrCategory(@Param("query") String query);
 
     Optional<ProductEntity> findByProductNameIgnoreCase(String productName);
+    List<ProductEntity> findAllByProductNameIgnoreCase(String productName);
+
+    Optional<ProductEntity> findByOdooProductId(Integer odooProductId);
+
+    @Modifying
+    @Transactional
+    @Query("UPDATE ProductEntity p SET p.odooProductId = :odooId WHERE p.id = :id")
+    void updateOdooProductId(@Param("id") Long id, @Param("odooId") Integer odooId);
 }

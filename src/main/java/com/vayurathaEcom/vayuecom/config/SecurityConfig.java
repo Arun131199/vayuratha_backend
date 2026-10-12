@@ -47,12 +47,14 @@ public class SecurityConfig {
                                 "/api/admin/auth/login/verify-device"
 
                         ).permitAll()
+
                         .requestMatchers(HttpMethod.PATCH, "/api/auth/push-token").authenticated()
                         .requestMatchers("/api/admin/auth/logout","/api/admin/auth/two-factor", "/api/admin/auth/change-password", "/api/admin/auth/me").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/v1/appointments").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/appointments/user/**").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/appointments/**").hasAuthority("PERMISSION_ORDER_READ")
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/appointments/**").hasAuthority("PERMISSION_ORDER_UPDATE")
+
 
                         // RPC: mobile app endpoints (wildcard-ku mela irukkanum)
                         .requestMatchers(HttpMethod.POST, "/api/v1/rpce-enroll/enroll").permitAll()
@@ -204,6 +206,8 @@ public class SecurityConfig {
 
                             // Dashboard
                             .requestMatchers("/api/admin/dashboard/**").hasAuthority("PERMISSION_DASHBOARD_VIEW")
+                          // oodo
+                             .requestMatchers("/api/v1/odoo/**").hasAuthority("PERMISSION_DASHBOARD_VIEW")
                         //reviews
                         .requestMatchers("/api/v1/reviews/**").permitAll()
 

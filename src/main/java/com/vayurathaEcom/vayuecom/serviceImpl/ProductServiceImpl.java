@@ -45,7 +45,7 @@ public class ProductServiceImpl implements ProductService {
     private final ExpoPushService expoPushService;
     private final com.vayurathaEcom.vayuecom.repository.UserRepository userRepository;
     private final com.vayurathaEcom.vayuecom.component.imports.GenericImporter genericImporter;
-
+    private final OdooStockPushService odooStockPushService;
     private final ProjectRepository projectRepo;
 
     private static final String FOLDER = "products";
@@ -428,19 +428,19 @@ public class ProductServiceImpl implements ProductService {
 
             if (product.getStock() < itemReq.getQuantity()) {
                 return error(400,"Insufficient stock for '" +
-                                product.getProductName() +
-                                "'. Available: " +
-                                product.getStock() +
-                                ", Requested: " +
-                                itemReq.getQuantity());
+                        product.getProductName() +
+                        "'. Available: " +
+                        product.getStock() +
+                        ", Requested: " +
+                        itemReq.getQuantity());
             }
 
             BigDecimal price =product.getDiscountPrice() != null
-                            ? product.getDiscountPrice()
-                            : product.getPrice();
+                    ? product.getDiscountPrice()
+                    : product.getPrice();
 
             BigDecimal itemTotal = price.multiply(BigDecimal.valueOf(
-                            itemReq.getQuantity()));
+                    itemReq.getQuantity()));
 
             total = total.add(itemTotal);
 
@@ -524,8 +524,14 @@ public class ProductServiceImpl implements ProductService {
 
         for (var v : validatedItems) {
             productRepo.incrementSoldAndDecrementStock(
-                            v.product().getId(),
-                            v.quantity());
+                    v.product().getId(),
+                    v.quantity());
+
+            // Reduce the same quantity in Odoo (runs after the DB transaction commits,
+            // and never breaks the order flow if Odoo is down)
+            odooStockPushService.adjustStock(
+                    v.product().getId(),
+                    -v.quantity());
 
             log.info("Stock deducted: {} qty={}",
                     v.product().getProductId(),
