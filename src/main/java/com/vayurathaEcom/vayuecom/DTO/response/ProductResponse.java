@@ -37,7 +37,7 @@ public class ProductResponse {
     private LocalDateTime createdAt;
     private boolean isWishlisted;
     private boolean isInCart;
-
+    private Integer odooProductId;
     private boolean isNewArrival;
     private LocalDateTime arrivedAt;
     private LocalDateTime newArrivalUntil;

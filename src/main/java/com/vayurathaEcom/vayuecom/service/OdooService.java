@@ -12,4 +12,6 @@ public interface OdooService {
     Integer updateProductStock(Integer odooProductId, Double quantity);
     List<Map<String, Object>> getInternalLocations();
     List<Map<String, Object>> getStockQuants(Integer odooProductId);
+    String deleteProduct(Integer odooProductId);
+    void setProductActive(Integer odooProductId, boolean active);
 }

@@ -51,4 +51,12 @@ public interface ProductRepository extends JpaRepository<ProductEntity,Long>, Jp
     @Transactional
     @Query("UPDATE ProductEntity p SET p.odooProductId = :odooId WHERE p.id = :id")
     void updateOdooProductId(@Param("id") Long id, @Param("odooId") Integer odooId);
+
+    @Modifying
+    @Transactional
+    @Query("UPDATE ProductEntity p SET " +
+            "p.stock = p.stock + :qty, " +
+            "p.totalSold = CASE WHEN p.totalSold >= :qty THEN p.totalSold - :qty ELSE 0 END " +
+            "WHERE p.id = :id")
+    void restoreStockAndDecrementSold(@Param("id") Long id, @Param("qty") Integer qty);
 }

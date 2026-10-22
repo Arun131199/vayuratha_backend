@@ -166,6 +166,18 @@ public class OdooSyncServiceImpl implements OdooSyncService {
                 }
 
                 productRepository.updateOdooProductId(product.getId(), newOdooId);
+                if (product.getStock() != null && product.getStock() > 0) {
+                    try {
+                        odooService.updateProductStock(newOdooId, product.getStock().doubleValue());
+                    } catch (Exception stockError) {
+                        log.error(
+                                "Product created in Odoo but the initial stock push failed. " +
+                                        "Dashboard ID: {}, Odoo ID: {}. Set the stock in Odoo manually, " +
+                                        "otherwise the next sync resets dashboard stock to 0. Error: {}",
+                                product.getId(), newOdooId, stockError.getMessage(), stockError
+                        );
+                    }
+                }
 
                 linkedOdooIds.add(newOdooId);
                 odooIds.add(newOdooId);

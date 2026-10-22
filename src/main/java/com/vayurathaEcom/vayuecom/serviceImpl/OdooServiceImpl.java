@@ -275,10 +275,6 @@ public class OdooServiceImpl implements OdooService {
         return createProduct(name, price, null);
     }
 
-    /**
-     * Creates the product in Odoo and returns the product.product ID
-     * (the same ID used by getProducts and stock.quant), not the template ID.
-     */
     @Override
     public Integer createProduct(String name, Double price, String sku) {
         if (name == null || name.isBlank()) {
@@ -463,6 +459,75 @@ public class OdooServiceImpl implements OdooService {
             return convertRows(result, "fetch internal locations");
         } catch (Exception e) {
             throw new IllegalStateException("Failed to retrieve Odoo internal locations", e);
+        }
+    }
+
+    @Override
+    public String deleteProduct(Integer odooProductId) {
+        if (odooProductId == null || odooProductId <= 0) {
+            throw new IllegalArgumentException("Invalid Odoo product ID");
+        }
+
+        try {
+            executeKw(
+                    "product.product",
+                    "unlink",
+                    new Object[]{new Object[]{odooProductId}},
+                    new HashMap<>()
+            );
+            log.info("Odoo product {} deleted", odooProductId);
+            return "DELETED";
+
+        } catch (Exception deleteError) {
+            log.warn(
+                    "Odoo refused to delete product {} ({}). Archiving it instead.",
+                    odooProductId, deleteError.getMessage()
+            );
+
+            try {
+                Map<String, Object> values = new HashMap<>();
+                values.put("active", false);
+
+                executeKw(
+                        "product.product",
+                        "write",
+                        new Object[]{new Object[]{odooProductId}, values},
+                        new HashMap<>()
+                );
+                log.info("Odoo product {} archived", odooProductId);
+                return "ARCHIVED";
+
+            } catch (Exception archiveError) {
+                throw new IllegalStateException(
+                        "Could not delete or archive Odoo product " + odooProductId
+                                + ": " + archiveError.getMessage(), archiveError
+                );
+            }
+        }
+    }
+
+    @Override
+    public void setProductActive(Integer odooProductId, boolean active) {
+        if (odooProductId == null || odooProductId <= 0) {
+            throw new IllegalArgumentException("Invalid Odoo product ID");
+        }
+
+        try {
+            Map<String, Object> values = new HashMap<>();
+            values.put("active", active);
+
+            executeKw(
+                    "product.product",
+                    "write",
+                    new Object[]{new Object[]{odooProductId}, values},
+                    new HashMap<>()
+            );
+            log.info("Odoo product {} {}", odooProductId, active ? "unarchived" : "archived");
+        } catch (Exception e) {
+            throw new IllegalStateException(
+                    "Could not " + (active ? "unarchive" : "archive")
+                            + " Odoo product " + odooProductId + ": " + e.getMessage(), e
+            );
         }
     }
 }

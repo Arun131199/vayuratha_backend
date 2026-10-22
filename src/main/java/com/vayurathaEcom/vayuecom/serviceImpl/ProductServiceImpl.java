@@ -47,7 +47,7 @@ public class ProductServiceImpl implements ProductService {
     private final com.vayurathaEcom.vayuecom.component.imports.GenericImporter genericImporter;
     private final OdooStockPushService odooStockPushService;
     private final ProjectRepository projectRepo;
-
+    private final OdooProductStatusService odooProductStatusService;
     private static final String FOLDER = "products";
 
 
@@ -180,19 +180,14 @@ public class ProductServiceImpl implements ProductService {
     @Override
     @Transactional
     public ApiResponseDto<?> deleteProduct(Long id) {
-        ProductEntity product =
-                productRepo.findById(id).orElse(null);
-
+        ProductEntity product = productRepo.findById(id).orElse(null);
         if (product == null) {
             return error(404, "Product not found");
         }
-
         product.setActive(false);
         productRepo.save(product);
-
-        return success(200,
-                "Product '" + product.getProductName()
-                        + "' deactivated", null);
+        odooProductStatusService.archiveInOdoo(product.getOdooProductId());
+        return success(200, "Product '" + product.getProductName() + "' deactivated", null);
     }
 
     @Override
@@ -612,6 +607,11 @@ public class ProductServiceImpl implements ProductService {
         order.setOrderStatus(request.getOrderStatus());
         orderRepo.save(order);
 
+        // Admin cancelled the order: give the stock back (here and in Odoo)
+        if (request.getOrderStatus() == OrderStatus.CANCELLED && old != OrderStatus.CANCELLED) {
+            restoreStockForOrder(order);
+        }
+
         TrackingStatus trackingStatus = request.getTrackingStatus() != null
                 ? request.getTrackingStatus()
                 : mapOrderStatusToTrackingStatus(request.getOrderStatus());
@@ -628,8 +628,7 @@ public class ProductServiceImpl implements ProductService {
             addTracking(order, trackingStatus, description, location);
         }
 
-
-        if (order.getUserId() != null) {
+        if (old != request.getOrderStatus() && order.getUserId() != null) {
             userRepository.findById(order.getUserId()).ifPresent(user -> {
                 if (user.getPushToken() != null && !user.getPushToken().isBlank()) {
                     expoPushService.sendPushNotification(
@@ -642,21 +641,7 @@ public class ProductServiceImpl implements ProductService {
                 }
             });
         }
-        if (old != request.getOrderStatus() && order.getUserId() != null) {
-            userRepository.findById(order.getUserId()).ifPresent(user -> {
-                expoPushService.sendPushNotification(
-                        user.getPushToken(),
-                        "Order Update",
-                        "Your order " + order.getOrderId()
-                                + " is now "
-                                + request.getOrderStatus().name().replace("_", " "),
-                        java.util.Map.of(
-                                "orderId", order.getOrderId(),
-                                "type", "ORDER_STATUS"
-                        )
-                );
-            });
-        }
+
         try {
             emailService.sendEmail(
                     order.getCustomerEmail(),
@@ -704,6 +689,8 @@ public class ProductServiceImpl implements ProductService {
                             + "Cancelled by customer: " + reason);
         }
         orderRepo.save(order);
+
+        restoreStockForOrder(order);
 
         try {
             emailService.sendEmail(
@@ -910,6 +897,8 @@ public class ProductServiceImpl implements ProductService {
         }
         product.setActive(true);
         productRepo.save(product);
+
+        odooProductStatusService.restoreInOdoo(product.getOdooProductId());
         return success(200, "Product '" + product.getProductName() + "' restored successfully", toProductResponse(product, null));
     }
 
@@ -1044,11 +1033,11 @@ public class ProductServiceImpl implements ProductService {
         boolean inCart = userId != null && cartRepo.existsByUserIdAndServiceId(userId, p.getId());
 
         boolean isNewArrival = p.isNewArrival() && p.getNewArrivalUntil() != null && p.getNewArrivalUntil()
-                                .isAfter(LocalDateTime.now());
-
+                .isAfter(LocalDateTime.now());
         return ProductResponse.builder()
                 .id(p.getId())
                 .productId(p.getProductId())
+                .odooProductId(p.getOdooProductId())    
                 .productName(p.getProductName())
                 .description(p.getDescription())
                 .price(p.getPrice())
@@ -1192,5 +1181,24 @@ public class ProductServiceImpl implements ProductService {
                     "Order " + orderId +
                             " confirmed! Razorpay payment successful";
         };
+    }
+
+    private void restoreStockForOrder(Order order) {
+        if (order.getItems() == null || order.getPaymentType() == null) {
+            return;
+        }
+
+        for (OrderItem item : order.getItems()) {
+            ProductEntity product = item.getProduct();
+            if (product == null || item.getQuantity() == null || item.getQuantity() <= 0) {
+                continue;
+            }
+
+            productRepo.restoreStockAndDecrementSold(product.getId(), item.getQuantity());
+            odooStockPushService.adjustStock(product.getId(), item.getQuantity());
+
+            log.info("Stock restored: {} qty={} (order {})",
+                    product.getProductId(), item.getQuantity(), order.getOrderId());
+        }
     }
 }
