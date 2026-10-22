@@ -3,12 +3,18 @@ package com.vayurathaEcom.vayuecom.util;
 import com.vayurathaEcom.vayuecom.serviceImpl.OdooStockSyncService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 @Slf4j
 @Component
 @RequiredArgsConstructor
+@ConditionalOnProperty(
+        name = "odoo.sync.enabled",
+        havingValue = "true",
+        matchIfMissing = false
+)
 public class OdooStockSyncScheduler {
 
     private final OdooStockSyncService stockSyncService;
