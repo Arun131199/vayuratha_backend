@@ -12,7 +12,7 @@ import java.util.Collections;
 
 @Configuration
 public class GoogleAuthConfig {
-    @Value("${google.client.id}")
+    @Value("${google.oauth.client-id}")
     private String googleClientId;
 
     @Bean
