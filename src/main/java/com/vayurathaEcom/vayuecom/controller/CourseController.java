@@ -2,6 +2,7 @@ package com.vayurathaEcom.vayuecom.controller;
 
 import com.vayurathaEcom.vayuecom.DTO.request.CourseEnrollmentRequestDTO;
 import com.vayurathaEcom.vayuecom.DTO.request.CourseRequestDTO;
+import com.vayurathaEcom.vayuecom.DTO.request.PaymentVerifyRequest;
 import com.vayurathaEcom.vayuecom.DTO.request.UpdateProgressRequest;
 import com.vayurathaEcom.vayuecom.DTO.response.ApiResponseDto;
 import com.vayurathaEcom.vayuecom.service.CourseService;
@@ -255,6 +256,51 @@ public class CourseController {
             throw new RuntimeException("Export failed");
         }
     }
+
+
+    @GetMapping("/{courseId}/batches")
+    public ResponseEntity<ApiResponseDto<?>> getAvailableBatches(@PathVariable Long courseId) {
+        ApiResponseDto<?> response = courseService.getAvailableBatches(courseId);
+        return ResponseEntity
+                .status(response.getStatusCode())
+                .body(response);
+    }
+
+    @PostMapping("/enrollments/{enrollmentId}/select-batch")
+    public ResponseEntity<ApiResponseDto<?>> selectBatch(
+            @PathVariable String enrollmentId,
+            @RequestBody java.util.Map<String, Long> body
+    ) {
+        Long batchSlotId = body.get("batchSlotId");
+
+        if (batchSlotId == null) {
+            return ResponseEntity.badRequest().body(
+                    ApiResponseDto.builder()
+                            .success(false)
+                            .statusCode(400)
+                            .message("batchSlotId is required")
+                            .build()
+            );
+        }
+        ApiResponseDto<?> response = courseService.selectBatch(enrollmentId, batchSlotId);
+        return ResponseEntity.status(response.getStatusCode()).body(response);
+    }
+
+    @PostMapping("/enrollments/{enrollmentId}/create-order")
+    public ResponseEntity<ApiResponseDto<?>> createCoursePaymentOrder(@PathVariable String enrollmentId) {
+        ApiResponseDto<?> response = courseService.createCoursePaymentOrder(enrollmentId);
+        return ResponseEntity.status(response.getStatusCode()).body(response);
+    }
+
+    @PostMapping("/enrollments/{enrollmentId}/verify-payment")
+    public ResponseEntity<ApiResponseDto<?>> verifyCoursePayment(
+            @PathVariable String enrollmentId,
+            @Valid @RequestBody PaymentVerifyRequest request
+    ) {
+        ApiResponseDto<?> response = courseService.verifyCoursePayment(enrollmentId, request);
+        return ResponseEntity.status(response.getStatusCode()).body(response);
+    }
+
 
     private <T> T parseDto(String json, Class<T> clazz) {
         try {

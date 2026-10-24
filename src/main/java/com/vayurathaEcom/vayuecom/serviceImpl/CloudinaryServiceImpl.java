@@ -34,6 +34,7 @@ public class CloudinaryServiceImpl implements CloudinaryService {
     private static final long MAX_IMAGE_SIZE = 15 * 1024 * 1024; // 15MB
     private static final long MAX_VIDEO_SIZE = 100 * 1024 * 1024; // 100MB
 
+
     @Override
     public String uploadFile(MultipartFile file, String folder) {
         validateFile(file);

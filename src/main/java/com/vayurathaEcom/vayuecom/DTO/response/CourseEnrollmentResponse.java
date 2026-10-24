@@ -6,6 +6,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 @Data
@@ -32,4 +33,10 @@ public class CourseEnrollmentResponse {
     private LocalDateTime certificateIssuedAt;
     private LocalDateTime completedAt;
     private LocalDateTime enrolledAt;
+
+    // batch (slot) details
+    private Long batchSlotId;
+    private LocalDate batchStartDate;
+    // true while the seat is only held and payment is still pending
+    private Boolean slotOnHold;
 }

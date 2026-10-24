@@ -55,6 +55,18 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/appointments/**").hasAuthority("PERMISSION_ORDER_READ")
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/appointments/**").hasAuthority("PERMISSION_ORDER_UPDATE")
 
+                        // Course batches: mobile app (keep ABOVE the /api/v1/courses/** permitAll)
+                        .requestMatchers(HttpMethod.GET, "/api/v1/courses/*/slots").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/courses/enrollments/*/slot").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/courses/enrollments/*/payment/create").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/courses/payment/verify").authenticated()
+
+                        // Course batches: admin dashboard
+                        .requestMatchers(HttpMethod.GET, "/api/admin/course-batches/**").hasAuthority("PERMISSION_COURSE_ENROLLMENT_READ")
+                        .requestMatchers(HttpMethod.POST, "/api/admin/course-batches/**").hasAuthority("PERMISSION_COURSE_ENROLLMENT_WRITE")
+                        .requestMatchers(HttpMethod.PATCH, "/api/admin/course-batches/**").hasAuthority("PERMISSION_COURSE_ENROLLMENT_UPDATE")
+                        .requestMatchers(HttpMethod.DELETE, "/api/admin/course-batches/**").hasAuthority("PERMISSION_COURSE_ENROLLMENT_DELETE")
+
 
                         // RPC: mobile app endpoints (wildcard-ku mela irukkanum)
                         .requestMatchers(HttpMethod.POST, "/api/v1/rpce-enroll/enroll").permitAll()

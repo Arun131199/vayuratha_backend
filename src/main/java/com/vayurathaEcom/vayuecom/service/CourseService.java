@@ -1,12 +1,10 @@
 package com.vayurathaEcom.vayuecom.service;
 
-import com.vayurathaEcom.vayuecom.DTO.request.CourseEnrollmentRequestDTO;
-import com.vayurathaEcom.vayuecom.DTO.request.CourseRequestDTO;
-import com.vayurathaEcom.vayuecom.DTO.request.CourseSearchRequest;
-import com.vayurathaEcom.vayuecom.DTO.request.UpdateProgressRequest;
+import com.vayurathaEcom.vayuecom.DTO.request.*;
 import com.vayurathaEcom.vayuecom.DTO.response.ApiResponseDto;
 import com.vayurathaEcom.vayuecom.component.imports.ImportResult;
 import com.vayurathaEcom.vayuecom.enitity.CoursesEntity;
+import com.vayurathaEcom.vayuecom.enitity.CourseEnrollment;
 import com.vayurathaEcom.vayuecom.enums.CourseStatus;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -39,4 +37,10 @@ public interface CourseService {
     ApiResponseDto<?> getArchivedCourses();
     ApiResponseDto<?> updateEnrollmentStatus(Long id, com.vayurathaEcom.vayuecom.enums.EnrollmentStatus status, String remarks);
     ByteArrayInputStream exportEnrollments(com.vayurathaEcom.vayuecom.enums.ExportType exportType);
+
+    ApiResponseDto<?> getAvailableBatches(Long courseId);
+    ApiResponseDto<?> selectBatch(String enrollmentId, Long batchSlotId);
+    ApiResponseDto<?> createCoursePaymentOrder(String enrollmentId);
+    ApiResponseDto<?> verifyCoursePayment(String enrollmentId, PaymentVerifyRequest request);
+    void createStudentFromCourseEnrollment(CourseEnrollment enrollment);
 }

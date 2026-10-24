@@ -6,15 +6,14 @@ import com.vayurathaEcom.vayuecom.enitity.*;
 import com.vayurathaEcom.vayuecom.enums.*;
 import com.vayurathaEcom.vayuecom.repository.*;
 import com.vayurathaEcom.vayuecom.service.CertificateGeneratorService;
-import com.vayurathaEcom.vayuecom.service
-        .CloudinaryService;
+import com.vayurathaEcom.vayuecom.service.CloudinaryService;
 import com.vayurathaEcom.vayuecom.service.CourseService;
 import com.vayurathaEcom.vayuecom.service.EmailService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation
-        .Transactional;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import com.vayurathaEcom.vayuecom.component.FileExportImportService;
 import com.vayurathaEcom.vayuecom.component.imports.GenericImporter;
@@ -23,14 +22,15 @@ import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.Row;
 import java.io.ByteArrayInputStream;
 import java.math.BigDecimal;
-
+import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
+import java.util.*;
+
+import com.vayurathaEcom.vayuecom.DTO.request.PaymentOrderRequest;
+import com.vayurathaEcom.vayuecom.DTO.request.PaymentVerifyRequest;
+import com.vayurathaEcom.vayuecom.DTO.response.PaymentOrderResponse;
+import com.vayurathaEcom.vayuecom.enums.PaymentStatus;
+import com.vayurathaEcom.vayuecom.service.PaymentService;
 
 @Service
 @Slf4j
@@ -49,6 +49,8 @@ public class CourseServiceImpl implements CourseService {
     private final FileExportImportService fileService;
     private final com.vayurathaEcom.vayuecom.repository.UserRepository pushUserRepository;
     private final com.vayurathaEcom.vayuecom.service.ExpoPushService expoPushService;
+    private final CourseBatchSlotRepository batchSlotRepo;
+    private final com.vayurathaEcom.vayuecom.service.PaymentService paymentService;
     private static final String DEFAULT_PLACEHOLDER_IMAGE ="https://via.placeholder.com/400x300.png?text=No+Image";
 
     private static final String FOLDER = "courses";
@@ -232,36 +234,61 @@ public class CourseServiceImpl implements CourseService {
         return success(200, "Course found", toCourseResponse(course, userId));
     }
 
+
     @Override
     @Transactional
     public ApiResponseDto<?> enroll(CourseEnrollmentRequestDTO dto) {
-
-        CoursesEntity course =
-                courseRepo.findById(dto.getCourseId())
-                        .orElse(null);
-
+        CoursesEntity course = courseRepo.findById(dto.getCourseId()).orElse(null);
         if (course == null) {
             return error(404, "Course not found");
         }
 
-        if (enrollRepo.existsByUserIdAndCourseId(
-                dto.getUserId(), dto.getCourseId())) {
-            return error(409,
-                    "Already enrolled in '" +
-                            course.getCourseName() + "'");
+        if (course.getCourseStatus() != CourseStatus.ACTIVE) {
+            return error(400, "This course is not open for enrollment");
         }
 
-        if (course.getEnrolledCount() >=
-                course.getMaxStudents()) {
-            return error(400,
-                    "Course is full! Max: " +
-                            course.getMaxStudents());
+        // An app user can only enroll himself
+        Long callerId = resolveCallerUserId();
+        if (callerId != null) {
+            if (dto.getUserId() != null && !callerId.equals(dto.getUserId())) {
+                return error(403, "You can only enroll yourself");
+            }
+            dto.setUserId(callerId);
+        }
+
+        CourseEnrollment existing = dto.getUserId() == null
+                ? null
+                : enrollRepo.findByUserIdAndCourseId(dto.getUserId(), dto.getCourseId()).orElse(null);
+
+        if (existing != null) {
+            if (existing.getStatus() == EnrollmentStatus.REJECTED
+                    || existing.getStatus() == EnrollmentStatus.DROPPED) {
+                return error(409, "Your earlier enrollment for '"
+                        + course.getCourseName() + "' was closed. Please contact support.");
+            }
+            if (existing.getPaymentStatus() == com.vayurathaEcom.vayuecom.enums.PaymentStatus.SUCCESS) {
+                return error(409, "Already enrolled in '" + course.getCourseName() + "'");
+            }
+
+            // Earlier attempt was never paid: continue with the same enrollment
+            existing.setFullName(dto.getFullName());
+            existing.setEmail(dto.getEmail());
+            existing.setMobile(dto.getMobile());
+            enrollRepo.save(existing);
+            return success(200,
+                    "Enrollment already started. Select a batch to continue.",
+                    toEnrollmentResponse(existing));
         }
 
         long count = enrollRepo.count() + 1;
-        String enrollmentId = String.format(
-                "CE%04d", count);
+        String enrollmentId;
+        do {
+            enrollmentId = String.format("CE%04d", count);
+            count++;
+        } while (enrollRepo.findByEnrollmentId(enrollmentId).isPresent());
 
+        // Payment comes AFTER the batch is chosen (see CourseBatchService), so a new
+        // enrollment always starts unpaid and without a batch.
         CourseEnrollment enrollment =
                 CourseEnrollment.builder()
                         .enrollmentId(enrollmentId)
@@ -271,36 +298,31 @@ public class CourseServiceImpl implements CourseService {
                         .mobile(dto.getMobile())
                         .course(course)
                         .progressPercent(0)
-                        .status(EnrollmentStatus.PENDING)
-                        .paymentId(dto.getPaymentId())
-                        .paymentReference(dto.getPaymentReference())
-                        .paymentStatus(dto.getPaymentId() != null ?
-                                com.vayurathaEcom.vayuecom.enums.PaymentStatus.SUCCESS :
-                                com.vayurathaEcom.vayuecom.enums.PaymentStatus.PENDING)
+                        .status(EnrollmentStatus.PAYMENT_PENDING)
+                        .paymentStatus(com.vayurathaEcom.vayuecom.enums.PaymentStatus.PENDING)
                         .build();
 
         enrollRepo.save(enrollment);
 
-        try {
-            emailService.sendEmail(
-                    dto.getEmail(),
-                    "Course Enrollment Confirmed — " + course.getCourseName(),
-                    com.vayurathaEcom.vayuecom.util.EmailTemplates.courseEnrolled(dto.getFullName(), course.getCourseName())
-            );
-        } catch (Exception e) {
-            log.error("Failed to send course-enrolled email: {}", e.getMessage());
-        }
-        courseRepo.incrementEnrolledCount(
-                course.getId());
-
-        log.info("Enrolled: {} → {}",
+        log.info("Enrollment started: {} → {}",
                 enrollmentId, course.getCourseId());
 
         return success(201,
-                "Enrolled in '" +
+                "Enrollment created for '" +
                         course.getCourseName() +
-                        "' successfully",
+                        "'. Select a batch to continue.",
                 toEnrollmentResponse(enrollment));
+    }
+
+    // Logged-in app user (null for admin / company users, who are not in the users table)
+    private Long resolveCallerUserId() {
+        var auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated() || auth.getName() == null) {
+            return null;
+        }
+        return pushUserRepository.findByEmail(auth.getName())
+                .map(com.vayurathaEcom.vayuecom.enitity.User::getId)
+                .orElse(null);
     }
 
     @Override
@@ -680,7 +702,9 @@ public class CourseServiceImpl implements CourseService {
                 .build();
     }
 
-    private void createStudentFromCourseEnrollment(CourseEnrollment enrollment) {
+    @Override
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
+    public void createStudentFromCourseEnrollment(CourseEnrollment enrollment) {
         if (studentRepository.existsByEmail(enrollment.getEmail())) {
             log.info("Student already exists for email {}, skipping auto-create", enrollment.getEmail());
             return;
@@ -724,6 +748,337 @@ public class CourseServiceImpl implements CourseService {
                 "Course Enrollments Report",
                 CourseEnrollment.class);
     }
+
+
+    @Override
+    @Transactional(readOnly = true)
+    public ApiResponseDto<?> getAvailableBatches(Long courseId) {
+
+        CoursesEntity course = courseRepo.findById(courseId)
+                .orElse(null);
+
+        if (course == null) {
+            return error(404, "Course not found");
+        }
+
+        LocalDate today = LocalDate.now();
+        LocalDateTime now = LocalDateTime.now();
+
+        List<Map<String, Object>> batches = batchSlotRepo
+                        .findByCourse_IdAndStartDateGreaterThanEqualAndStatusOrderByStartDateAsc(
+                                courseId, today, SlotStatus.AVAILABLE)
+                        .stream()
+                        .map(slot -> {
+                            long activeHolds =
+                                    enrollRepo.findByBatchSlot_IdOrderByEnrolledAtAsc(slot.getId())
+                                            .stream()
+                                            .filter(e ->
+                                                    e.getStatus() == EnrollmentStatus.PENDING
+                                                            && e.getPaymentStatus() == PaymentStatus.PENDING
+                                                            && e.getSlotReservedAt() != null
+                                                            && e.getSlotReservedAt().isAfter(now))
+                                            .count();
+
+                            int availableSeats = Math.max(0,
+                                    slot.getMaxStudents()
+                                            - slot.getBookedStudents()
+                                            - (int) activeHolds
+                            );
+
+                            Map<String, Object> item = new java.util.LinkedHashMap<>();
+                            item.put("slotId", slot.getId());
+                            item.put("batchName", "Batch " + slot.getStartDate());
+                            item.put("batchDate", slot.getStartDate());
+                            item.put("maxStudents", slot.getMaxStudents());
+                            item.put("bookedStudents", slot.getBookedStudents());
+                            item.put("heldSeats", activeHolds);
+                            item.put("availableSeats", availableSeats);
+                            item.put("available", availableSeats > 0);
+
+                            return item;
+                        })
+                        .toList();
+
+        return success(200, "Available course batches", batches);
+    }
+
+    @Override
+    @Transactional
+    public ApiResponseDto<?> selectBatch(String enrollmentId, Long batchSlotId) {
+        CourseEnrollment enrollment = enrollRepo.findByEnrollmentId(enrollmentId).orElse(null);
+        if (enrollment == null) {
+            return error(404, "Course enrollment not found");
+        }
+        if (enrollment.getPaymentStatus() == PaymentStatus.SUCCESS) {
+            return error(409, "Payment is already completed");
+        }
+        CourseBatchSlot slot = batchSlotRepo.findSlotForUpdate(batchSlotId).orElse(null);
+        if (slot == null) {
+            return error(404, "Batch slot not found");
+        }
+        if (!slot.getCourse().getId().equals(enrollment.getCourse().getId())) {
+            return error(400, "Selected batch does not belong to this course");
+        }
+
+        if (slot.getStartDate().isBefore(LocalDate.now())) {
+            return error(400, "Cannot select a past batch");
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+
+        long activeHolds = enrollRepo.findByBatchSlot_IdOrderByEnrolledAtAsc(slot.getId())
+                .stream()
+                .filter(e ->
+                        !e.getEnrollmentId().equals(enrollmentId)
+                                && e.getStatus() == EnrollmentStatus.PENDING
+                                && e.getPaymentStatus() == PaymentStatus.PENDING
+                                && e.getSlotReservedAt() != null
+                                && e.getSlotReservedAt().isAfter(now))
+                .count();
+
+        if (slot.getBookedStudents() + activeHolds >= slot.getMaxStudents()) {
+            return error(409, "This batch is full. Please select another batch");
+        }
+
+        enrollment.setBatchSlot(slot);
+        enrollment.setSlotReservedAt(now.plusMinutes(15));
+
+        enrollRepo.save(enrollment);
+
+        Map<String, Object> data = new java.util.LinkedHashMap<>();
+        data.put("enrollmentId", enrollmentId);
+        data.put("slotId", slot.getId());
+        data.put("batchName", "Batch " + slot.getStartDate());
+        data.put("batchDate", slot.getStartDate());
+        data.put("holdUntil", enrollment.getSlotReservedAt());
+
+        return success(200, "Batch selected. Slot held for 15 minutes", data);
+    }
+
+    @Override
+    @Transactional
+    public ApiResponseDto<?> createCoursePaymentOrder(String enrollmentId) {
+
+        CourseEnrollment enrollment = enrollRepo.findByEnrollmentId(enrollmentId).orElse(null);
+        if (enrollment == null) {
+            return error(404, "Course enrollment not found");
+        }
+
+        if (enrollment.getPaymentStatus() == PaymentStatus.SUCCESS) {
+            return error(409, "Payment is already completed");
+        }
+
+        if (enrollment.getBatchSlot() == null) {
+            return error(400, "Please select a batch before payment");
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+
+        if (enrollment.getSlotReservedAt() == null
+                || !enrollment.getSlotReservedAt().isAfter(now)) {
+            return error(409, "Batch hold expired. Please select the batch again");
+        }
+
+        CoursesEntity course = enrollment.getCourse();
+
+        if (course.getCoursePrice() == null
+                || course.getCoursePrice().signum() <= 0) {
+            return error(400, "Invalid course fee");
+        }
+
+        PaymentOrderRequest request = PaymentOrderRequest.builder()
+                .amount(course.getCoursePrice())
+                .paymentType("COURSE")
+                .referenceId(enrollmentId)
+                .build();
+
+        ApiResponseDto<?> paymentResponse = paymentService.createOrder(request);
+
+        if (paymentResponse == null || !Boolean.TRUE.equals(paymentResponse.isSuccess())) {
+            return error(
+                    paymentResponse != null && paymentResponse.getStatusCode() != null
+                            ? paymentResponse.getStatusCode() : 500,
+                    paymentResponse != null
+                            ? paymentResponse.getMessage()
+                            : "Unable to create payment order"
+            );
+        }
+
+        if (!(paymentResponse.getData() instanceof PaymentOrderResponse orderData)) {
+            return error(500, "Invalid payment order response");
+        }
+
+        enrollment.setRazorpayOrderId(orderData.getRazorpayOrderId());
+        enrollment.setPaymentStatus(PaymentStatus.PENDING);
+        enrollment.setSlotReservedAt(now.plusMinutes(15));
+        enrollment.setStatus(EnrollmentStatus.PAYMENT_PENDING);
+
+        enrollRepo.save(enrollment);
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("enrollmentId", enrollmentId);
+        data.put("courseId", course.getId());
+        data.put("courseName", course.getCourseName());
+        data.put("razorpayOrderId", orderData.getRazorpayOrderId());
+        data.put("keyId", orderData.getKeyId());
+        data.put("amount", orderData.getAmount());
+        data.put("currency", orderData.getCurrency());
+        data.put("paymentStatus", PaymentStatus.PENDING.name());
+
+        return success(200, "Course payment order created", data);
+    }
+
+    @Override
+    @Transactional
+    public ApiResponseDto<?> verifyCoursePayment(String enrollmentId, PaymentVerifyRequest request) {
+        CourseEnrollment enrollment = enrollRepo
+                .findByEnrollmentId(enrollmentId)
+                .orElse(null);
+
+        if (enrollment == null) {
+            return error(404, "Course enrollment not found");
+        }
+
+        if (enrollment.getPaymentStatus() == PaymentStatus.SUCCESS) {
+            Map<String, Object> data = new LinkedHashMap<>();
+            data.put("enrollmentId", enrollmentId);
+            data.put("paymentStatus", PaymentStatus.SUCCESS.name());
+            data.put("slotConfirmed",
+                    enrollment.getStatus() == EnrollmentStatus.ENROLLED);
+
+            return success(200, "Payment already verified", data);
+        }
+
+        if (enrollment.getRazorpayOrderId() == null ||
+                !enrollment.getRazorpayOrderId().equals(request.getRazorpayOrderId())) {
+            return error(400, "Invalid Razorpay order for this enrollment");
+        }
+
+        request.setPaymentType("COURSE");
+        request.setReferenceId(enrollmentId);
+
+        ApiResponseDto<?> verification = paymentService.verifyPayment(request);
+
+        if (verification == null
+                || !verification.isSuccess()) {
+            return error(
+                    verification != null && verification.getStatusCode() != null
+                            ? verification.getStatusCode() : 400,
+                    verification != null
+                            ? verification.getMessage()
+                            : "Payment verification failed"
+            );
+        }
+
+        // Signature verified. Record payment before attempting slot confirmation.
+        enrollment.setPaymentId(request.getRazorpayPaymentId());
+        enrollment.setPaymentReference(request.getRazorpayOrderId());
+        enrollment.setPaymentStatus(PaymentStatus.SUCCESS);
+
+        CourseBatchSlot slot = enrollment.getBatchSlot();
+
+        if (slot == null) {
+            enrollment.setStatus(EnrollmentStatus.PAYMENT_APPROVED);
+            enrollment.setSlotReservedAt(null);
+            enrollRepo.save(enrollment);
+
+            return success(200,
+                    "Payment received. Please select a batch to complete enrollment.",
+                    Map.of(
+                            "enrollmentId", enrollmentId,
+                            "paymentStatus", PaymentStatus.SUCCESS.name(),
+                            "slotConfirmed", false
+                    ));
+        }
+
+        // Lock the slot row before checking capacity.
+        CourseBatchSlot lockedSlot = batchSlotRepo
+                .findSlotForUpdate(slot.getId())
+                .orElse(null);
+
+        if (lockedSlot == null) {
+            enrollment.setStatus(EnrollmentStatus.PAYMENT_APPROVED);
+            enrollment.setSlotReservedAt(null);
+            enrollRepo.save(enrollment);
+
+            return success(200,
+                    "Payment received. Please contact support to confirm your batch.",
+                    Map.of(
+                            "enrollmentId", enrollmentId,
+                            "paymentStatus", PaymentStatus.SUCCESS.name(),
+                            "slotConfirmed", false
+                    ));
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+
+        long otherActiveHolds = enrollRepo
+                .findByBatchSlot_IdOrderByEnrolledAtAsc(lockedSlot.getId())
+                .stream()
+                .filter(e ->
+                        !e.getEnrollmentId().equals(enrollmentId)
+                                && e.getStatus() == EnrollmentStatus.PENDING
+                                && e.getPaymentStatus() == PaymentStatus.PENDING
+                                && e.getSlotReservedAt() != null
+                                && e.getSlotReservedAt().isAfter(now))
+                .count();
+
+        boolean holdStillValid = enrollment.getSlotReservedAt() != null
+                && enrollment.getSlotReservedAt().isAfter(now);
+
+        boolean seatAvailable = lockedSlot.getBookedStudents()
+                + otherActiveHolds < lockedSlot.getMaxStudents();
+
+        if (!holdStillValid && !seatAvailable) {
+            // Payment was received, so do not mark it failed.
+            // The student needs another batch or support assistance.
+            enrollment.setStatus(EnrollmentStatus.PAYMENT_APPROVED);
+            enrollment.setSlotReservedAt(null);
+            enrollRepo.save(enrollment);
+
+            return success(200,
+                    "Payment received, but this batch is no longer available. Select another batch.",
+                    Map.of(
+                            "enrollmentId", enrollmentId,
+                            "paymentStatus", PaymentStatus.SUCCESS.name(),
+                            "slotConfirmed", false
+                    ));
+        }
+
+        lockedSlot.setBookedStudents(lockedSlot.getBookedStudents() + 1);
+        enrollment.setBatchSlot(lockedSlot);
+        enrollment.setSlotReservedAt(null);
+        enrollment.setStatus(EnrollmentStatus.ENROLLED);
+
+        enrollRepo.save(enrollment);
+        batchSlotRepo.save(lockedSlot);
+
+        courseRepo.incrementEnrolledCount(enrollment.getCourse().getId());
+
+        try {
+            emailService.sendEmail(
+                    enrollment.getEmail(),
+                    "Course Enrollment Confirmed — "
+                            + enrollment.getCourse().getCourseName(),
+                    com.vayurathaEcom.vayuecom.util.EmailTemplates.courseEnrolled(
+                            enrollment.getFullName(),
+                            enrollment.getCourse().getCourseName()
+                    )
+            );
+        } catch (Exception e) {
+            log.error("Course confirmation email failed: {}", e.getMessage());
+        }
+
+        createStudentFromCourseEnrollment(enrollment);
+
+        return success(200, "Payment verified and course enrollment confirmed",
+                Map.of(
+                        "enrollmentId", enrollmentId,
+                        "paymentStatus", PaymentStatus.SUCCESS.name(),
+                        "enrollmentStatus", EnrollmentStatus.ENROLLED.name(),
+                        "slotConfirmed", true
+                ));
+    }
+
 
     private CoursesEntity parseCourseRow(int rowNum, String courseName, String courseCode,
                                          String description, String priceStr, String category,
@@ -892,8 +1247,7 @@ public class CourseServiceImpl implements CourseService {
                 .build();
     }
 
-    private CourseEnrollmentResponse toEnrollmentResponse(
-            CourseEnrollment e) {
+    private CourseEnrollmentResponse toEnrollmentResponse(CourseEnrollment e) {
 
         return CourseEnrollmentResponse.builder()
                 .id(e.getId())
@@ -917,6 +1271,11 @@ public class CourseServiceImpl implements CourseService {
                 .courseDbId(e.getCourse().getId())
                 .courseName(e.getCourse().getCourseName())
                 .paymentStatus(e.getPaymentStatus() != null ? e.getPaymentStatus().name() : null)
+                .batchSlotId(e.getBatchSlot() != null ? e.getBatchSlot().getId() : null)
+                .batchStartDate(e.getBatchSlot() != null ? e.getBatchSlot().getStartDate() : null)
+                .slotOnHold(e.getBatchSlot() != null
+                        && e.getSlotReservedAt() != null
+                        && e.getPaymentStatus() != com.vayurathaEcom.vayuecom.enums.PaymentStatus.SUCCESS)
                 .build();
     }
 
