@@ -102,7 +102,7 @@ public class CourseEnrollment {
     private String adminNotes;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "batch_slot_id")
+    @JoinColumn(name = "course_batch_slot_id")
     @ToString.Exclude
     @EqualsAndHashCode.Exclude
     private CourseBatchSlot batchSlot;
