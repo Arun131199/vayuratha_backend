@@ -30,6 +30,9 @@ public class CourseBatchSlot {
     @JoinColumn(name = "course_id", nullable = false)
     private CoursesEntity course;
 
+    @Column(name = "batch_name", nullable = false)
+    private String batchName;
+
     @Column(name = "start_date", nullable = false)
     private LocalDate startDate;
 

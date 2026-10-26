@@ -80,9 +80,6 @@ public class CourseBatchServiceImpl implements CourseBatchService {
     @Value("${razorpay.key-secret:${RAZORPAY_KEY_SECRET:}}")
     private String razorpayKeySecret;
 
-    // =====================================================================
-    // Admin dashboard
-    // =====================================================================
 
     @Override
     @Transactional(readOnly = true)
@@ -154,11 +151,18 @@ public class CourseBatchServiceImpl implements CourseBatchService {
                 } else {
                     slotRepository.save(CourseBatchSlot.builder()
                             .course(course)
+                            .batchName(
+                                    date.getMonth()
+                                            .getDisplayName(TextStyle.SHORT, Locale.ENGLISH)
+                                            + " "
+                                            + String.format("%02d", date.getDayOfMonth())
+                            )
                             .startDate(date)
                             .maxStudents(request.getMaxStudents())
                             .bookedStudents(0)
                             .status(SlotStatus.AVAILABLE)
                             .build());
+
                     createdDates.add(date);
                     created++;
                 }
@@ -195,13 +199,21 @@ public class CourseBatchServiceImpl implements CourseBatchService {
             return error(409, "A batch already exists on this date for this course");
         }
 
+
         CourseBatchSlot slot = slotRepository.save(CourseBatchSlot.builder()
                 .course(course)
+                .batchName(
+                        date.getMonth()
+                                .getDisplayName(TextStyle.SHORT, Locale.ENGLISH)
+                                + " "
+                                + String.format("%02d", date.getDayOfMonth())
+                )
                 .startDate(date)
                 .maxStudents(request.getMaxStudents())
                 .bookedStudents(0)
                 .status(SlotStatus.AVAILABLE)
                 .build());
+
 
         return success(201, "Batch created", toResponse(slot, today(), nameFor(slot)));
     }
@@ -589,9 +601,6 @@ public class CourseBatchServiceImpl implements CourseBatchService {
         return true;
     }
 
-    // =====================================================================
-    // Seat helpers
-    // =====================================================================
 
     private static class SeatResult {
         final boolean ok;
