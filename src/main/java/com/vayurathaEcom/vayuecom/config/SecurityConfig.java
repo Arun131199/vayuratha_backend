@@ -55,11 +55,11 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/appointments/**").hasAuthority("PERMISSION_ORDER_READ")
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/appointments/**").hasAuthority("PERMISSION_ORDER_UPDATE")
 
-                        // Course batches: mobile app (keep ABOVE the /api/v1/courses/** permitAll)
-                        .requestMatchers(HttpMethod.GET, "/api/v1/courses/*/slots").authenticated()
-                        .requestMatchers(HttpMethod.POST, "/api/v1/courses/enrollments/*/slot").authenticated()
-                        .requestMatchers(HttpMethod.POST, "/api/v1/courses/enrollments/*/payment/create").authenticated()
-                        .requestMatchers(HttpMethod.POST, "/api/v1/courses/payment/verify").authenticated()
+                       // Mobile app: available course batches
+                        .requestMatchers(HttpMethod.GET,"/api/v1/courses/*/batches").authenticated()
+                        .requestMatchers(HttpMethod.POST,"/api/v1/courses/enrollments/*/select-batch").authenticated()
+                        .requestMatchers(HttpMethod.POST,"/api/v1/courses/enrollments/*/create-order").authenticated()
+                        .requestMatchers(HttpMethod.POST,"/api/v1/courses/enrollments/*/verify-payment").authenticated()
 
                         // Course batches: admin dashboard
                         .requestMatchers(HttpMethod.GET, "/api/admin/course-batches/**").hasAuthority("PERMISSION_COURSE_ENROLLMENT_READ")

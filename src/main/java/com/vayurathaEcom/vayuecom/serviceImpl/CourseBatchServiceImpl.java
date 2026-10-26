@@ -132,54 +132,96 @@ public class CourseBatchServiceImpl implements CourseBatchService {
         if (end.isBefore(start)) {
             return error(400, "End date cannot be before start date");
         }
+
         if (start.isBefore(today)) {
             return error(400, "Start date cannot be in the past");
         }
+
         if (ChronoUnit.DAYS.between(start, end) > MAX_GENERATE_DAYS) {
             return error(400, "Date range cannot be more than 1 year");
         }
 
         int created = 0;
         int skipped = 0;
-        List<LocalDate> createdDates = new ArrayList<>();
 
+        List<LocalDate> createdDates = new ArrayList<>();
+        Set<YearMonth> affectedMonths = new HashSet<>();
         LocalDate date = start;
         while (!date.isAfter(end)) {
             if (request.getDays().contains(date.getDayOfWeek())) {
-                if (slotRepository.existsByCourse_IdAndStartDate(course.getId(), date)) {
+                if (slotRepository.existsByCourse_IdAndStartDate(
+                        course.getId(), date)) {
                     skipped++;
                 } else {
-                    slotRepository.save(CourseBatchSlot.builder()
+                    CourseBatchSlot slot = CourseBatchSlot.builder()
                             .course(course)
                             .batchName(
                                     date.getMonth()
-                                            .getDisplayName(TextStyle.SHORT, Locale.ENGLISH)
+                                            .getDisplayName(
+                                                    TextStyle.SHORT,
+                                                    Locale.ENGLISH
+                                            )
                                             + " "
-                                            + String.format("%02d", date.getDayOfMonth())
+                                            + String.format(
+                                            "%02d",
+                                            date.getDayOfMonth()
+                                    )
                             )
                             .startDate(date)
                             .maxStudents(request.getMaxStudents())
                             .bookedStudents(0)
                             .status(SlotStatus.AVAILABLE)
-                            .build());
+                            .build();
+
+                    slotRepository.save(slot);
 
                     createdDates.add(date);
+                    affectedMonths.add(YearMonth.from(date));
                     created++;
                 }
             }
+
             date = date.plusDays(1);
         }
 
-        CourseBatchResponses.Generated response = CourseBatchResponses.Generated.builder()
-                .created(created)
-                .skipped(skipped)
-                .createdDates(createdDates)
-                .build();
+
+        for (YearMonth month : affectedMonths) {
+            renumberBatchNamesForMonth(course.getId(), month);
+        }
+
+        CourseBatchResponses.Generated response =
+                CourseBatchResponses.Generated.builder()
+                        .created(created)
+                        .skipped(skipped)
+                        .createdDates(createdDates)
+                        .build();
 
         String message = created == 0
                 ? "No new batches created. All selected dates already exist."
                 : created + " batch(es) created";
+
         return success(201, message, response);
+    }
+
+    private void renumberBatchNamesForMonth(Long courseId, YearMonth month) {
+        List<CourseBatchSlot> slots = slotRepository
+                        .findByCourse_IdAndStartDateBetweenOrderByStartDateAsc(
+                                courseId,
+                                month.atDay(1),
+                                month.atEndOfMonth()
+                        );
+
+        String monthLabel = month.getMonth().getDisplayName(
+                        TextStyle.SHORT,
+                        Locale.ENGLISH
+        );
+
+        for (int i = 0; i < slots.size(); i++) {
+            CourseBatchSlot slot = slots.get(i);
+            String batchName = monthLabel + " " + String.format("%02d", i + 1);
+            slot.setBatchName(batchName);
+        }
+        slotRepository.saveAll(slots);
     }
 
     @Override
@@ -189,33 +231,45 @@ public class CourseBatchServiceImpl implements CourseBatchService {
         if (course == null) {
             return error(404, "Course not found");
         }
-
         LocalDate date = request.getStartDate();
         if (date.isBefore(today())) {
             return error(400, "Batch date cannot be in the past");
         }
-
-        if (slotRepository.existsByCourse_IdAndStartDate(course.getId(), date)) {
-            return error(409, "A batch already exists on this date for this course");
+        if (slotRepository.existsByCourse_IdAndStartDate(
+                course.getId(), date)) {
+            return error(
+                    409,
+                    "A batch already exists on this date for this course"
+            );
         }
-
-
-        CourseBatchSlot slot = slotRepository.save(CourseBatchSlot.builder()
-                .course(course)
-                .batchName(
-                        date.getMonth()
-                                .getDisplayName(TextStyle.SHORT, Locale.ENGLISH)
-                                + " "
-                                + String.format("%02d", date.getDayOfMonth())
-                )
-                .startDate(date)
-                .maxStudents(request.getMaxStudents())
-                .bookedStudents(0)
-                .status(SlotStatus.AVAILABLE)
-                .build());
-
-
-        return success(201, "Batch created", toResponse(slot, today(), nameFor(slot)));
+        CourseBatchSlot slot = slotRepository.save(
+                CourseBatchSlot.builder()
+                        .course(course)
+                        .batchName(
+                                date.getMonth()
+                                        .getDisplayName(
+                                                TextStyle.SHORT,
+                                                Locale.ENGLISH
+                                        )
+                                        + " "
+                                        + String.format(
+                                        "%02d",
+                                        date.getDayOfMonth()
+                                )
+                        )
+                        .startDate(date)
+                        .maxStudents(request.getMaxStudents())
+                        .bookedStudents(0)
+                        .status(SlotStatus.AVAILABLE)
+                        .build()
+        );
+        YearMonth month = YearMonth.from(date);
+        renumberBatchNamesForMonth(course.getId(), month);
+        return success(
+                201,
+                "Batch created",
+                toResponse(slot, today(), nameFor(slot))
+        );
     }
 
     @Override
@@ -250,14 +304,21 @@ public class CourseBatchServiceImpl implements CourseBatchService {
         if (slot == null) {
             return error(404, "Batch not found");
         }
+        boolean hasStudents = slot.getBookedStudents() > 0 || !enrollRepository
+                .findByBatchSlot_IdOrderByEnrolledAtAsc(id)
+                .isEmpty();
 
-        boolean hasStudents = slot.getBookedStudents() > 0
-                || !enrollRepository.findByBatchSlot_IdOrderByEnrolledAtAsc(id).isEmpty();
         if (hasStudents) {
-            return error(400, "This batch already has students. Remove or move them first.");
+            return error(
+                    400,
+                    "This batch already has students. Remove or move them first."
+            );
         }
 
+        Long courseId = slot.getCourse().getId();
+        YearMonth month = YearMonth.from(slot.getStartDate());
         slotRepository.delete(slot);
+        renumberBatchNamesForMonth(courseId, month);
         return success(200, "Batch deleted", null);
     }
 
