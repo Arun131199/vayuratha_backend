@@ -28,10 +28,10 @@ public class CourseSchedule {
     @Column(nullable = false,name = "day_number")
     private Integer dayNumber;
 
-    @Column(nullable = false,name = "day_label")
+    @Column(nullable = false,name = "day_label",length = 500)
     private String day;
 
-    @Column(nullable = false,name = "topic")
+    @Column(nullable = false,name = "topic",columnDefinition = "TEXT")
     private String topic;
 
     @ElementCollection

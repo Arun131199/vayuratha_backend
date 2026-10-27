@@ -38,9 +38,5 @@ public interface CourseService {
     ApiResponseDto<?> updateEnrollmentStatus(Long id, com.vayurathaEcom.vayuecom.enums.EnrollmentStatus status, String remarks);
     ByteArrayInputStream exportEnrollments(com.vayurathaEcom.vayuecom.enums.ExportType exportType);
 
-    ApiResponseDto<?> getAvailableBatches(Long courseId);
-    ApiResponseDto<?> selectBatch(String enrollmentId, Long batchSlotId);
-    ApiResponseDto<?> createCoursePaymentOrder(String enrollmentId);
-    ApiResponseDto<?> verifyCoursePayment(String enrollmentId, PaymentVerifyRequest request);
     void createStudentFromCourseEnrollment(CourseEnrollment enrollment);
 }
