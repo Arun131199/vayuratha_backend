@@ -67,6 +67,9 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.PATCH, "/api/admin/course-batches/**").hasAuthority("PERMISSION_COURSE_ENROLLMENT_UPDATE")
                         .requestMatchers(HttpMethod.DELETE, "/api/admin/course-batches/**").hasAuthority("PERMISSION_COURSE_ENROLLMENT_DELETE")
 
+                        // Referrals (mobile app)
+                        .requestMatchers(HttpMethod.GET, "/api/referrals/me/*").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/referrals/apply").authenticated()
 
                         // RPC: mobile app endpoints (wildcard-ku mela irukkanum)
                         .requestMatchers(HttpMethod.POST, "/api/v1/rpce-enroll/enroll").permitAll()
