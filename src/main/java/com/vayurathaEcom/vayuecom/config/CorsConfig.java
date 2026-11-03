@@ -20,7 +20,8 @@ public class CorsConfig {
                 "http://localhost:3000",
                 "https://www.vayuratha.com",
                 "https://vayu-admindashboard-six.vercel.app",
-                "https://admin.vayuratha.com"
+                "https://admin.vayuratha.com",
+                "http://localhost:8069"
         ));
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(List.of("*"));
