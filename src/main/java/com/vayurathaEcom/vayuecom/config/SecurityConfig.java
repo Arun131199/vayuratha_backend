@@ -44,7 +44,9 @@ public class SecurityConfig {
                                 "/v3/api-docs.yaml",
                                 "/api/v1/search/**",
                                 "/api/auth/**",
-                                "/api/admin/auth/login/verify-device"
+                                "/api/admin/auth/login/verify-device",
+                                // Meta (Instagram) webhooks - verified by verify-token and signature in the controller
+                                "/api/webhooks/**"
 
                         ).permitAll()
 
@@ -236,28 +238,28 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.DELETE, "/api/v1/testimonials/**").authenticated()
 
                             .anyRequest().authenticated()
-                    ).addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
+                ).addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
 
-                    .exceptionHandling(exception -> exception
-                            .authenticationEntryPoint((request, response, authException) ->
-                                    writeErrorResponse(response, HttpServletResponse.SC_UNAUTHORIZED,
-                                            "Authentication is required to access this endpoint"))
-                            .accessDeniedHandler((request, response, accessDeniedException) ->
-                                    writeErrorResponse(response, HttpServletResponse.SC_FORBIDDEN,
-                                            "You do not have permission to access this endpoint"))
-                    )
-                    .formLogin(AbstractHttpConfigurer::disable)
-                    .httpBasic(AbstractHttpConfigurer::disable);
-            return http.build();
-        }
-
-        private void writeErrorResponse(HttpServletResponse response, int status, String message) throws IOException {
-            response.setStatus(status);
-            response.setContentType("application/json");
-            response.getWriter().write("{\"success\":false,\"statusCode\":" + status + ",\"message\":\"" + escapeJson(message) + "\",\"data\":null}");
-        }
-
-        private String escapeJson(String value) {
-            return value.replace("\\", "\\\\").replace("\"", "\\\"");
-        }
+                .exceptionHandling(exception -> exception
+                        .authenticationEntryPoint((request, response, authException) ->
+                                writeErrorResponse(response, HttpServletResponse.SC_UNAUTHORIZED,
+                                        "Authentication is required to access this endpoint"))
+                        .accessDeniedHandler((request, response, accessDeniedException) ->
+                                writeErrorResponse(response, HttpServletResponse.SC_FORBIDDEN,
+                                        "You do not have permission to access this endpoint"))
+                )
+                .formLogin(AbstractHttpConfigurer::disable)
+                .httpBasic(AbstractHttpConfigurer::disable);
+        return http.build();
     }
+
+    private void writeErrorResponse(HttpServletResponse response, int status, String message) throws IOException {
+        response.setStatus(status);
+        response.setContentType("application/json");
+        response.getWriter().write("{\"success\":false,\"statusCode\":" + status + ",\"message\":\"" + escapeJson(message) + "\",\"data\":null}");
+    }
+
+    private String escapeJson(String value) {
+        return value.replace("\\", "\\\\").replace("\"", "\\\"");
+    }
+}

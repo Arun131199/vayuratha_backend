@@ -25,7 +25,8 @@ public class OdooServiceImpl implements OdooService {
     private static final String OBJECT_ENDPOINT = "/xmlrpc/2/object";
     private static final int PAGE_SIZE = 200;
     private static final Object[] PRODUCT_FIELDS = {
-            "id", "name", "list_price", "default_code", "active", "qty_available"
+            "id", "name", "list_price", "default_code", "active", "qty_available",
+            "description_sale", "categ_id"
     };
 
     @Value("${odoo.stock.location-id}")
