@@ -470,40 +470,24 @@ public class OdooServiceImpl implements OdooService {
         }
 
         try {
+            Map<String, Object> values = new HashMap<>();
+            values.put("active", false);
+
             executeKw(
                     "product.product",
-                    "unlink",
-                    new Object[]{new Object[]{odooProductId}},
+                    "write",
+                    new Object[]{new Object[]{odooProductId}, values},
                     new HashMap<>()
             );
-            log.info("Odoo product {} deleted", odooProductId);
-            return "DELETED";
 
-        } catch (Exception deleteError) {
-            log.warn(
-                    "Odoo refused to delete product {} ({}). Archiving it instead.",
-                    odooProductId, deleteError.getMessage()
+            log.info("Odoo product {} archived", odooProductId);
+            return "ARCHIVED";
+
+        } catch (Exception e) {
+            throw new IllegalStateException(
+                    "Could not archive Odoo product " + odooProductId
+                            + ": " + e.getMessage(), e
             );
-
-            try {
-                Map<String, Object> values = new HashMap<>();
-                values.put("active", false);
-
-                executeKw(
-                        "product.product",
-                        "write",
-                        new Object[]{new Object[]{odooProductId}, values},
-                        new HashMap<>()
-                );
-                log.info("Odoo product {} archived", odooProductId);
-                return "ARCHIVED";
-
-            } catch (Exception archiveError) {
-                throw new IllegalStateException(
-                        "Could not delete or archive Odoo product " + odooProductId
-                                + ": " + archiveError.getMessage(), archiveError
-                );
-            }
         }
     }
 
