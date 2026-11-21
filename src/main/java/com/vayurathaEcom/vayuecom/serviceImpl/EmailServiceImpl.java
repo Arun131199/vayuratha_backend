@@ -36,7 +36,7 @@ public class EmailServiceImpl implements EmailService {
         SimpleMailMessage message=new SimpleMailMessage();
         message.setTo(toEmail);
         message.setSubject("Vayuratha-Your OTP code");
-        message.setText("Your OTP for verification is " + otp + ". It is valid for 30 Seconds. Do not share this with anyone.");
+        message.setText("Your OTP for verification is " + otp + ". It is valid for 60 Seconds. Do not share this with anyone.");
         javaMailSender.send(message);
     }
 

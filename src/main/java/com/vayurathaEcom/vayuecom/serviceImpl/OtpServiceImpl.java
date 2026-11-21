@@ -21,13 +21,12 @@ import java.time.LocalDateTime;
 @Slf4j
 @Transactional
 public class OtpServiceImpl implements OtpService {
-
     private final UserOtpRepository userOtpRepository;
     private final EmailService emailService;
     private final SmsService smsService;
 
     private static final SecureRandom random = new SecureRandom();
-    private static final int OTP_VALID_SECONDS = 60;
+    private static final int OTP_VALID_SECONDS =180;
     private static final String MOBILE_REGEX = "^[6-9]\\d{9}$";
     private static final String EMAIL_REGEX = "^[\\w.+-]+@[\\w-]+\\.[a-zA-Z]{2,}$";
 
@@ -105,6 +104,9 @@ public class OtpServiceImpl implements OtpService {
                     .message("Already Verified")
                     .build();
         }
+
+        log.info("OTP check: now={}, expiry={}, created={}",
+                LocalDateTime.now(), userOtp.getExpiryTime(), userOtp.getCreatedAt());
 
         if (userOtp.getExpiryTime().isBefore(LocalDateTime.now())) {
             return ApiResponseDto.builder()
