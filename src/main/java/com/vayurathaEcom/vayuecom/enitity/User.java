@@ -53,6 +53,15 @@ public class User{
     @Column(name = "is_active")
     private Boolean active=true;
 
+    @Column(name = "referral_code", unique = true, length = 12)
+    private String referralCode;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "referred_by")
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private User referredBy;
+
     @Column(name = "create_at")
     private LocalDateTime createdAt;
 

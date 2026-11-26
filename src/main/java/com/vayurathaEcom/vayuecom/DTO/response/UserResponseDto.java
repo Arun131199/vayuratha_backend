@@ -22,6 +22,9 @@ public class UserResponseDto {
     private Boolean mobileVerified;
     private Boolean emailVerified;
     private Boolean active;
+    private String referralCode;
+    private Long referredById;
+    private Long referralCount;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 }

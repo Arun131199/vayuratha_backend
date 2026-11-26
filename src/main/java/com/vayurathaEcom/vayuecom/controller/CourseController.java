@@ -1,6 +1,7 @@
 package com.vayurathaEcom.vayuecom.controller;
 
 import com.vayurathaEcom.vayuecom.DTO.request.CourseEnrollmentRequestDTO;
+import com.vayurathaEcom.vayuecom.DTO.request.CourseReorderRequest;
 import com.vayurathaEcom.vayuecom.DTO.request.CourseRequestDTO;
 import com.vayurathaEcom.vayuecom.DTO.request.UpdateProgressRequest;
 import com.vayurathaEcom.vayuecom.DTO.response.ApiResponseDto;
@@ -256,6 +257,17 @@ public class CourseController {
         }
     }
 
+    @PutMapping(
+            value = "/reorder",
+            consumes = MediaType.APPLICATION_JSON_VALUE
+    )
+    public ResponseEntity<ApiResponseDto<?>> reorderCourses(@RequestBody CourseReorderRequest request) {
+        ApiResponseDto<?> response = courseService.reorderCourses(request);
+        HttpStatus status = HttpStatus.resolve(response.getStatusCode());
+        return ResponseEntity
+                .status(status != null ? status : HttpStatus.INTERNAL_SERVER_ERROR)
+                .body(response);
+    }
 
 
     private <T> T parseDto(String json, Class<T> clazz) {

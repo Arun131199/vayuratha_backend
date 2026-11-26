@@ -3,7 +3,10 @@ package com.vayurathaEcom.vayuecom.controller;
 import com.vayurathaEcom.vayuecom.DTO.request.*;
 import com.vayurathaEcom.vayuecom.DTO.response.ApiResponseDto;
 import com.vayurathaEcom.vayuecom.DTO.response.UserResponseDto;
+import com.vayurathaEcom.vayuecom.enitity.ReferralCodeEntity;
 import com.vayurathaEcom.vayuecom.enitity.User;
+import com.vayurathaEcom.vayuecom.repository.ReferralCodeRepository;
+import com.vayurathaEcom.vayuecom.repository.ReferralRepository;
 import com.vayurathaEcom.vayuecom.repository.UserRepository;
 import com.vayurathaEcom.vayuecom.service.AuthService;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -22,9 +25,12 @@ import java.util.Map;
 @RequestMapping("/api/auth")
 @SecurityRequirement(name = "bearerAuth")
 @RequiredArgsConstructor
+
 public class AuthController {
     private final AuthService authService;
     private final UserRepository userRepository;
+    private final ReferralCodeRepository referralCodeRepository;
+    private final ReferralRepository referralRepository;
 
     @PostMapping("/register")
     public ResponseEntity<ApiResponseDto<?>> register(@Valid @RequestBody RegisterRequestDto request){
@@ -50,6 +56,33 @@ public class AuthController {
                 .data(users)
                 .build();
         return toResponseEntity(response);
+    }
+
+    @GetMapping("/users/{userId}")
+    public ResponseEntity<ApiResponseDto<?>> getUserById(@PathVariable Long userId) {
+        return userRepository.findById(userId)
+                .map(user -> {
+                    UserResponseDto userResponse = toUserResponseDto(user);
+
+                    ApiResponseDto<?> response = ApiResponseDto.builder()
+                            .success(true)
+                            .statusCode(200)
+                            .message("User fetched successfully")
+                            .data(userResponse)
+                            .build();
+
+                    return toResponseEntity(response);
+                })
+                .orElseGet(() -> {
+                    ApiResponseDto<?> response = ApiResponseDto.builder()
+                            .success(false)
+                            .statusCode(404)
+                            .message("User not found")
+                            .data(null)
+                            .build();
+
+                    return toResponseEntity(response);
+                });
     }
 
     @PatchMapping("/push-token")
@@ -127,6 +160,19 @@ public class AuthController {
                 .mobileVerified(user.getMobileVerified())
                 .emailVerified(user.getEmailVerified())
                 .active(user.getActive())
+                .referralCode(
+                        referralCodeRepository.findByUserId(user.getId())
+                                .map(ReferralCodeEntity::getCode)
+                                .orElse(null)
+                )
+                .referredById(
+                        user.getReferredBy() != null
+                                ? user.getReferredBy().getId()
+                                : null
+                )
+                .referralCount(
+                        referralRepository.countByReferrerId(user.getId())
+                )
                 .createdAt(user.getCreatedAt())
                 .updatedAt(user.getUpdatedAt())
                 .build();

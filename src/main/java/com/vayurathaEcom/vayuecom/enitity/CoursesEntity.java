@@ -85,6 +85,9 @@ public class CoursesEntity {
     @Column(name = "media_url",columnDefinition = "TEXT")
     private List<String> courseMedia;
 
+    @Column(name = "display_order")
+    private Integer displayOrder;
+
     @Column
     private String instructor;
 

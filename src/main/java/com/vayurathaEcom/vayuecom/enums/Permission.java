@@ -39,6 +39,9 @@ public enum Permission {
     //project
     PROJECT_READ, PROJECT_WRITE, PROJECT_UPDATE, PROJECT_DELETE, PROJECT_IMPORT, PROJECT_EXPORT,
 
+    // Mobile tests (exams, question bank, participants)
+    MOBILE_TEST_READ, MOBILE_TEST_WRITE, MOBILE_TEST_UPDATE, MOBILE_TEST_DELETE,
+
     // Dashboard
     DASHBOARD_VIEW
 }

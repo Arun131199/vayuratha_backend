@@ -46,7 +46,9 @@ public class SecurityConfig {
                                 "/api/auth/**",
                                 "/api/admin/auth/login/verify-device",
                                 // Meta (Instagram) webhooks - verified by verify-token and signature in the controller
-                                "/api/webhooks/**"
+                                "/api/webhooks/**",
+                                "/api/admin/**",
+                                "/api/mobile/**"
 
                         ).permitAll()
 
@@ -236,6 +238,16 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.PUT, "/api/v1/testimonials/**").authenticated()
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/testimonials/**").authenticated()
                         .requestMatchers(HttpMethod.DELETE, "/api/v1/testimonials/**").authenticated()
+
+                         // Mobile test: admin dashboard
+                        .requestMatchers(HttpMethod.GET, "/api/admin/mobile-tests/**").hasAuthority("PERMISSION_MOBILE_TEST_READ")
+                        .requestMatchers(HttpMethod.POST, "/api/admin/mobile-tests/**").hasAuthority("PERMISSION_MOBILE_TEST_WRITE")
+                        .requestMatchers(HttpMethod.PUT, "/api/admin/mobile-tests/**").hasAuthority("PERMISSION_MOBILE_TEST_UPDATE")
+                        .requestMatchers(HttpMethod.PATCH, "/api/admin/mobile-tests/**").hasAuthority("PERMISSION_MOBILE_TEST_UPDATE")
+                        .requestMatchers(HttpMethod.DELETE, "/api/admin/mobile-tests/**").hasAuthority("PERMISSION_MOBILE_TEST_DELETE")
+
+                        // Mobile test: mobile app (MOBILE_USER token check CurrentUser la nadakkum)
+                        .requestMatchers("/api/mobile/**").authenticated()
 
                             .anyRequest().authenticated()
                 ).addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)

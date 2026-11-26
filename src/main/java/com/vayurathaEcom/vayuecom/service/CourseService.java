@@ -39,4 +39,6 @@ public interface CourseService {
     ByteArrayInputStream exportEnrollments(com.vayurathaEcom.vayuecom.enums.ExportType exportType);
 
     void createStudentFromCourseEnrollment(CourseEnrollment enrollment);
+
+    ApiResponseDto<?> reorderCourses(CourseReorderRequest request);
 }

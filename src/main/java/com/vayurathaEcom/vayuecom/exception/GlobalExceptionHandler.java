@@ -14,6 +14,7 @@ import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.stream.Collectors;
@@ -52,6 +53,16 @@ public class GlobalExceptionHandler {
         return buildResponse(HttpStatus.BAD_REQUEST, ex.getMessage());
     }
 
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<ApiResponseDto<?>> handleResponseStatusException(ResponseStatusException ex) {
+        HttpStatus status = HttpStatus.resolve(ex.getStatusCode().value());
+        if (status == null) {
+            status = HttpStatus.INTERNAL_SERVER_ERROR;
+        }
+        String message = ex.getReason() != null ? ex.getReason() : status.getReasonPhrase();
+        return buildResponse(status, message);
+    }
+
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<ApiResponseDto<?>> handleMaxUploadSizeExceeded(MaxUploadSizeExceededException ex) {
         return buildResponse(HttpStatus.PAYLOAD_TOO_LARGE,
@@ -73,8 +84,8 @@ public class GlobalExceptionHandler {
         String supportedMethods = ex.getSupportedHttpMethods() == null
                 ? ""
                 : ex.getSupportedHttpMethods().stream()
-                .map(String::valueOf)
-                .collect(Collectors.joining(", "));
+                  .map(String::valueOf)
+                  .collect(Collectors.joining(", "));
         String message = supportedMethods.isBlank()
                 ? "Request method is not supported for this endpoint"
                 : "Request method '" + ex.getMethod() + "' is not supported. Supported methods: " + supportedMethods;
@@ -86,6 +97,7 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiResponseDto<?>> handleNoResourceFound(NoResourceFoundException ex) {
         return buildResponse(HttpStatus.NOT_FOUND, "Endpoint not found");
     }
+
     @ExceptionHandler(RuntimeException.class)
     public ResponseEntity<ApiResponseDto<?>> handleRuntimeException(RuntimeException ex) {
         log.error("Runtime exception", ex);
@@ -108,6 +120,4 @@ public class GlobalExceptionHandler {
                         .message(message)
                         .build());
     }
-
-
 }

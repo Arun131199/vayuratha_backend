@@ -1,4 +1,4 @@
 package com.vayurathaEcom.vayuecom.config;
 
-public class ApiResponseDto {
+public class ApiResponseDto<T> {
 }

@@ -24,6 +24,7 @@ import java.io.ByteArrayInputStream;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.*;
+import java.util.stream.Collectors;
 
 
 @Service
@@ -76,6 +77,12 @@ public class CourseServiceImpl implements CourseService {
 
         String courseId = generateCourseId();
 
+        int nextOrder = courseRepo.findAll().stream()
+                .map(CoursesEntity::getDisplayOrder)
+                .filter(Objects::nonNull)
+                .max(Integer::compareTo)
+                .orElse(0) + 1;
+
         CoursesEntity entity = CoursesEntity.builder()
                 .courseId(courseId)
                 .courseName(dto.getCourseName())
@@ -96,6 +103,7 @@ public class CourseServiceImpl implements CourseService {
                         dto.getMaxStudents() != null
                                 ? dto.getMaxStudents() : 30)
                 .courseStatus(CourseStatus.ACTIVE)
+                .displayOrder(nextOrder)
                 .build();
 
         setCourseSchedules(entity, dto.getCourseSchedule());
@@ -208,16 +216,23 @@ public class CourseServiceImpl implements CourseService {
     @Override
     public ApiResponseDto<?> getAllCourses(Long userId) {
         List<CoursesEntity> courses = courseRepo.findAll().stream()
-                .sorted(java.util.Comparator.comparing(CoursesEntity::getId))
                 .filter(c -> c.getCourseStatus() == CourseStatus.ACTIVE)
+                .sorted(Comparator.comparing(
+                                CoursesEntity::getDisplayOrder,
+                                Comparator.nullsLast(Comparator.naturalOrder())
+                        ).thenComparing(CoursesEntity::getId)
+                )
                 .toList();
+
         if (courses.isEmpty()) {
             return error(404, "No courses found");
         }
+
         List<CourseResponse> response = courses.stream()
                 .map(c -> toCourseResponse(
                         c, userId))
                 .toList();
+
         return success(200, "Courses fetched: " + courses.size(), response);
     }
 
@@ -727,6 +742,39 @@ public class CourseServiceImpl implements CourseService {
 
         studentRepository.save(student);
         log.info("Student auto-created from course enrollment: {} -> {}", enrollment.getEnrollmentId(), studentId);
+    }
+
+    @Override
+    @Transactional
+    public ApiResponseDto<?> reorderCourses(CourseReorderRequest request) {
+
+        List<Long> courseIds = request.getCourseIds();
+
+        if (courseIds == null || courseIds.isEmpty()) {
+            return error(400, "Course IDs are required");
+        }
+
+        if (new HashSet<>(courseIds).size() != courseIds.size()) {
+            return error(400, "Duplicate course IDs are not allowed");
+        }
+
+        List<CoursesEntity> courses = courseRepo.findAllById(courseIds);
+        if (courses.size() != courseIds.size()) {
+            return error(404, "One or more courses not found");
+        }
+
+        Map<Long, CoursesEntity> courseMap = courses.stream().collect(Collectors.toMap(
+                        CoursesEntity::getId,
+                        course -> course
+                ));
+
+        for (int i = 0; i < courseIds.size(); i++) {
+            CoursesEntity course = courseMap.get(courseIds.get(i));
+            course.setDisplayOrder(i + 1);
+        }
+
+        courseRepo.saveAll(courses);
+        return success(200, "Courses reordered successfully", courseIds);
     }
 
     @Override

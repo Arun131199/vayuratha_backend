@@ -5,16 +5,19 @@ import com.google.api.client.googleapis.auth.oauth2.GoogleIdTokenVerifier;
 import com.vayurathaEcom.vayuecom.DTO.request.*;
 import com.vayurathaEcom.vayuecom.DTO.response.ApiResponseDto;
 import com.vayurathaEcom.vayuecom.DTO.response.LoginResponseDTO;
+import com.vayurathaEcom.vayuecom.enitity.ReferralCodeEntity;
 import com.vayurathaEcom.vayuecom.enitity.RefreshToken;
 import com.vayurathaEcom.vayuecom.enitity.User;
 import com.vayurathaEcom.vayuecom.enums.AuthProvider;
 import com.vayurathaEcom.vayuecom.enums.OtpType;
+import com.vayurathaEcom.vayuecom.repository.ReferralCodeRepository;
 import com.vayurathaEcom.vayuecom.repository.RefreshTokenRepository;
 import com.vayurathaEcom.vayuecom.repository.UserOtpRepository;
 import com.vayurathaEcom.vayuecom.repository.UserRepository;
 import com.vayurathaEcom.vayuecom.security.JwtUtils;
 import com.vayurathaEcom.vayuecom.service.AuthService;
 import com.vayurathaEcom.vayuecom.service.OtpService;
+import com.vayurathaEcom.vayuecom.service.ReferralService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -38,6 +41,10 @@ public class AuthServiceImpl implements AuthService {
     private final JwtUtils jwtUtils;
     private final GoogleIdTokenVerifier googleIdTokenVerifier;
     private final RefreshTokenRepository refreshTokenRepository;
+    private final ReferralCodeService referralCodeService;
+
+    private final ReferralService referralService;
+    private final ReferralCodeRepository referralCodeRepository;
 
 
     @Value("${jwt.refresh-expiration-ms}")
@@ -59,6 +66,8 @@ public class AuthServiceImpl implements AuthService {
     @Override
     @Transactional
     public ApiResponseDto<?> register(RegisterRequestDto request){
+        String enteredCode = request.getReferralCode();
+        User referrer=null;
         if(userRepository.existsByMobile(request.getMobile())){
             return ApiResponseDto.builder()
                     .success(false)
@@ -91,6 +100,32 @@ public class AuthServiceImpl implements AuthService {
                     .build();
         }
 
+        if (enteredCode != null && !enteredCode.isBlank()) {
+
+            ReferralCodeEntity referralCodeEntity =
+                    referralCodeRepository.findByCodeIgnoreCase(enteredCode.trim())
+                            .orElse(null);
+
+            if (referralCodeEntity == null) {
+                return ApiResponseDto.builder()
+                        .success(false)
+                        .statusCode(400)
+                        .message("Invalid referral code")
+                        .build();
+            }
+
+            referrer = userRepository.findById(referralCodeEntity.getUserId())
+                    .orElse(null);
+
+            if (referrer == null) {
+                return ApiResponseDto.builder()
+                        .success(false)
+                        .statusCode(400)
+                        .message("Referral code owner not found")
+                        .build();
+            }
+        }
+
         User user=User.builder()
                 .name(request.getName())
                 .email(request.getEmail())
@@ -101,8 +136,13 @@ public class AuthServiceImpl implements AuthService {
                 .emailVerified(false)
                 .mobileVerified(true)
                 .active(true)
+                .referralCode(referralCodeService.generateReferralCode())
+                .referredBy(referrer)
                 .build();
         userRepository.save(user);
+        if (enteredCode != null && !enteredCode.isBlank()) {
+            referralService.applyReferral(user.getId(), enteredCode.trim());
+        }
 
         userOtpRepository.deleteByIdentifierAndOtpType(request.getMobile(),OtpType.MOBILE);
 
