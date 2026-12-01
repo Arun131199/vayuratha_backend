@@ -918,8 +918,12 @@ public class CourseServiceImpl implements CourseService {
     }
 
     public CourseResponse toCourseResponse(CoursesEntity c, Long userId) {
-        boolean wishlisted = userId != null && wishlistRepo.existsByUserIdAndServiceEntity_Id(userId, c.getId());
-        boolean inCart = userId != null && cartRepo.existsByUserIdAndServiceId(userId, c.getId());
+        boolean wishlisted = userId != null
+                && wishlistRepo.existsByUserIdAndItemTypeAndItemId(
+                userId, WishlistItemType.COURSES, c.getId());
+        boolean inCart = userId != null
+                && cartRepo.existsByUserIdAndItemTypeAndItemId(
+                userId, CartItemType.COURSES, c.getId());
         boolean enrolled = userId != null && enrollRepo.existsByUserIdAndCourseId(userId, c.getId());
         Integer progress = null;
         if (enrolled) {

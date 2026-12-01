@@ -17,6 +17,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.Map;
@@ -87,54 +88,47 @@ public class AuthController {
 
     @PatchMapping("/push-token")
     public ResponseEntity<ApiResponseDto<?>> updatePushToken(@RequestBody Map<String, Object> body) {
-        Authentication authentication =SecurityContextHolder.getContext().getAuthentication();
-        if (authentication == null || !authentication.isAuthenticated() || "anonymousUser".equals(authentication.getPrincipal())) {
-            throw new org.springframework.web.server.ResponseStatusException(
-                    HttpStatus.UNAUTHORIZED
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null
+                || !authentication.isAuthenticated()
+                || "anonymousUser".equals(authentication.getPrincipal())) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
+                    "Authentication required"
             );
         }
 
         User owner = userRepository.findByEmail(authentication.getName())
                 .orElseThrow(() ->
-                        new org.springframework.web.server.ResponseStatusException(
-                                HttpStatus.UNAUTHORIZED
+                        new ResponseStatusException(
+                                HttpStatus.UNAUTHORIZED,
+                                "User not found"
                         )
                 );
 
-        Long userId = owner.getId();
-        if (body.get("userId") != null
-                && !userId.toString().equals(body.get("userId").toString())) {
-            throw new org.springframework.web.server.ResponseStatusException(
-                    HttpStatus.FORBIDDEN
-            );
-        }
         Object rawToken = body.get("token");
-        if (!body.containsKey("token")
-                || (rawToken != null
-                && (!(rawToken instanceof String)
-                || !((String) rawToken).matches(
-                "^(ExponentPushToken|ExpoPushToken)\\[[A-Za-z0-9_-]+\\]$"
-        )))) {
-            throw new org.springframework.web.server.ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Invalid Expo push token"
-            );
+
+        if (!body.containsKey("token")|| (rawToken != null&& (!(rawToken instanceof String)
+                || !((String) rawToken).matches("^(ExponentPushToken|ExpoPushToken)\\[[A-Za-z0-9_-]+\\]$" ))
+        )) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid Expo push token");
         }
-        userRepository.updatePushToken(userId, (String) rawToken);
+
+        userRepository.updatePushToken(owner.getId(), (String) rawToken);
         return ResponseEntity.ok(
                 ApiResponseDto.builder()
                         .success(true)
                         .statusCode(200)
-                        .message("Push token updated")
+                        .message("Push token updated successfully")
                         .build()
         );
     }
 
-    @ExceptionHandler(
-            org.springframework.web.server.ResponseStatusException.class
-    )
+    @ExceptionHandler(org.springframework.web.server.ResponseStatusException.class)
     public ResponseEntity<ApiResponseDto<?>> handlePushTokenError(
-            org.springframework.web.server.ResponseStatusException error) {
+            org.springframework.web.server.ResponseStatusException error
+    ) {
 
         return ResponseEntity.status(error.getStatusCode()).body(
                 ApiResponseDto.builder()

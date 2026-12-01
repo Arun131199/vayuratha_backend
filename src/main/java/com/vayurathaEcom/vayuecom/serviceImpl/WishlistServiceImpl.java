@@ -1,209 +1,249 @@
+
 package com.vayurathaEcom.vayuecom.serviceImpl;
 
-import com.vayurathaEcom.vayuecom.DTO.response.*;
-import com.vayurathaEcom.vayuecom.enitity.CartItem;
-import com.vayurathaEcom.vayuecom.enitity.ServiceEntity;
-import com.vayurathaEcom.vayuecom.enitity.WishlistItem;
-import com.vayurathaEcom.vayuecom.repository.CartRepository;
-import com.vayurathaEcom.vayuecom.repository.ServiceRepository;
-import com.vayurathaEcom.vayuecom.repository.WishlistRepository;
+import com.vayurathaEcom.vayuecom.DTO.response.ApiResponseDto;
+import com.vayurathaEcom.vayuecom.DTO.response.WishlistResponseDTO;
+import com.vayurathaEcom.vayuecom.DTO.response.WishlistToggleResponseDTO;
+import com.vayurathaEcom.vayuecom.enitity.*;
+import com.vayurathaEcom.vayuecom.enums.WishlistItemType;
+import com.vayurathaEcom.vayuecom.repository.*;
 import com.vayurathaEcom.vayuecom.service.WishlistService;
+
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
-import java.util.Optional;
 
 @Service
 @Slf4j
 @RequiredArgsConstructor
 public class WishlistServiceImpl implements WishlistService {
+
     private final WishlistRepository repository;
+    private final ProductRepository productRepository;
     private final ServiceRepository serviceRepository;
-    private final CartRepository cartRepository;
+    private final CoursesRepository coursesRepository;
 
     @Override
-    public ApiResponseDto<?> toggle(Long userId, Long serviceId) {
-        ServiceEntity service = serviceRepository.findById(serviceId).orElse(null);
-        if(service==null){
-            return ApiResponseDto.builder()
-                    .success(false)
-                    .statusCode(404)
-                    .message("")
-                    .build();
+    @Transactional
+    public ApiResponseDto<?> toggle(Long userId, WishlistItemType itemType, Long itemId) {
+        String itemName = getItemName(itemType, itemId);
+        if (itemName == null) {
+            return response(false, 404, "Item not found", null);
         }
-
-        Optional<WishlistItem> existing = repository.findByUserIdAndServiceEntity_Id(userId, serviceId);
-        boolean whislisted;
+        var existing = repository.findByUserIdAndItemTypeAndItemId(userId, itemType, itemId);
+        boolean wishlisted;
         String message;
-
-        if(existing.isPresent()){
+        if (existing.isPresent()) {
             repository.delete(existing.get());
-            whislisted=false;
-            message="'"+service.getServiceName()+"'removed from wishlist'";
-            log.info("Wishlist removed: " +"user={}, service={}",userId, serviceId);
-        }else {
-            WishlistItem item = WishlistItem
-                    .builder()
+            wishlisted = false;
+            message = itemName + " removed from wishlist";
+            log.info("Wishlist removed: user={}, type={}, item={}", userId, itemType, itemId);
+        } else {
+            WishlistItem item = WishlistItem.builder()
                     .userId(userId)
-                    .serviceEntity(service)
+                    .itemType(itemType)
+                    .itemId(itemId)
                     .build();
             repository.save(item);
-            whislisted=true;
-            message = "'" + service.getServiceName()+ "' added to wishlist";
-            log.info("Wishlist added: " + "user={}, service={}",userId, serviceId);
+            wishlisted = true;
+            message = itemName + " added to wishlist";
+            log.info("Wishlist added: user={}, type={}, item={}", userId, itemType, itemId);
         }
+
         long count = repository.countByUserId(userId);
-
-        return ApiResponseDto.builder()
-                .statusCode(200)
-                .message(message)
-                .success(true)
-                .data(WishlistToggleResponseDTO.builder()
-                        .wishlisted(whislisted)
+        WishlistToggleResponseDTO data =
+                WishlistToggleResponseDTO.builder()
+                        .wishlisted(wishlisted)
+                        .itemId(itemId)
+                        .itemType(itemType)
+                        .itemName(itemName)
                         .message(message)
-                        .serviceId(serviceId)
-                        .serviceName(service.getServiceName())
                         .totalWishlistCount(count)
-                        .build()
-                )
-                .build();
+                        .build();
+
+        return response(true, 200, message, data);
     }
 
     @Override
+    @Transactional(readOnly = true)
     public ApiResponseDto<?> getUserWishList(Long userId) {
-        List<WishlistItem> items =repository.findByUserId(userId);
-
-        if (items.isEmpty()) {
-            return ApiResponseDto.builder()
-                    .success(true)
-                    .statusCode(200)
-                    .message("Your wishlist is empty")
-                    .data(List.of())
-                    .build();
-        }
-
-        List<WishlistResponseDTO> response =items.stream().map(this::toResponse).toList();
-        return ApiResponseDto.builder()
-                .success(true)
-                .statusCode(200)
-                .message("Wishlist fetched: " +
-                        items.size() + " items")
-                .data(response)
-                .build();
+        List<WishlistItem> items = repository.findByUserIdOrderByAddedAtDesc(userId);
+        List<WishlistResponseDTO> wishlist = items.stream()
+                .map(this::toResponse)
+                .toList();
+        return response(
+                true,
+                200,
+                wishlist.isEmpty()
+                        ? "Your wishlist is empty"
+                        : "Wishlist fetched successfully",
+                wishlist
+        );
     }
 
     @Override
-    public ApiResponseDto<?> isWishListed(Long userId, Long serviceId) {
-        boolean exists = repository.existsByUserIdAndServiceEntity_Id(userId, serviceId);
+    @Transactional(readOnly = true)
+    public ApiResponseDto<?> isWishListed(Long userId, WishlistItemType itemType, Long itemId) {
+        boolean exists = repository.existsByUserIdAndItemTypeAndItemId(userId, itemType, itemId);
+        return response(
+                true,
+                200,
+                exists ? "Item is in wishlist" : "Item is not in wishlist",
+                exists
+        );
+    }
 
-        return ApiResponseDto.builder()
-                .success(true)
-                .statusCode(200)
-                .message(exists
-                        ? "Service is in wishlist"
-                        : "Service is not in wishlist")
-                .data(exists)
-                .build();
+    @Override
+    @Transactional
+    public ApiResponseDto<?> remove(Long userId, WishlistItemType itemType, Long itemId) {
+        var existing = repository.findByUserIdAndItemTypeAndItemId(userId, itemType, itemId);
+        if (existing.isEmpty()) {
+            return response(false, 404, "Wishlist item not found", null);
+        }
+        repository.delete(existing.get());
+        long count = repository.countByUserId(userId);
+        return response(
+                true,
+                200,
+                "Item removed from wishlist",
+                count
+        );
     }
 
     @Override
     @Transactional
     public ApiResponseDto<?> clearWhishList(Long userId) {
         long count = repository.countByUserId(userId);
-
         if (count == 0) {
-            return ApiResponseDto.builder()
-                    .success(false)
-                    .statusCode(404)
-                    .message("Wishlist is already empty")
-                    .build();
+            return response(
+                    true, 200, "Wishlist is already empty", 0
+            );
         }
         repository.deleteByUserId(userId);
-
-        log.info("Wishlist cleared for user: {}",userId);
-
-        return ApiResponseDto.builder()
-                .success(true)
-                .statusCode(200)
-                .message("Wishlist cleared " +
-                        "(" + count + " items removed)")
-                .build();
+        log.info("Wishlist cleared for user={}", userId);
+        return response(
+                true,
+                200,
+                "Wishlist cleared successfully. " + count + " items removed",
+                count
+        );
     }
 
     @Override
+    @Transactional(readOnly = true)
     public ApiResponseDto<?> getWishListCount(Long userId) {
         long count = repository.countByUserId(userId);
-        return ApiResponseDto.builder()
-                .success(true)
-                .statusCode(200)
-                .message("Wishlist count fetched")
-                .data(count)
-                .build();
+        return response(true, 200, "Wishlist count fetched", count);
     }
 
     public WishlistResponseDTO toResponse(WishlistItem item) {
-        ServiceEntity s = item.getServiceEntity();
+        WishlistResponseDTO.WishlistResponseDTOBuilder builder = WishlistResponseDTO.builder()
+                        .id(item.getId())
+                        .itemId(item.getItemId())
+                        .itemType(item.getItemType())
+                        .addedAt(item.getAddedAt());
 
-        return WishlistResponseDTO.builder()
-                .id(item.getId())
-                .serviceId(s.getId())
-                .serviceEntityId(s.getServiceId())
-                .serviceName(s.getServiceName())
-                .aboutService(s.getAboutService())
-                .serviceImage(s.getServiceImage())
-                .useCases(s.getUseCases())
-                .addedAt(item.getAddedAt())
+        switch (item.getItemType()) {
+            case PRODUCTS -> {
+                ProductEntity product = productRepository.findById(item.getItemId()).orElse(null);
+                if (product == null) {
+                    return builder
+                            .itemName("Product no longer available")
+                            .build();
+                }
+
+                builder
+                        .itemCode(product.getProductId())
+                        .itemName(product.getProductName())
+                        .description(product.getDescription())
+                        .image(product.getMainImage())
+                        .price(product.getPrice())
+                        .discountPrice(product.getDiscountPrice())
+                        .category(product.getCategory() == null
+                                ? null : product.getCategory().name())
+                        .brand(product.getBrand())
+                        .highlights(product.getHighlights());
+            }
+
+            case SERVICE -> {
+                ServiceEntity service = serviceRepository.findById(item.getItemId()).orElse(null);
+                if (service == null) {
+                    return builder
+                            .itemName("Service no longer available")
+                            .build();
+                }
+
+                builder.itemCode(service.getServiceId())
+                        .itemName(service.getServiceName())
+                        .description(service.getAboutService())
+                        .image(service.getServiceImage())
+                        .category(service.getCategory())
+                        .highlights(service.getUseCases());
+            }
+
+            case COURSES -> {
+                CoursesEntity course = coursesRepository.findById(item.getItemId()).orElse(null);
+                if (course == null) {
+                    return builder
+                            .itemName("Course no longer available")
+                            .build();
+                }
+
+                builder.itemCode(course.getCourseId())
+                        .itemName(course.getCourseName())
+                        .description(course.getCourseDescription())
+                        .image(course.getCourseImage())
+                        .price(course.getCoursePrice())
+                        .category(course.getCourseCategory())
+                        .highlights(course.getCourseHighlights());
+            }
+        }
+
+        return builder.build();
+    }
+
+
+    private String getItemName(WishlistItemType itemType, Long itemId) {
+        return switch (itemType) {
+            case PRODUCTS -> productRepository.findById(itemId)
+                    .map(ProductEntity::getProductName)
+                    .orElse(null);
+            case SERVICE -> serviceRepository.findById(itemId)
+                    .map(ServiceEntity::getServiceName)
+                    .orElse(null);
+
+            case COURSES -> coursesRepository.findById(itemId)
+                    .map(CoursesEntity::getCourseName)
+                    .orElse(null);
+        };
+    }
+
+    private ApiResponseDto<?> response(boolean success, int statusCode, String message, Object data) {
+        return ApiResponseDto.builder()
+                .success(success)
+                .statusCode(statusCode)
+                .message(message)
+                .data(data)
                 .build();
     }
 
     @Override
-    public ApiResponseDto<?> getUserProfileSummary(Long userId){
-        List<WishlistItem> wishlistItems =repository.findByUserId(userId);
-
-        List<WishlistResponseDTO> wishlist =
-                wishlistItems.stream()
-                        .map(this::toResponse)
-                        .toList();
-
-        List<CartItem> cartItems =
-                cartRepository.findByUserId(userId);
-
-        List<CartItemResponse> cart =
-                cartItems.stream()
-                        .map(this::toCartResponse)
-                        .toList();
-
-        UserProfileSummaryResponse summary =UserProfileSummaryResponse.builder()
-                        .userId(userId)
-                        .wishlist(wishlist)
-                        .wishlistCount(wishlist.size())
-                        .cart(cart)
-                        .cartCount(cart.size())
-                        .build();
-
-        return ApiResponseDto.builder()
-                .success(true)
-                .statusCode(200)
-                .message("Profile summary fetched")
-                .data(summary)
-                .build();
-    }
-
-    private CartItemResponse toCartResponse(CartItem item) {
-        ServiceEntity service = item.getService();
-
-        return CartItemResponse.builder()
-                .cartItemId(item.getId())
-                .serviceId(service.getId())
-                .serviceEntityId(service.getServiceId())
-                .serviceName(service.getServiceName())
-                .aboutService(service.getAboutService())
-                .serviceImage(service.getServiceImage())
-                .quantity(item.getQuantity())
-                .addedAt(item.getAddedAt())
-                .build();
+    @Transactional(readOnly = true)
+    public ApiResponseDto<?> getUserProfileSummary(Long userId) {
+        List<WishlistItem> items = repository.findByUserIdOrderByAddedAtDesc(userId);
+        List<WishlistResponseDTO> wishlist = items.stream()
+                .map(this::toResponse)
+                .toList();
+        return response(
+                true,
+                200,
+                "Wishlist profile summary fetched",
+                wishlist
+        );
     }
 }

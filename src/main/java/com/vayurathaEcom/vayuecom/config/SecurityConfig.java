@@ -35,7 +35,10 @@ public class SecurityConfig {
                 .cors(cors -> cors.configurationSource(corsConfigurationSource))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(
-                                "/api/auth/**",
+                                 "/api/auth/register",
+                                "/api/auth/login",
+                                "/api/auth/google",
+                                "/api/auth/refresh",
                                 "/api/admin/auth/login",
                                 "/api/otp/**",
                                 "/swagger-ui/**",
@@ -246,7 +249,17 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.PATCH, "/api/admin/mobile-tests/**").hasAuthority("PERMISSION_MOBILE_TEST_UPDATE")
                         .requestMatchers(HttpMethod.DELETE, "/api/admin/mobile-tests/**").hasAuthority("PERMISSION_MOBILE_TEST_DELETE")
 
-                        // Mobile test: mobile app (MOBILE_USER token check CurrentUser la nadakkum)
+                         // Targeted notifications (admin dashboard)
+                        .requestMatchers(HttpMethod.GET, "/api/admin/notifications/**").hasAuthority("PERMISSION_NOTIFICATION_READ")
+                        .requestMatchers(HttpMethod.POST, "/api/admin/notifications/**").hasAuthority("PERMISSION_NOTIFICATION_SEND")
+
+                         // Automatic notifications: Cloud Scheduler hits this (secret header is checked in the controller)
+                        .requestMatchers(HttpMethod.POST, "/api/internal/notifications/run").permitAll()
+
+                        // Targeted notifications (admin dashboard)
+                        .requestMatchers(HttpMethod.GET, "/api/admin/notifications/**").hasAuthority("PERMISSION_NOTIFICATION_READ")
+                        .requestMatchers(HttpMethod.POST, "/api/admin/notifications/**").hasAuthority("PERMISSION_NOTIFICATION_SEND")
+                        .requestMatchers(HttpMethod.PUT, "/api/admin/notifications/**").hasAuthority("PERMISSION_NOTIFICATION_SEND")
                         .requestMatchers("/api/mobile/**").authenticated()
 
                             .anyRequest().authenticated()

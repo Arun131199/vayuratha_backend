@@ -1,5 +1,6 @@
 package com.vayurathaEcom.vayuecom.enitity;
 
+import com.vayurathaEcom.vayuecom.enums.CartItemType;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -15,21 +16,32 @@ import java.time.LocalDateTime;
 @AllArgsConstructor
 @NoArgsConstructor
 @Builder
-@Table(name = "cart_item",uniqueConstraints = @UniqueConstraint(columnNames = {"user_id","service_id"}))
+@Table(
+        name = "cart_item",
+        uniqueConstraints = {
+                @UniqueConstraint(
+                        name = "uk_cart_user_item",
+                        columnNames = {"user_id", "item_type", "item_id"}
+                )
+        }
+)
 public class CartItem {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "user_id",nullable = false)
+    @Column(name = "user_id", nullable = false)
     private Long userId;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "service_id",nullable = false)
-    private ServiceEntity service;
+    @Enumerated(EnumType.STRING)
+    @Column(name = "item_type", nullable = false, length = 20)
+    private CartItemType itemType;
 
-    @Column(nullable = false)
+    @Column(name = "item_id", nullable = false)
+    private Long itemId;
+
     @Builder.Default
+    @Column(nullable = false)
     private Integer quantity = 1;
 
     @CreationTimestamp

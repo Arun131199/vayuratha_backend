@@ -1,6 +1,7 @@
 package com.vayurathaEcom.vayuecom.repository;
 
 import com.vayurathaEcom.vayuecom.enitity.CartItem;
+import com.vayurathaEcom.vayuecom.enums.CartItemType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -14,21 +15,25 @@ import java.util.Optional;
 @Repository
 public interface CartRepository extends JpaRepository<CartItem,Long> {
     List<CartItem> findByUserId(Long userId);
-
-    Optional<CartItem> findByUserIdAndServiceId(Long userId, Long serviceId);
-
-    boolean existsByUserIdAndServiceId(Long userId, Long serviceId);
-
+    List<CartItem> findByUserIdOrderByAddedAtDesc(Long userId);
+    Optional<CartItem> findByUserIdAndItemTypeAndItemId(Long userId, CartItemType itemType, Long itemId);
+    boolean existsByUserIdAndItemTypeAndItemId(Long userId, CartItemType itemType, Long itemId);
     long countByUserId(Long userId);
-
     @Modifying
-    @Transactional
-    @Query("DELETE FROM CartItem c " +"WHERE c.userId = :userId") void deleteByUserId(@Param("userId") Long userId);
-
+    @Query("DELETE FROM CartItem c WHERE c.userId = :userId")
+    void deleteByUserId(@Param("userId") Long userId);
     @Modifying
-    @Transactional
-    @Query("DELETE FROM CartItem c " +"WHERE c.userId = :userId " +"AND c.service.id = :serviceId")
-    void deleteByUserIdAndServiceId(@Param("userId") Long userId,@Param("serviceId") Long serviceId);
+    @Query("""
+        DELETE FROM CartItem c
+        WHERE c.userId = :userId
+        AND c.itemType = :itemType
+        AND c.itemId = :itemId
+    """)
+    void deleteCartItem(
+            @Param("userId") Long userId,
+            @Param("itemType") CartItemType itemType,
+            @Param("itemId") Long itemId
+    );
 
 
 }

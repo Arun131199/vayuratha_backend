@@ -1029,8 +1029,12 @@ public class ProductServiceImpl implements ProductService {
     }
 
     public ProductResponse toProductResponse(ProductEntity p, Long userId) {
-        boolean wishlisted = userId != null && wishlistRepo.existsByUserIdAndServiceEntity_Id(userId, p.getId());
-        boolean inCart = userId != null && cartRepo.existsByUserIdAndServiceId(userId, p.getId());
+        boolean wishlisted = userId != null
+                && wishlistRepo.existsByUserIdAndItemTypeAndItemId(
+                userId, WishlistItemType.PRODUCTS, p.getId());
+        boolean inCart = userId != null
+                && cartRepo.existsByUserIdAndItemTypeAndItemId(
+                userId, CartItemType.PRODUCTS, p.getId());
 
         boolean isNewArrival = p.isNewArrival() && p.getNewArrivalUntil() != null && p.getNewArrivalUntil()
                 .isAfter(LocalDateTime.now());

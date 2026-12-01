@@ -43,5 +43,8 @@ public enum Permission {
     MOBILE_TEST_READ, MOBILE_TEST_WRITE, MOBILE_TEST_UPDATE, MOBILE_TEST_DELETE,
 
     // Dashboard
-    DASHBOARD_VIEW
+    DASHBOARD_VIEW,
+
+    // Notifications
+    NOTIFICATION_READ, NOTIFICATION_SEND,
 }

@@ -26,6 +26,7 @@ public class ExpoPushServiceImpl implements ExpoPushService {
 
     @Value("${expo.push.access-token:}")
     private String accessToken;
+
     public ExpoPushServiceImpl() {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(5000);
@@ -35,6 +36,10 @@ public class ExpoPushServiceImpl implements ExpoPushService {
 
     @Override
     public void sendPushNotification(String pushToken, String title, String body, Object data) {
+        sendPushNotification(pushToken, title, body, null, data);
+    }
+
+    public void sendPushNotification(String pushToken, String title, String body, String imageUrl, Object data) {
         if (pushToken == null || pushToken.isBlank()) {
             return;
         }
@@ -45,16 +50,16 @@ public class ExpoPushServiceImpl implements ExpoPushService {
                     new TransactionSynchronization() {
                         @Override
                         public void afterCommit() {
-                            sendNow(pushToken, title, body, data);
+                            sendNow(pushToken, title, body, imageUrl, data);
                         }
                     }
             );
         } else {
-            sendNow(pushToken, title, body, data);
+            sendNow(pushToken, title, body, imageUrl, data);
         }
     }
 
-    private void sendNow(String pushToken, String title, String body, Object data) {
+    private void sendNow(String pushToken, String title, String body, String imageUrl, Object data) {
         try {
             Map<String, Object> payload = new HashMap<>();
             payload.put("to", pushToken);
@@ -63,7 +68,21 @@ public class ExpoPushServiceImpl implements ExpoPushService {
             payload.put("sound", "default");
             payload.put("priority", "high");
             payload.put("channelId", "default");
-            if (data != null) {payload.put("data", data);}
+            if (data != null) {
+                payload.put("data", data);
+            }
+
+            // Image shown inside the system notification (Android). iOS needs a Notification Service Extension.
+            String image = imageUrl == null ? "" : imageUrl.trim();
+            if (!image.isEmpty()) {
+                if (image.startsWith("https://")) {
+                    payload.put("richContent", Map.of("image", image));
+                    payload.put("mutableContent", true);
+                } else {
+                    log.warn("Push image ignored: the URL must start with https://");
+                }
+            }
+
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.APPLICATION_JSON);
             headers.set("Accept", "application/json");
@@ -82,13 +101,14 @@ public class ExpoPushServiceImpl implements ExpoPushService {
             }
             if (!"ok".equals(ticket.get("status"))) {
                 Object details = ticket.get("details");
-                Object code = details instanceof Map<?, ?> detailMap ? detailMap.get("error"): "unknown";
+                Object code = details instanceof Map<?, ?> detailMap ? detailMap.get("error") : "unknown";
                 log.error("Expo rejected push notification; error code: {}", code);
                 return;
             }
-            log.info("Expo accepted push ticket {} (device delivery not yet confirmed)",ticket.get("id"));
+            log.info("Expo accepted push ticket {} (device delivery not yet confirmed)", ticket.get("id"));
         } catch (Exception error) {
-            log.error("Expo push request failed ({}); verify connectivity and credentials", error.getClass().getSimpleName());
+            log.error("Expo push request failed ({}); verify connectivity and credentials",
+                    error.getClass().getSimpleName());
         }
     }
 }
