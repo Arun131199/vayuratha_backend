@@ -5,14 +5,16 @@ import com.vayurathaEcom.vayuecom.DTO.response.ApiResponseDto;
 import com.vayurathaEcom.vayuecom.DTO.response.WishlistResponseDTO;
 import com.vayurathaEcom.vayuecom.DTO.response.WishlistToggleResponseDTO;
 import com.vayurathaEcom.vayuecom.enitity.*;
+import com.vayurathaEcom.vayuecom.enitity.course.CoursesEntity;
+import com.vayurathaEcom.vayuecom.enitity.services.ServiceEntity;
 import com.vayurathaEcom.vayuecom.enums.WishlistItemType;
 import com.vayurathaEcom.vayuecom.repository.*;
+import com.vayurathaEcom.vayuecom.repository.course.CoursesRepository;
 import com.vayurathaEcom.vayuecom.service.WishlistService;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 

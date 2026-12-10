@@ -8,9 +8,11 @@ import com.vayurathaEcom.vayuecom.DTO.response.ServiceResponseDTO;
 import com.vayurathaEcom.vayuecom.component.FileExportImportService;
 import com.vayurathaEcom.vayuecom.component.imports.GenericImporter;
 import com.vayurathaEcom.vayuecom.component.imports.ImportResult;
-import com.vayurathaEcom.vayuecom.enitity.ServiceEntity;
+import com.vayurathaEcom.vayuecom.enitity.services.ServiceCategory;
+import com.vayurathaEcom.vayuecom.enitity.services.ServiceEntity;
 import com.vayurathaEcom.vayuecom.mapper.ServiceMapper;
 import com.vayurathaEcom.vayuecom.repository.ServiceRepository;
+import com.vayurathaEcom.vayuecom.repository.services.ServiceCategoryRepository;
 import com.vayurathaEcom.vayuecom.service.CloudinaryService;
 import com.vayurathaEcom.vayuecom.service.SerivceServices;
 import com.vayurathaEcom.vayuecom.specification.ServiceSpecification;
@@ -22,6 +24,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import org.springframework.data.domain.Pageable;
@@ -42,6 +45,7 @@ public class ServiceServiceImpl implements SerivceServices {
     private final CloudinaryServiceImpl cloudinaryServiceImpl;
     private static final String FOLDER = "services";
     private final FileExportImportService fileService;
+    private final ServiceCategoryRepository categoryRepository;
 
     private static final Set<String> ALLOWED_SORT_FIELDS = Set.of(
             "createdAt", "updatedAt",
@@ -51,13 +55,16 @@ public class ServiceServiceImpl implements SerivceServices {
     private static final String DEFAULT_PLACEHOLDER_IMAGE ="https://via.placeholder.com/400x300.png?text=No+Image";
 
     @Override
+    @Transactional
     public ApiResponseDto<?> createService(ServiceRequestDTO dto, MultipartFile serviceImage, List<MultipartFile> photos) {
+        ServiceCategory resolvedCategory = resolveCategory(dto);
+
         String imageUrl = null;
-        if (serviceImage != null &&!serviceImage.isEmpty()) {
-            imageUrl =cloudinaryService.uploadFile(serviceImage,FOLDER);
+        if (serviceImage != null && !serviceImage.isEmpty()) {
+            imageUrl = cloudinaryService.uploadFile(serviceImage, FOLDER);
         }
 
-        List<String> photoUrls =cloudinaryService.uploadFiles(photos, FOLDER);
+        List<String> photoUrls = cloudinaryService.uploadFiles(photos, FOLDER);
 
         String serviceId = generateServiceId();
         ServiceEntity entity = ServiceEntity.builder()
@@ -67,13 +74,14 @@ public class ServiceServiceImpl implements SerivceServices {
                 .useCases(dto.getUseCases())
                 .traditionalSpecific(dto.getTraditionalSpecific())
                 .droneSpecific(dto.getDroneSpecific())
-                .category(dto.getCategory())
+                .serviceCategory(resolvedCategory)
+                .category(resolvedCategory != null ? resolvedCategory.getName() : dto.getCategory())
                 .serviceImage(imageUrl)
                 .photos(photoUrls)
                 .build();
 
-        ServiceEntity saved =repository.save(entity);
-        log.info("Service created: {}",saved.getServiceId());
+        ServiceEntity saved = repository.save(entity);
+        log.info("Service created: {}", saved.getServiceId());
 
         return ApiResponseDto.builder()
                 .success(true)
@@ -84,8 +92,9 @@ public class ServiceServiceImpl implements SerivceServices {
     }
 
     @Override
+    @Transactional
     public ApiResponseDto<?> updateService(Long id, ServiceRequestDTO dto, MultipartFile newImage, List<MultipartFile> newPhotos) {
-        ServiceEntity entity =repository.findById(id).orElse(null);
+        ServiceEntity entity = repository.findById(id).orElse(null);
         if (entity == null) {
             return ApiResponseDto.builder()
                     .success(false)
@@ -94,38 +103,28 @@ public class ServiceServiceImpl implements SerivceServices {
                     .build();
         }
 
-        if (newImage != null &&
-                !newImage.isEmpty()) {
+        ServiceCategory resolvedCategory = resolveCategory(dto);
+
+        if (newImage != null && !newImage.isEmpty()) {
             if (entity.getServiceImage() != null) {
-                String oldPublicId =
-                        cloudinaryServiceImpl
-                                .extractPublicId(
-                                        entity.getServiceImage());
-                cloudinaryService
-                        .deleteFile(oldPublicId);
+                String oldPublicId = cloudinaryServiceImpl.extractPublicId(entity.getServiceImage());
+                cloudinaryService.deleteFile(oldPublicId);
             }
 
-            String newUrl = cloudinaryService
-                    .uploadFile(newImage, FOLDER);
+            String newUrl = cloudinaryService.uploadFile(newImage, FOLDER);
             entity.setServiceImage(newUrl);
         }
 
-        if (newPhotos != null &&
-                !newPhotos.isEmpty()) {
+        if (newPhotos != null && !newPhotos.isEmpty()) {
             if (entity.getPhotos() != null) {
-                List<String> oldIds =
-                        entity.getPhotos().stream()
-                                .map(cloudinaryServiceImpl
-                                        ::extractPublicId)
-                                .filter(p -> p != null)
-                                .toList();
-                cloudinaryService
-                        .deleteFiles(oldIds);
+                List<String> oldIds = entity.getPhotos().stream()
+                        .map(cloudinaryServiceImpl::extractPublicId)
+                        .filter(Objects::nonNull)
+                        .toList();
+                cloudinaryService.deleteFiles(oldIds);
             }
 
-            List<String> newUrls =
-                    cloudinaryService
-                            .uploadFiles(newPhotos, FOLDER);
+            List<String> newUrls = cloudinaryService.uploadFiles(newPhotos, FOLDER);
             entity.setPhotos(newUrls);
         }
 
@@ -134,7 +133,8 @@ public class ServiceServiceImpl implements SerivceServices {
         entity.setUseCases(dto.getUseCases());
         entity.setTraditionalSpecific(dto.getTraditionalSpecific());
         entity.setDroneSpecific(dto.getDroneSpecific());
-        entity.setCategory(dto.getCategory());
+        entity.setServiceCategory(resolvedCategory);
+        entity.setCategory(resolvedCategory != null ? resolvedCategory.getName() : dto.getCategory());
 
         repository.save(entity);
         return ApiResponseDto.builder()
@@ -143,6 +143,17 @@ public class ServiceServiceImpl implements SerivceServices {
                 .message("Service updated successfully")
                 .data(entity)
                 .build();
+    }
+
+    private ServiceCategory resolveCategory(ServiceRequestDTO dto) {
+        if (dto.getCategoryId() != null) {
+            return categoryRepository.findById(dto.getCategoryId())
+                    .orElseThrow(() -> new IllegalArgumentException("Selected service category not found"));
+        }
+        if (dto.getCategory() != null && !dto.getCategory().isBlank()) {
+            return categoryRepository.findByNameIgnoreCase(dto.getCategory().trim()).orElse(null);
+        }
+        return null;
     }
 
     @Override
@@ -186,12 +197,11 @@ public class ServiceServiceImpl implements SerivceServices {
                         .message("Service found")
                         .data(s)
                         .build())
-                .orElseGet(() ->
-                        ApiResponseDto.builder()
-                                .success(false)
-                                .statusCode(404)
-                                .message("Service not found")
-                                .build());
+                .orElseGet(() -> ApiResponseDto.builder()
+                        .success(false)
+                        .statusCode(404)
+                        .message("Service not found")
+                        .build());
     }
 
     private String generateServiceId() {
@@ -201,9 +211,9 @@ public class ServiceServiceImpl implements SerivceServices {
 
     @Override
     public ApiResponseDto<?> searchServices(ServiceSearchRequest request) {
-        Pageable pageable=buildPageable(request);
-        Page<ServiceEntity> page=repository.findAll(ServiceSpecification.search(request),pageable);
-        if(page.isEmpty()){
+        Pageable pageable = buildPageable(request);
+        Page<ServiceEntity> page = repository.findAll(ServiceSpecification.search(request), pageable);
+        if (page.isEmpty()) {
             return ApiResponseDto.builder()
                     .success(false)
                     .statusCode(404)
@@ -212,8 +222,8 @@ public class ServiceServiceImpl implements SerivceServices {
                     .build();
         }
 
-        PageResponse<ServiceResponseDTO> response=PageResponse.<ServiceResponseDTO>builder().
-                content(page.getContent().stream()
+        PageResponse<ServiceResponseDTO> response = PageResponse.<ServiceResponseDTO>builder()
+                .content(page.getContent().stream()
                         .map(ServiceMapper::toResponse).toList())
                 .page(page.getNumber())
                 .size(page.getSize())
@@ -233,22 +243,22 @@ public class ServiceServiceImpl implements SerivceServices {
 
     @Override
     public ByteArrayInputStream exportServices(ServiceSearchRequest request) {
-        if(request.getExportType()==null){
+        if (request.getExportType() == null) {
             throw new RuntimeException("Export type is required please select one (Excel,Pdf,Csv");
         }
 
         List<ServiceEntity> data;
-        if(request.getServiceIds()!=null && !request.getServiceIds().isEmpty()){
-            data=repository.findByServiceIdIn(request.getServiceIds());
-        }else {
-            data=repository.findAll(ServiceSpecification.search(request));
+        if (request.getServiceIds() != null && !request.getServiceIds().isEmpty()) {
+            data = repository.findByServiceIdIn(request.getServiceIds());
+        } else {
+            data = repository.findAll(ServiceSpecification.search(request));
         }
 
-        if(data.isEmpty()){
+        if (data.isEmpty()) {
             throw new RuntimeException("No service found to export");
         }
 
-        log.info("Exporting {} services as {}",data.size(),request.getServiceIds());
+        log.info("Exporting {} services as {}", data.size(), request.getServiceIds());
 
         return fileService.export(
                 data,
@@ -295,8 +305,7 @@ public class ServiceServiceImpl implements SerivceServices {
     public ApiResponseDto<?> restoreService(Long id) {
         ServiceEntity entity = repository.findById(id).orElse(null);
         if (entity == null) {
-            return ApiResponseDto
-                    .builder()
+            return ApiResponseDto.builder()
                     .success(false)
                     .statusCode(404)
                     .message("Service not found")
@@ -369,29 +378,26 @@ public class ServiceServiceImpl implements SerivceServices {
         Sort.Direction direction;
         try {
             direction = Sort.Direction.fromString(
-                    Optional.ofNullable(
-                                    request.getSortDirection())
-                            .orElse("DESC"));
+                    Optional.ofNullable(request.getSortDirection()).orElse("DESC"));
         } catch (Exception e) {
             direction = Sort.Direction.DESC;
         }
 
-        return PageRequest.of(page,size,Sort.by(direction,sortBy));
+        return PageRequest.of(page, size, Sort.by(direction, sortBy));
     }
 
     @Override
     public ImportResult<ServiceEntity> importServices(MultipartFile file) {
-
         GenericImporter.RowMapper<ServiceEntity> mapper = new GenericImporter.RowMapper<>() {
             @Override
             public ServiceEntity mapExcelRow(Row row, int rowNum) throws Exception {
                 return parseRow(rowNum,
-                        getCellStr(row, 0), // Service Name
-                        getCellStr(row, 1), // Category
-                        getCellStr(row, 2), // About Service
-                        getCellStr(row, 3), // Use Cases
-                        getCellStr(row, 4), // Traditional Specific
-                        getCellStr(row, 5)  // Drone Specific
+                        getCellStr(row, 0),
+                        getCellStr(row, 1),
+                        getCellStr(row, 2),
+                        getCellStr(row, 3),
+                        getCellStr(row, 4),
+                        getCellStr(row, 5)
                 );
             }
 
@@ -451,9 +457,14 @@ public class ServiceServiceImpl implements SerivceServices {
             throw new RuntimeException("About Service is required");
         }
 
+        ServiceCategory matchedCategory = (category != null && !category.isBlank())
+                ? categoryRepository.findByNameIgnoreCase(category.trim()).orElse(null)
+                : null;
+
         return ServiceEntity.builder()
                 .serviceName(serviceName)
-                .category(category == null || category.isBlank() ? null : category)
+                .serviceCategory(matchedCategory)
+                .category(matchedCategory != null ? matchedCategory.getName() : (category == null || category.isBlank() ? null : category))
                 .aboutService(aboutService)
                 .useCases(splitList(useCases))
                 .traditionalSpecific(splitList(traditionalSpecific))

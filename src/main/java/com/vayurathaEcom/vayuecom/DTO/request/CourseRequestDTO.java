@@ -1,7 +1,7 @@
 package com.vayurathaEcom.vayuecom.DTO.request;
 
 
-import com.vayurathaEcom.vayuecom.enitity.CourseSchedule;
+import com.vayurathaEcom.vayuecom.enitity.course.CourseSchedule;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
@@ -49,4 +49,5 @@ public class CourseRequestDTO {
 
     private String instructor;
     private Integer maxStudents;
+    private Long categoryId;
 }

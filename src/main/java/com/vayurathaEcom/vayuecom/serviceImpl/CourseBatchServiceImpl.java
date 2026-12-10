@@ -7,18 +7,19 @@ import com.vayurathaEcom.vayuecom.DTO.request.CourseBatchRequests;
 import com.vayurathaEcom.vayuecom.DTO.response.ApiResponseDto;
 import com.vayurathaEcom.vayuecom.DTO.response.CourseBatchResponses;
 import com.vayurathaEcom.vayuecom.enitity.CourseBatchSlot;
-import com.vayurathaEcom.vayuecom.enitity.CourseEnrollment;
-import com.vayurathaEcom.vayuecom.enitity.CoursesEntity;
+import com.vayurathaEcom.vayuecom.enitity.course.CourseEnrollment;
+import com.vayurathaEcom.vayuecom.enitity.course.CoursesEntity;
 import com.vayurathaEcom.vayuecom.enums.EnrollmentStatus;
 import com.vayurathaEcom.vayuecom.enums.PaymentStatus;
 import com.vayurathaEcom.vayuecom.enums.SlotStatus;
-import com.vayurathaEcom.vayuecom.repository.CourseBatchSlotRepository;
-import com.vayurathaEcom.vayuecom.repository.CourseEnrollmentRepository;
-import com.vayurathaEcom.vayuecom.repository.CoursesRepository;
+import com.vayurathaEcom.vayuecom.repository.course.CourseBatchSlotRepository;
+import com.vayurathaEcom.vayuecom.repository.course.CourseEnrollmentRepository;
+import com.vayurathaEcom.vayuecom.repository.course.CoursesRepository;
 import com.vayurathaEcom.vayuecom.repository.UserRepository;
-import com.vayurathaEcom.vayuecom.service.CourseBatchService;
-import com.vayurathaEcom.vayuecom.service.CourseService;
+import com.vayurathaEcom.vayuecom.service.course.CourseBatchService;
+import com.vayurathaEcom.vayuecom.service.course.CourseService;
 import com.vayurathaEcom.vayuecom.service.EmailService;
+import com.vayurathaEcom.vayuecom.service.mobiletest.ScoreCouponServiceImpl;
 import com.vayurathaEcom.vayuecom.util.EmailTemplates;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -70,6 +71,7 @@ public class CourseBatchServiceImpl implements CourseBatchService {
     private final RazorpayClient razorpayClient;
     private final EmailService emailService;
     private final CourseService courseService;
+    private final ScoreCouponServiceImpl scoreCouponService;
 
     @Value("${course.slot-hold-minutes:15}")
     private long holdMinutes;
@@ -79,7 +81,6 @@ public class CourseBatchServiceImpl implements CourseBatchService {
 
     @Value("${razorpay.key-secret:${RAZORPAY_KEY_SECRET:}}")
     private String razorpayKeySecret;
-
 
     @Override
     @Transactional(readOnly = true)
@@ -168,6 +169,7 @@ public class CourseBatchServiceImpl implements CourseBatchService {
                                     )
                             )
                             .startDate(date)
+                            .batchDate(date)
                             .maxStudents(request.getMaxStudents())
                             .bookedStudents(0)
                             .status(SlotStatus.AVAILABLE)
@@ -183,7 +185,6 @@ public class CourseBatchServiceImpl implements CourseBatchService {
 
             date = date.plusDays(1);
         }
-
 
         for (YearMonth month : affectedMonths) {
             renumberBatchNamesForMonth(course.getId(), month);
@@ -205,15 +206,15 @@ public class CourseBatchServiceImpl implements CourseBatchService {
 
     private void renumberBatchNamesForMonth(Long courseId, YearMonth month) {
         List<CourseBatchSlot> slots = slotRepository
-                        .findByCourse_IdAndStartDateBetweenOrderByStartDateAsc(
-                                courseId,
-                                month.atDay(1),
-                                month.atEndOfMonth()
-                        );
+                .findByCourse_IdAndStartDateBetweenOrderByStartDateAsc(
+                        courseId,
+                        month.atDay(1),
+                        month.atEndOfMonth()
+                );
 
         String monthLabel = month.getMonth().getDisplayName(
-                        TextStyle.SHORT,
-                        Locale.ENGLISH
+                TextStyle.SHORT,
+                Locale.ENGLISH
         );
 
         for (int i = 0; i < slots.size(); i++) {
@@ -258,6 +259,7 @@ public class CourseBatchServiceImpl implements CourseBatchService {
                                 )
                         )
                         .startDate(date)
+                        .batchDate(date)
                         .maxStudents(request.getMaxStudents())
                         .bookedStudents(0)
                         .status(SlotStatus.AVAILABLE)
@@ -398,7 +400,6 @@ public class CourseBatchServiceImpl implements CourseBatchService {
 
         releaseSeat(enrollment);
 
-        // Paid students go back to "waiting for a batch", unpaid ones to "payment pending"
         enrollment.setStatus(enrollment.getPaymentStatus() == PaymentStatus.SUCCESS
                 ? EnrollmentStatus.PAYMENT_APPROVED
                 : EnrollmentStatus.PAYMENT_PENDING);
@@ -450,12 +451,10 @@ public class CourseBatchServiceImpl implements CourseBatchService {
         boolean paid = enrollment.getPaymentStatus() == PaymentStatus.SUCCESS;
         CourseBatchSlot current = enrollment.getBatchSlot();
 
-        // Seat already confirmed (paid, or added by the admin): nothing to change from the app
         if (current != null && enrollment.getSlotReservedAt() == null) {
             return error(400, "Batch is already selected");
         }
 
-        // Same batch again (e.g. "Pay now" after a cancelled payment): just extend the hold
         if (current != null && current.getId().equals(slotId)) {
             enrollment.setSlotReservedAt(nowIst());
             enrollRepository.save(enrollment);
@@ -487,9 +486,19 @@ public class CourseBatchServiceImpl implements CourseBatchService {
         return success(200, message, reserveResponse(enrollment, slotId, !paid));
     }
 
+    @Transactional
+    @Override
+    public ApiResponseDto<?> createPaymentOrder(String enrollmentId) {
+        return createOrderInternal(enrollmentId, null);
+    }
+
     @Override
     @Transactional
-    public ApiResponseDto<?> createPaymentOrder(String enrollmentId) {
+    public ApiResponseDto<?> createPaymentOrder(String enrollmentId, String couponCode) {
+        return createOrderInternal(enrollmentId, couponCode);
+    }
+
+    private ApiResponseDto<?> createOrderInternal(String enrollmentId, String couponCode) {
         CourseEnrollment enrollment = enrollRepository.findByEnrollmentIdForUpdate(enrollmentId).orElse(null);
         if (enrollment == null) {
             return error(404, "Course enrollment not found");
@@ -503,7 +512,6 @@ public class CourseBatchServiceImpl implements CourseBatchService {
         if (isClosed(enrollment.getStatus())) {
             return error(400, "This enrollment is closed");
         }
-        // Batch first, payment second
         if (enrollment.getBatchSlot() == null) {
             return error(400, "Please select a batch before payment");
         }
@@ -518,8 +526,27 @@ public class CourseBatchServiceImpl implements CourseBatchService {
             return error(500, "Payment configuration error");
         }
 
+        BigDecimal payablePrice = price;
+        String normalizedCoupon = (couponCode != null && !couponCode.isBlank())
+                ? couponCode.trim()
+                : null;
+
+        if (normalizedCoupon != null && enrollment.getUserId() != null) {
+            try {
+                var couponInfo = scoreCouponService.validate(enrollment.getUserId(), normalizedCoupon);
+                int discountPercent = couponInfo.discountPercent();
+                BigDecimal discountAmount = price
+                        .multiply(BigDecimal.valueOf(discountPercent))
+                        .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
+                payablePrice = price.subtract(discountAmount).max(BigDecimal.ZERO);
+            } catch (org.springframework.web.server.ResponseStatusException ex) {
+                int code = ex.getStatusCode().value();
+                return error(code, ex.getReason() != null ? ex.getReason() : "Invalid coupon");
+            }
+        }
+
         try {
-            long amountInPaise = price
+            long amountInPaise = payablePrice
                     .setScale(2, RoundingMode.HALF_UP)
                     .movePointRight(2)
                     .longValueExact();
@@ -537,7 +564,6 @@ public class CourseBatchServiceImpl implements CourseBatchService {
                 enrollment.setStatus(EnrollmentStatus.PAYMENT_PENDING);
             }
 
-            // User is about to pay: give the held seat a fresh time window
             if (enrollment.getSlotReservedAt() != null) {
                 enrollment.setSlotReservedAt(nowIst());
             }
@@ -562,7 +588,6 @@ public class CourseBatchServiceImpl implements CourseBatchService {
     @Override
     @Transactional
     public ApiResponseDto<?> verifyPayment(CourseBatchRequests.VerifyPayment request) {
-        // Row lock: payment and the seat-hold clean-up job can never change this enrollment at the same time
         CourseEnrollment enrollment = enrollRepository.findByEnrollmentIdForUpdate(request.getEnrollmentId()).orElse(null);
         if (enrollment == null) {
             return error(404, "Course enrollment not found");
@@ -571,7 +596,6 @@ public class CourseBatchServiceImpl implements CourseBatchService {
             return error(403, "This enrollment does not belong to you");
         }
 
-        // Verify called twice (network retry): answer again, never count the payment twice
         if (enrollment.getPaymentStatus() == PaymentStatus.SUCCESS) {
             return success(200, "Payment already verified", verifiedResponse(enrollment));
         }
@@ -600,6 +624,15 @@ public class CourseBatchServiceImpl implements CourseBatchService {
         } catch (Exception e) {
             log.error("Course payment verification error for {}", enrollment.getEnrollmentId(), e);
             return error(500, "Unable to verify payment");
+        }
+
+        String couponToConsume = request.getCouponCode();
+        if (couponToConsume != null && !couponToConsume.isBlank() && enrollment.getUserId() != null) {
+            try {
+                scoreCouponService.consume(enrollment.getUserId(), couponToConsume.trim());
+            } catch (Exception ex) {
+                log.warn("Coupon consume warning for {} ({}): {}", enrollment.getEnrollmentId(), couponToConsume, ex.getMessage());
+            }
         }
 
         enrollment.setPaymentId(request.getRazorpayPaymentId());
@@ -647,7 +680,6 @@ public class CourseBatchServiceImpl implements CourseBatchService {
             return false;
         }
 
-        // Re-check under the lock: the student may have paid a moment ago
         if (enrollment.getPaymentStatus() == PaymentStatus.SUCCESS) {
             return false;
         }
@@ -661,7 +693,6 @@ public class CourseBatchServiceImpl implements CourseBatchService {
         log.info("Course seat hold expired and released for {}", enrollment.getEnrollmentId());
         return true;
     }
-
 
     private static class SeatResult {
         final boolean ok;
@@ -692,7 +723,6 @@ public class CourseBatchServiceImpl implements CourseBatchService {
         CourseBatchSlot target;
         CourseBatchSlot old = null;
 
-        // Always lock in ascending id order so two moves can never deadlock
         if (currentId != null && currentId < targetId) {
             old = slotRepository.findSlotForUpdate(currentId).orElse(null);
             target = slotRepository.findSlotForUpdate(targetId).orElse(null);
@@ -707,7 +737,6 @@ public class CourseBatchServiceImpl implements CourseBatchService {
             return SeatResult.fail(404, "Batch not found");
         }
 
-        // A batch can only be used by students of its own course
         if (!target.getCourse().getId().equals(enrollment.getCourse().getId())) {
             return SeatResult.fail(400, "This batch belongs to a different course");
         }
@@ -759,7 +788,6 @@ public class CourseBatchServiceImpl implements CourseBatchService {
                 : SlotStatus.AVAILABLE);
     }
 
-    // Paid + batch confirmed: create the Student record and send the welcome mail
     private void onEnrollmentConfirmed(CourseEnrollment enrollment) {
         try {
             courseService.createStudentFromCourseEnrollment(enrollment);
@@ -778,7 +806,6 @@ public class CourseBatchServiceImpl implements CourseBatchService {
         }
     }
 
-    // The logged-in app user may only touch his own enrollment (admins with update permission can touch any)
     private boolean canAccess(CourseEnrollment enrollment) {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth == null || !auth.isAuthenticated()) {
@@ -799,10 +826,6 @@ public class CourseBatchServiceImpl implements CourseBatchService {
                 .orElseGet(() -> email.equalsIgnoreCase(enrollment.getEmail()));
     }
 
-    // =====================================================================
-    // Misc helpers
-    // =====================================================================
-
     private LocalDate today() {
         return LocalDate.now(IST);
     }
@@ -815,7 +838,6 @@ public class CourseBatchServiceImpl implements CourseBatchService {
         return nowIst().minusMinutes(holdMinutes);
     }
 
-    // Oct 01, Oct 02 ... (numbered per course, per month, by start date)
     private Map<Long, String> namesFor(Collection<CourseBatchSlot> slots) {
         Map<Long, String> names = new HashMap<>();
         Set<String> done = new HashSet<>();

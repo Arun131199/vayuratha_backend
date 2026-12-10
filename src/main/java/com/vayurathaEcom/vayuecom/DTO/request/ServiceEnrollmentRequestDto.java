@@ -1,14 +1,11 @@
 package com.vayurathaEcom.vayuecom.DTO.request;
 
-import com.vayurathaEcom.vayuecom.enums.EnrollmentStatus;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
-
-import java.time.LocalDateTime;
 
 @Data
 @AllArgsConstructor
@@ -19,7 +16,11 @@ public class ServiceEnrollmentRequestDto {
     @NotBlank(message = "Name is required")
     private String fullName;
 
-    @NotBlank(message = "Service name is required")
+    @NotNull(message = "Package selection is required")
+    private Long packageId;
+
+    private Long serviceId;
+
     private String serviceName;
 
     @NotBlank(message = "Email is required")
@@ -40,4 +41,7 @@ public class ServiceEnrollmentRequestDto {
     @NotBlank(message = "Additional Notes is required")
     private String additionalNotes;
 
+    private String paymentReference;
+    private Double siteLat;
+    private Double siteLng;
 }

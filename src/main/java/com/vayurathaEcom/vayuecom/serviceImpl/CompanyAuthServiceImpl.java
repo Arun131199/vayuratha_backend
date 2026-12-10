@@ -18,6 +18,7 @@ import com.vayurathaEcom.vayuecom.security.JwtUtils;
 import com.vayurathaEcom.vayuecom.service.CompanyAuthService;
 import com.vayurathaEcom.vayuecom.service.OtpService;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.NonNull;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -126,9 +127,13 @@ public class CompanyAuthServiceImpl implements CompanyAuthService {
                 .build();
         loginSessionRepository.save(session);
 
-        Set<Permission> effectivePermissions = (user.getCustomPermissions() != null && !user.getCustomPermissions().isEmpty())
-                ? user.getCustomPermissions()
-                : user.getRole().getPermissions();
+        Set<Permission> effectivePermissions = new java.util.LinkedHashSet<>();
+        if (user.getRole() != null && user.getRole().getPermissions() != null) {
+            effectivePermissions.addAll(user.getRole().getPermissions());
+        }
+        if (user.getCustomPermissions() != null && !user.getCustomPermissions().isEmpty()) {
+            effectivePermissions.addAll(user.getCustomPermissions());
+        }
 
         String token = jwtUtils.generateCompanyToken(user.getEmail(), user.getId(), user.getRole().getName(), effectivePermissions);
 
@@ -380,37 +385,16 @@ public class CompanyAuthServiceImpl implements CompanyAuthService {
     private CompanyUserResponseDto toCompanyUserResponse(CompanyUser user) {
         List<CompanyUserResponseDto.ModulePermissionDto> permissions = new java.util.ArrayList<>();
 
-        Set<Permission> effectivePermissions = (user.getCustomPermissions() != null && !user.getCustomPermissions().isEmpty())
-                ? user.getCustomPermissions()
-                : (user.getRole() != null ? user.getRole().getPermissions() : java.util.Set.of());
+        Set<Permission> effectivePermissions = new java.util.LinkedHashSet<>();
+        if (user.getRole() != null && user.getRole().getPermissions() != null) {
+            effectivePermissions.addAll(user.getRole().getPermissions());
+        }
+        if (user.getCustomPermissions() != null && !user.getCustomPermissions().isEmpty()) {
+            effectivePermissions.addAll(user.getCustomPermissions());
+        }
 
         if (!effectivePermissions.isEmpty()) {
-            Map<String, CompanyUserResponseDto.ModulePermissionDto> moduleMap = new LinkedHashMap<>();
-
-            for (Permission perm : effectivePermissions) {
-                String[] parts = perm.name().split("_");
-                String action = parts[parts.length - 1]; // last segment: READ, WRITE, UPDATE, DELETE, IMPORT, EXPORT
-                String module = perm.name().substring(0, perm.name().length() - action.length() - 1); // everything before last _ACTION
-
-                CompanyUserResponseDto.ModulePermissionDto dto = moduleMap.computeIfAbsent(module, m ->
-                        CompanyUserResponseDto.ModulePermissionDto.builder()
-                                .module(m)
-                                .canCreate(false)
-                                .canRead(false)
-                                .canDelete(false)
-                                .canImport(false)
-                                .canExport(false)
-                                .build());
-
-                switch (action) {
-                    case "WRITE" -> dto.setCanCreate(true);
-                    case "READ" -> dto.setCanRead(true);
-                    case "UPDATE" -> dto.setCanCreate(true);
-                    case "DELETE" -> dto.setCanDelete(true);
-                    case "IMPORT" -> dto.setCanImport(true);
-                    case "EXPORT" -> dto.setCanExport(true);
-                }
-            }
+            Map<String, CompanyUserResponseDto.ModulePermissionDto> moduleMap = getStringModulePermissionDtoMap(effectivePermissions);
 
             permissions.addAll(moduleMap.values());
         }
@@ -426,5 +410,35 @@ public class CompanyAuthServiceImpl implements CompanyAuthService {
                 .permissions(permissions)
                 .isOnline(Boolean.TRUE.equals(user.getIsOnline()))
                 .build();
+    }
+
+    private static @NonNull Map<String, CompanyUserResponseDto.ModulePermissionDto> getStringModulePermissionDtoMap(Set<Permission> effectivePermissions) {
+        Map<String, CompanyUserResponseDto.ModulePermissionDto> moduleMap = new LinkedHashMap<>();
+
+        for (Permission perm : effectivePermissions) {
+            String[] parts = perm.name().split("_");
+            String action = parts[parts.length - 1]; // last segment: READ, WRITE, UPDATE, DELETE, IMPORT, EXPORT
+            String module = perm.name().substring(0, perm.name().length() - action.length() - 1); // everything before last _ACTION
+
+            CompanyUserResponseDto.ModulePermissionDto dto = moduleMap.computeIfAbsent(module, m ->
+                    CompanyUserResponseDto.ModulePermissionDto.builder()
+                            .module(m)
+                            .canCreate(false)
+                            .canRead(false)
+                            .canDelete(false)
+                            .canImport(false)
+                            .canExport(false)
+                            .build());
+
+            switch (action) {
+                case "WRITE" -> dto.setCanCreate(true);
+                case "READ" -> dto.setCanRead(true);
+                case "UPDATE" -> dto.setCanCreate(true);
+                case "DELETE" -> dto.setCanDelete(true);
+                case "IMPORT" -> dto.setCanImport(true);
+                case "EXPORT" -> dto.setCanExport(true);
+            }
+        }
+        return moduleMap;
     }
 }

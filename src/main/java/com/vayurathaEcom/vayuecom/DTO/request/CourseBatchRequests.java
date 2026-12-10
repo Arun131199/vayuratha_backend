@@ -88,5 +88,7 @@ public final class CourseBatchRequests {
 
         @NotBlank(message = "Razorpay signature is required")
         private String razorpaySignature;
+
+        private String couponCode;
     }
 }

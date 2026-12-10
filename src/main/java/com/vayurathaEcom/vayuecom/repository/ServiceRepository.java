@@ -1,6 +1,6 @@
 package com.vayurathaEcom.vayuecom.repository;
 
-import com.vayurathaEcom.vayuecom.enitity.ServiceEntity;
+import com.vayurathaEcom.vayuecom.enitity.services.ServiceEntity;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -29,4 +29,7 @@ public interface ServiceRepository extends JpaRepository<ServiceEntity,Long> , J
             "LOWER(s.serviceName) LIKE LOWER(CONCAT('%', :query, '%')) OR " +
             "LOWER(s.category) LIKE LOWER(CONCAT('%', :query, '%'))")
     List<ServiceEntity> searchByNameOrCategory(@Param("query") String query);
+
+    List<ServiceEntity> findByServiceCategory_IdAndActiveTrue(Long categoryId);
+    long countByServiceCategory_IdAndActiveTrue(Long categoryId);
 }

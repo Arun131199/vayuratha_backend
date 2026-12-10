@@ -1,12 +1,10 @@
 package com.vayurathaEcom.vayuecom.controller;
 
-import com.vayurathaEcom.vayuecom.DTO.request.CourseEnrollmentRequestDTO;
-import com.vayurathaEcom.vayuecom.DTO.request.CourseReorderRequest;
-import com.vayurathaEcom.vayuecom.DTO.request.CourseRequestDTO;
-import com.vayurathaEcom.vayuecom.DTO.request.UpdateProgressRequest;
+import com.vayurathaEcom.vayuecom.DTO.request.*;
 import com.vayurathaEcom.vayuecom.DTO.response.ApiResponseDto;
-import com.vayurathaEcom.vayuecom.service.CourseService;
-import com.vayurathaEcom.vayuecom.serviceImpl.CourseServiceImpl;
+import com.vayurathaEcom.vayuecom.enitity.course.CoursesEntity;
+import com.vayurathaEcom.vayuecom.service.course.CourseService;
+import com.vayurathaEcom.vayuecom.serviceImpl.CourseCategoryServiceImpl;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -29,6 +27,7 @@ public class CourseController {
     private final CourseService courseService;
     private final ObjectMapper objectMapper;
     private final com.vayurathaEcom.vayuecom.component.FileExportImportService fileService;
+    private final CourseCategoryServiceImpl courseCategoryService;
 
 
     // POST /api/courses
@@ -131,7 +130,7 @@ public class CourseController {
 
     @PostMapping(value = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ApiResponseDto<?>> importFile(@RequestParam("file") MultipartFile file) {
-        com.vayurathaEcom.vayuecom.component.imports.ImportResult<com.vayurathaEcom.vayuecom.enitity.CoursesEntity> result =
+        com.vayurathaEcom.vayuecom.component.imports.ImportResult<CoursesEntity> result =
                 courseService.importCourses(file);
 
         return ResponseEntity.ok(
@@ -267,6 +266,59 @@ public class CourseController {
         return ResponseEntity
                 .status(status != null ? status : HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(response);
+    }
+
+    @PostMapping(value = "/categories", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ApiResponseDto<?>> createCategory(
+            @RequestPart("data") String dataJson,
+            @RequestPart(value = "icon", required = false) MultipartFile icon
+    ) {
+        CourseCategoryRequestDTO dto = parseDto(dataJson, CourseCategoryRequestDTO.class);
+        ApiResponseDto<?> res = courseCategoryService.createCategory(dto, icon);
+        return ResponseEntity.status(res.getStatusCode()).body(res);
+    }
+
+    @PutMapping(value = "/categories/{id}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ApiResponseDto<?>> updateCategory(
+            @PathVariable Long id,
+            @RequestPart("data") String dataJson,
+            @RequestPart(value = "icon", required = false) MultipartFile icon
+    ) {
+        CourseCategoryRequestDTO dto = parseDto(dataJson, CourseCategoryRequestDTO.class);
+        ApiResponseDto<?> res = courseCategoryService.updateCategory(id, dto, icon);
+        return ResponseEntity.status(res.getStatusCode()).body(res);
+    }
+
+    @DeleteMapping("/categories/{id}")
+    public ResponseEntity<ApiResponseDto<?>> deleteCategory(@PathVariable Long id) {
+        ApiResponseDto<?> res = courseCategoryService.deleteCategory(id);
+        return ResponseEntity.status(res.getStatusCode()).body(res);
+    }
+
+    @GetMapping("/categories")
+    public ResponseEntity<ApiResponseDto<?>> getAllCategories(
+            @RequestParam(defaultValue = "false") boolean includeCourses,
+            @RequestParam(required = false) Long userId
+    ) {
+        return ResponseEntity.ok(courseCategoryService.getAllCategories(includeCourses, userId));
+    }
+
+    @GetMapping("/categories/{id}")
+    public ResponseEntity<ApiResponseDto<?>> getCategoryById(
+            @PathVariable Long id,
+            @RequestParam(required = false) Long userId
+    ) {
+        ApiResponseDto<?> res = courseCategoryService.getCategoryById(id, userId);
+        return ResponseEntity.status(res.getStatusCode()).body(res);
+    }
+
+    @GetMapping("/categories/{categoryId}/courses")
+    public ResponseEntity<ApiResponseDto<?>> getCoursesByCategory(
+            @PathVariable Long categoryId,
+            @RequestParam(required = false) Long userId
+    ) {
+        ApiResponseDto<?> res = courseCategoryService.getCoursesByCategory(categoryId, userId);
+        return ResponseEntity.status(res.getStatusCode()).body(res);
     }
 
 

@@ -4,7 +4,7 @@ import com.vayurathaEcom.vayuecom.DTO.request.ServiceRequestDTO;
 import com.vayurathaEcom.vayuecom.DTO.request.ServiceSearchRequest;
 import com.vayurathaEcom.vayuecom.DTO.response.ApiResponseDto;
 import com.vayurathaEcom.vayuecom.component.imports.ImportResult;
-import com.vayurathaEcom.vayuecom.enitity.ServiceEntity;
+import com.vayurathaEcom.vayuecom.enitity.services.ServiceEntity;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.ByteArrayInputStream;

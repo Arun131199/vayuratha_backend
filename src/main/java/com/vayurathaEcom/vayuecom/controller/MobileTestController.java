@@ -60,6 +60,8 @@ public class MobileTestController {
         return respond("Coupons fetched", couponService.myCoupons(currentUser.id()));
     }
 
+
+
     @GetMapping("/coupons/validate")
     public ResponseEntity<ApiResponseDto<?>> validate(@RequestParam String code) {
         return respond("Coupon valid", couponService.validate(currentUser.id(), code));

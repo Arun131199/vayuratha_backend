@@ -1,0 +1,121 @@
+package com.vayurathaEcom.vayuecom.DTO.pilot;
+
+import com.vayurathaEcom.vayuecom.enums.pilots.*;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.List;
+
+public final class PilotAppDtos {
+    private PilotAppDtos() {}
+    public record SendOtpRequest(String mobile, PilotOtpPurpose purpose, String fullName, String city) {}
+
+    public record VerifyOtpRequest(String mobile, PilotOtpPurpose purpose, String otp) {}
+
+    public record AuthResponse(String accessToken, PilotMe pilot) {}
+
+    public record EmailRequest(String email) {}
+
+    public record SpecialitiesRequest(List<Long> serviceIds) {}
+
+    public record ProfileUpdateRequest(String fullName, String city, String area, String address,
+                                       Integer experienceYears, String licenseNumber, String droneModel,
+                                       String bio, Integer serviceRadiusKm) {}
+
+    public record LocationRequest(Double lat, Double lng, String area, Boolean online) {}
+
+    public record ServiceOption(Long id, String serviceId, String serviceName, String description,
+                                String serviceImage, String category) {}
+
+    public record SpecialityItem(Long id, String serviceName, String serviceImage) {}
+
+    public record DocumentItem(PilotDocumentType type, boolean uploaded, String fileName,
+                               String contentType, LocalDateTime uploadedAt, String viewUrl) {}
+
+    public record TrainingSessionItem(Long id, String title, String description, LocalDateTime startsAt,
+                                      String venue, BigDecimal fee, Integer seatsLeft) {}
+
+    public record TrainingSummary(PilotTrainingStatus status, TrainingSessionItem session,
+                                  BigDecimal amountPaid, LocalDateTime paidAt,
+                                  LocalDateTime completedAt, Integer assessmentScore) {}
+
+    public record TrainingOverview(TrainingSummary current, List<TrainingSessionItem> availableSessions) {}
+
+    public record BookTrainingRequest(Long sessionId) {}
+
+    public record PaymentLinkResponse(String paymentUrl, PilotTrainingStatus status) {}
+
+    public record PilotMe(
+            Long id, String fullName, String mobile, String email, Boolean emailVerified,
+            String city, String area, String address, String profileImage,
+            Integer experienceYears, String licenseNumber, String droneModel, String bio,
+            Integer serviceRadiusKm, Double lat, Double lng,
+            PilotStatus status, String adminNote,
+            PilotKycStatus kycStatus, String kycNote,
+            Boolean online, Double rating, Integer ratingCount, Integer completedJobs,
+            List<SpecialityItem> specialities,
+            int documentsUploaded, int documentsRequired,
+            TrainingSummary training,
+            String nextStep
+    ) {}
+
+    public record JobCard(
+            Long id, String jobCode, String serviceName, String packageName,
+            String bookingDate, String slotTime,
+            String areaPreview, Double distanceKm, BigDecimal payout,
+            PilotJobStatus jobStatus
+    ) {}
+
+    public record JobDetail(
+            Long id, String jobCode, String serviceName, String packageName,
+            String bookingDate, String slotTime,
+            String customerName, String customerPhone, String address, String notes,
+            Double siteLat, Double siteLng, Double distanceKm,
+            BigDecimal payout, PilotJobStatus jobStatus,
+            LocalDateTime assignedAt, LocalDateTime arrivedAt,
+            LocalDateTime startedAt, LocalDateTime completedAt
+    ) {}
+
+    public record StartJobRequest(String otp) {}
+
+    public record JobLocationRequest(Double lat, Double lng) {}
+
+    public record BookingTracking(
+            Long bookingId, String bookingCode, String serviceName,
+            PilotJobStatus jobStatus,
+            String pilotName, String pilotPhone, String pilotPhoto, Double pilotRating,
+            Double pilotLat, Double pilotLng, LocalDateTime pilotLocationUpdatedAt,
+            Double siteLat, Double siteLng,
+            Double distanceKm, Integer etaMinutes,
+            String startOtp,
+            LocalDateTime assignedAt, LocalDateTime arrivedAt,
+            LocalDateTime startedAt, LocalDateTime completedAt
+    ) {}
+
+    public record Dashboard(
+            String pilotName, Boolean online, PilotStatus status,
+            int todayJobs, BigDecimal todayEarnings,
+            JobCard nextJob, List<JobCard> availableJobs
+    ) {}
+
+    public record Earnings(BigDecimal today, BigDecimal thisWeek, BigDecimal thisMonth, BigDecimal total,
+                           int completedJobs, List<JobCard> recent) {}
+
+    public record KycReviewRequest(PilotKycStatus status, String note) {}
+
+    public record TrainingResultRequest(PilotTrainingStatus result, Integer score) {}
+
+    public record TrainingSessionRequest(String title, String description, LocalDateTime startsAt,
+                                         String venue, BigDecimal fee, Integer capacity, Boolean active) {}
+
+    public record ReviewForm(
+            Long bookingId, String bookingCode, String serviceName,
+            String otherPartyName, String otherPartyPhoto,
+            boolean canReview, ReviewView myReview,
+            List<String> positiveTags, List<String> improveTags
+    ) {}
+
+    public record ReviewView(Integer rating, List<String> tags, String comment, LocalDateTime createdAt) {}
+
+    public record ReviewRequest(Integer rating, List<String> tags, String comment) {}
+}

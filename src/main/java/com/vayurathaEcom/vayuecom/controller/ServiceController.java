@@ -4,9 +4,9 @@ import com.vayurathaEcom.vayuecom.DTO.request.ServiceRequestDTO;
 import com.vayurathaEcom.vayuecom.DTO.request.ServiceSearchRequest;
 import com.vayurathaEcom.vayuecom.DTO.response.ApiResponseDto;
 import com.vayurathaEcom.vayuecom.component.FileExportImportService;
+import com.vayurathaEcom.vayuecom.enitity.services.ServiceEntity;
 import com.vayurathaEcom.vayuecom.service.SerivceServices;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
-import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
@@ -18,7 +18,6 @@ import org.springframework.web.multipart.MultipartFile;
 import tools.jackson.databind.ObjectMapper;
 
 import java.io.ByteArrayInputStream;
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -88,7 +87,7 @@ public class ServiceController {
 
     @PostMapping(value = "/import", consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ApiResponseDto<?>> importFile(@RequestParam("file") MultipartFile file) {
-        com.vayurathaEcom.vayuecom.component.imports.ImportResult<com.vayurathaEcom.vayuecom.enitity.ServiceEntity> result =
+        com.vayurathaEcom.vayuecom.component.imports.ImportResult<ServiceEntity> result =
                 serivceServices.importServices(file);
 
         return ResponseEntity.ok(

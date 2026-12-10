@@ -1,0 +1,7 @@
+package com.vayurathaEcom.vayuecom.enums.jobs;
+
+public enum InterviewEmailTemplate {
+    SHORTLIST_INTERVIEW,
+    TECHNICAL_ROUND,
+    HR_INTERVIEW
+}

@@ -21,6 +21,8 @@ public class JwtUtil {
     private String secret;
     @Value("${jwt.expiration-ms}")
     private long expirationMs;
+    @Value("${pilot.jwt.expiration-ms:2592000000}")
+    private long pilotExpirationMs;
 
     private SecretKey getSecretKey(){
         return Keys.hmacShaKeyFor(Decoders.BASE64.decode(secret));
@@ -67,5 +69,18 @@ public class JwtUtil {
     public boolean isTokenValid(String token) {
         try { return !extractAllClaims(token).getExpiration().before(new Date()); }
         catch (Exception e) { return false; }
+    }
+
+    public String generatePilotToken(String mobile, Long pilotId){
+        Date now = new Date();
+        Date expiry = new Date(now.getTime() + pilotExpirationMs);
+        return Jwts.builder()
+                .subject(mobile)
+                .claim("userId", pilotId)
+                .claim("userType", "PILOT")
+                .issuedAt(now)
+                .expiration(expiry)
+                .signWith(getSecretKey())
+                .compact();
     }
 }

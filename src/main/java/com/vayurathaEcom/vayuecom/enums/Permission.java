@@ -1,6 +1,5 @@
 package com.vayurathaEcom.vayuecom.enums;
 
-
 public enum Permission {
     // Products
     PRODUCT_READ, PRODUCT_WRITE, PRODUCT_UPDATE, PRODUCT_DELETE, PRODUCT_IMPORT, PRODUCT_EXPORT,
@@ -8,7 +7,7 @@ public enum Permission {
     // Orders
     ORDER_READ, ORDER_WRITE, ORDER_UPDATE, ORDER_DELETE, ORDER_IMPORT, ORDER_EXPORT,
 
-    // Services
+    // Services & Service Categories
     SERVICE_READ, SERVICE_WRITE, SERVICE_UPDATE, SERVICE_DELETE, SERVICE_IMPORT, SERVICE_EXPORT,
 
     // Service Enrollments
@@ -33,14 +32,35 @@ public enum Permission {
 
     // Roles
     ROLE_READ, ROLE_WRITE, ROLE_UPDATE, ROLE_DELETE,
-    //students
+
+    // Students
     STUDENT_READ, STUDENT_WRITE, STUDENT_UPDATE, STUDENT_DELETE,
 
-    //project
+    // Project
     PROJECT_READ, PROJECT_WRITE, PROJECT_UPDATE, PROJECT_DELETE, PROJECT_IMPORT, PROJECT_EXPORT,
 
     // Mobile tests (exams, question bank, participants)
     MOBILE_TEST_READ, MOBILE_TEST_WRITE, MOBILE_TEST_UPDATE, MOBILE_TEST_DELETE,
+
+    // Drone Repair Requests
+    REPAIR_READ, REPAIR_WRITE, REPAIR_UPDATE, REPAIR_DELETE,
+
+    // Business Enquiries
+    BUSINESS_ENQUIRY_READ, BUSINESS_ENQUIRY_WRITE, BUSINESS_ENQUIRY_UPDATE, BUSINESS_ENQUIRY_DELETE,
+
+    // Jobs & Applications
+    JOB_READ, JOB_WRITE, JOB_UPDATE, JOB_DELETE,
+
+    //tasks
+    TASK_READ, TASK_WRITE, TASK_UPDATE, TASK_DELETE,
+
+    ASSIGNED_TASK_READ, ASSIGNED_TASK_UPDATE,
+
+    // coupons
+    COUPONS_READ, COUPONS_WRITE, COUPONS_UPDATE, COUPONS_DELETE,
+
+    //web settings
+    WEB_SETTINGS_READ, WEB_SETTINGS_WRITE, WEB_SETTINGS_UPDATE,WEB_SETTINGS_DELETE,
 
     // Dashboard
     DASHBOARD_VIEW,

@@ -1,6 +1,7 @@
 package com.vayurathaEcom.vayuecom.enitity;
 
 import com.vayurathaEcom.vayuecom.component.export.ExportColumn;
+import com.vayurathaEcom.vayuecom.enitity.course.CoursesEntity;
 import com.vayurathaEcom.vayuecom.enums.StudentStatus;
 import jakarta.persistence.*;
 import lombok.*;

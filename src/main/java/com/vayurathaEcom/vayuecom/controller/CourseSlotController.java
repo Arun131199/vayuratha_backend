@@ -2,12 +2,15 @@ package com.vayurathaEcom.vayuecom.controller;
 
 import com.vayurathaEcom.vayuecom.DTO.request.CourseBatchRequests;
 import com.vayurathaEcom.vayuecom.DTO.response.ApiResponseDto;
-import com.vayurathaEcom.vayuecom.service.CourseBatchService;
+import com.vayurathaEcom.vayuecom.service.course.CourseBatchService;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/v1/courses")
@@ -32,9 +35,24 @@ public class CourseSlotController {
     }
 
     @PostMapping("/enrollments/{enrollmentId}/payment/create")
-    public ResponseEntity<ApiResponseDto<?>> createPaymentOrder(@PathVariable String enrollmentId) {
-        ApiResponseDto<?> res = service.createPaymentOrder(enrollmentId);
-        return ResponseEntity.status(res.getStatusCode()).body(res);
+    public ResponseEntity<ApiResponseDto<?>> createPaymentOrder(
+            @PathVariable String enrollmentId,
+            @RequestParam(required = false) String couponCode,
+            @RequestBody(required = false) java.util.Map<String, Object> body
+    ) {
+        String resolvedCoupon = couponCode;
+        if ((resolvedCoupon == null || resolvedCoupon.isBlank())
+                && body != null
+                && body.get("couponCode") != null) {
+            resolvedCoupon = String.valueOf(body.get("couponCode"));
+        }
+        ApiResponseDto<?> response = service.createPaymentOrder(enrollmentId, resolvedCoupon);
+        HttpStatus status = HttpStatus.resolve(
+                response.getStatusCode() != null ? response.getStatusCode() : 200
+        );
+        return ResponseEntity
+                .status(status != null ? status : HttpStatus.INTERNAL_SERVER_ERROR)
+                .body(response);
     }
 
     @PostMapping("/payment/verify")

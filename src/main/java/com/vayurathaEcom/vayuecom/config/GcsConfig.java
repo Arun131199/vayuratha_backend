@@ -1,0 +1,32 @@
+package com.vayurathaEcom.vayuecom.config;
+
+import com.google.auth.oauth2.GoogleCredentials;
+import com.google.cloud.storage.Storage;
+import com.google.cloud.storage.StorageOptions;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.core.io.Resource;
+
+import java.io.IOException;
+import java.io.InputStream;
+
+@Configuration
+public class GcsConfig {
+
+    @Value("${gcp.storage.credentials-location}")
+    private Resource credentialsResource;
+
+    @Bean
+    @ConditionalOnMissingBean(Storage.class)
+    public Storage googleCloudStorage() throws IOException {
+        try (InputStream is = credentialsResource.getInputStream()) {
+            GoogleCredentials credentials = GoogleCredentials.fromStream(is);
+            return StorageOptions.newBuilder()
+                    .setCredentials(credentials)
+                    .build()
+                    .getService();
+        }
+    }
+}

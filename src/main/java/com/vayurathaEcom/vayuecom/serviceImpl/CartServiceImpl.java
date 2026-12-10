@@ -4,7 +4,9 @@ import com.vayurathaEcom.vayuecom.DTO.response.ApiResponseDto;
 import com.vayurathaEcom.vayuecom.DTO.response.CartItemResponse;
 import com.vayurathaEcom.vayuecom.DTO.response.CartSummaryResponse;
 import com.vayurathaEcom.vayuecom.enitity.CartItem;
+import com.vayurathaEcom.vayuecom.enitity.course.CoursesEntity;
 import com.vayurathaEcom.vayuecom.repository.CartRepository;
+import com.vayurathaEcom.vayuecom.repository.course.CoursesRepository;
 import com.vayurathaEcom.vayuecom.service.CartService;
 
 import lombok.RequiredArgsConstructor;

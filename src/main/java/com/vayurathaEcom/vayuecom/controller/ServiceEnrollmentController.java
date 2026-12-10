@@ -6,7 +6,7 @@ import com.vayurathaEcom.vayuecom.DTO.request.UpdateServiceEnrollmentStatusReque
 import com.vayurathaEcom.vayuecom.DTO.response.ApiResponseDto;
 import com.vayurathaEcom.vayuecom.component.FileExportImportService;
 import com.vayurathaEcom.vayuecom.component.imports.ImportResult;
-import com.vayurathaEcom.vayuecom.enitity.ServiceEnrollment;
+import com.vayurathaEcom.vayuecom.enitity.services.ServiceEnrollment;
 import com.vayurathaEcom.vayuecom.service.ServiceEnrollService;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
@@ -19,7 +19,6 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.ByteArrayInputStream;
-import java.util.List;
 
 @RestController
 @RequestMapping("/api/v1/service-enrollments")

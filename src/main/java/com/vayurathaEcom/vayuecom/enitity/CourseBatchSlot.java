@@ -1,5 +1,6 @@
 package com.vayurathaEcom.vayuecom.enitity;
 
+import com.vayurathaEcom.vayuecom.enitity.course.CoursesEntity;
 import com.vayurathaEcom.vayuecom.enums.SlotStatus;
 import jakarta.persistence.*;
 import lombok.*;
@@ -49,6 +50,9 @@ public class CourseBatchSlot {
     @Builder.Default
     private SlotStatus status = SlotStatus.AVAILABLE;
 
+    @Column(name = "batch_date", nullable = false)
+    private LocalDate batchDate;
+
     @Column(name = "created_at")
     private LocalDateTime createdAt;
 
@@ -57,6 +61,9 @@ public class CourseBatchSlot {
 
     @PrePersist
     public void onCreate() {
+        if (batchDate == null && startDate != null) {
+            batchDate = startDate;
+        }
         LocalDateTime now = LocalDateTime.now();
         if (createdAt == null) {
             createdAt = now;

@@ -2,7 +2,7 @@ package com.vayurathaEcom.vayuecom.controller;
 
 import com.vayurathaEcom.vayuecom.DTO.request.CourseBatchRequests;
 import com.vayurathaEcom.vayuecom.DTO.response.ApiResponseDto;
-import com.vayurathaEcom.vayuecom.service.CourseBatchService;
+import com.vayurathaEcom.vayuecom.service.course.CourseBatchService;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;

@@ -69,10 +69,7 @@ public class ProductController {
     }
 
     @GetMapping
-    public ResponseEntity<ApiResponseDto<?>> getAll(
-            @RequestParam(required = false)
-            Long userId
-    ) {
+    public ResponseEntity<ApiResponseDto<?>> getAll(@RequestParam(required = false) Long userId) {
         return ResponseEntity.ok(productService.getAllProducts(userId));
     }
 
@@ -87,8 +84,7 @@ public class ProductController {
 
     // ── UPDATE STOCK ──
     @PatchMapping("/{id}/stock")
-    public ResponseEntity<ApiResponseDto<?>>
-    updateStock(
+    public ResponseEntity<ApiResponseDto<?>> updateStock(
             @PathVariable Long id,
             @Valid @RequestBody
             UpdateStockRequest request
@@ -146,14 +142,8 @@ public class ProductController {
 
     // ── PLACE ORDER ──
     @PostMapping("/orders")
-    public ResponseEntity<ApiResponseDto<?>>
-    placeOrder(
-            @Valid @RequestBody
-            PlaceOrderRequest request
-    ) {
-        return ResponseEntity
-                .status(HttpStatus.CREATED)
-                .body(productService.placeOrder(request));
+    public ResponseEntity<ApiResponseDto<?>> placeOrder(@Valid @RequestBody PlaceOrderRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(productService.placeOrder(request));
     }
 
     // ── USER ORDERS ──
@@ -165,9 +155,7 @@ public class ProductController {
 
     // ── ORDER BY ID ──
     @GetMapping("/orders/{orderId}")
-    public ResponseEntity<ApiResponseDto<?>>
-    getOrderById(
-            @PathVariable Long orderId) {
+    public ResponseEntity<ApiResponseDto<?>> getOrderById(@PathVariable Long orderId) {
         return ResponseEntity.ok(productService.getOrderById(orderId));
     }
 
@@ -186,38 +174,27 @@ public class ProductController {
             @Valid @RequestBody
             UpdateOrderStatusRequest request
     ) {
-        return ResponseEntity.ok(
-                productService.updateOrderStatus(
-                        orderId, request));
+        return ResponseEntity.ok(productService.updateOrderStatus(orderId, request));
     }
 
     // ── ORDER TRACKING ──
     @GetMapping("/orders/{orderId}/tracking")
-    public ResponseEntity<ApiResponseDto<?>>
-    getTracking(
-            @PathVariable Long orderId
-    ) {
-        return ResponseEntity.ok(
-                productService.getOrderTracking(
-                        orderId));
+    public ResponseEntity<ApiResponseDto<?>> getTracking(@PathVariable Long orderId) {
+        return ResponseEntity.ok(productService.getOrderTracking(orderId));
     }
 
     // ── EXPORT BUYERS (Admin) ──
     @GetMapping("/orders/export/buyers")
-    public ResponseEntity<byte[]> exportBuyers(
-            @RequestParam ExportType exportType) {
+    public ResponseEntity<byte[]> exportBuyers(@RequestParam ExportType exportType) {
         var data = productService.exportBuyers(exportType);
-        return buildExportResponse(
-                data, exportType, "buyers_report");
+        return buildExportResponse(data, exportType, "buyers_report");
     }
 
     // ── EXPORT ORDERS (Admin) ──
     @GetMapping("/orders/export/orders")
-    public ResponseEntity<byte[]> exportOrders(
-            @RequestParam ExportType exportType) {
+    public ResponseEntity<byte[]> exportOrders(@RequestParam ExportType exportType) {
         var data = productService.exportOrders(exportType);
-        return buildExportResponse(
-                data, exportType, "orders_report");
+        return buildExportResponse(data, exportType, "orders_report");
     }
 
     @GetMapping("/new-arrivals")

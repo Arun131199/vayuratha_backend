@@ -6,6 +6,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Data
@@ -16,7 +17,25 @@ public class ServiceEnrollmentResponse {
     private Long id;
     private String serviceEnrollmentId;
     private String fullName;
+
+    private Long serviceId;
     private String serviceName;
+
+    private Long packageId;
+    private String packageName;
+    private BigDecimal amount;
+
+    private String paymentStatus;
+    private String paymentReference;
+
+    private Long assignedPilotId;
+    private String assignedPilotName;
+    private String assignedPilotPhone;
+
+    private String startJobOtp;
+    private LocalDateTime jobStartedAt;
+    private LocalDateTime jobCompletedAt;
+
     private String email;
     private String mobileNumber;
     private String bookingDate;

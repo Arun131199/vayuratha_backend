@@ -4,7 +4,7 @@ import com.vayurathaEcom.vayuecom.DTO.response.ApiResponseDto;
 import com.vayurathaEcom.vayuecom.DTO.response.GlobalSearchResult;
 import com.vayurathaEcom.vayuecom.repository.ProductRepository;
 import com.vayurathaEcom.vayuecom.repository.ServiceRepository;
-import com.vayurathaEcom.vayuecom.repository.CoursesRepository;
+import com.vayurathaEcom.vayuecom.repository.course.CoursesRepository;
 import com.vayurathaEcom.vayuecom.service.GlobalSearchService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;

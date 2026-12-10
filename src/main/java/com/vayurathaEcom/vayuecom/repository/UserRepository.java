@@ -29,4 +29,5 @@ public interface UserRepository extends JpaRepository<User,Long> {
     boolean existsByReferralCode(String referralCode);
     long countByReferredBy_Id(Long userId);
     List<User> findByReferredBy_Id(Long userId);
+    Optional<User> findByEmailIgnoreCase(String email);
 }

@@ -2,7 +2,7 @@ package com.vayurathaEcom.vayuecom.specification;
 
 
 import com.vayurathaEcom.vayuecom.DTO.request.ServiceSearchRequest;
-import com.vayurathaEcom.vayuecom.enitity.ServiceEntity;
+import com.vayurathaEcom.vayuecom.enitity.services.ServiceEntity;
 import jakarta.persistence.criteria.Path;
 import jakarta.persistence.criteria.Predicate;
 import org.springframework.data.jpa.domain.Specification;

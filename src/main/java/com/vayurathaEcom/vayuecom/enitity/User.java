@@ -68,10 +68,21 @@ public class User{
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
 
+    @Column(name = "service_otp", length = 6)
+    private String serviceOtp;
+
     @PrePersist
-    public void onCreate(){
-        createdAt=LocalDateTime.now();
-        updatedAt=LocalDateTime.now();
+    public void onCreate() {
+        createdAt = LocalDateTime.now();
+        updatedAt = LocalDateTime.now();
+        if (this.serviceOtp == null || this.serviceOtp.isBlank()) {
+            this.serviceOtp = generateFourDigitOtp();
+        }
+    }
+
+    private String generateFourDigitOtp() {
+        int code = java.util.concurrent.ThreadLocalRandom.current().nextInt(0, 10000);
+        return String.format("%04d", code);
     }
 
     @PreUpdate

@@ -51,7 +51,11 @@ public class SecurityConfig {
                                 // Meta (Instagram) webhooks - verified by verify-token and signature in the controller
                                 "/api/webhooks/**",
                                 "/api/admin/**",
-                                "/api/mobile/**"
+                                "/api/mobile/**",
+                                "/api/webhooks/**",
+                                "/api/admin/**",
+                                "/api/mobile/**",
+                                "/error"
 
                         ).permitAll()
 
@@ -128,6 +132,13 @@ public class SecurityConfig {
                         .requestMatchers("/api/admin/orders/import").hasAuthority("PERMISSION_ORDER_IMPORT")
                         .requestMatchers("/api/admin/orders/export").hasAuthority("PERMISSION_ORDER_EXPORT")
 
+                         // Pilots: customer Discover (public), pilot app (pilot token), admin dashboard (permission)
+                        .requestMatchers(HttpMethod.GET, "/api/v1/pilots/discover/**", "/api/v1/pilots/profile/*", "/api/v1/pilots/services").permitAll()
+                        .requestMatchers("/api/v1/pilot-auth/**").permitAll()
+                        .requestMatchers("/api/v1/pilots/me", "/api/v1/pilots/me/**").hasRole("PILOT")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/admin/pilots/**", "/api/v1/admin/pilot-training-sessions/**").hasAuthority("PERMISSION_SERVICE_ENROLLMENT_READ")
+                        .requestMatchers("/api/v1/admin/pilots/**", "/api/v1/admin/pilot-training-sessions/**").hasAuthority("PERMISSION_SERVICE_ENROLLMENT_UPDATE")
+
 
                         // Services (GET shared with mobile app
                         .requestMatchers(HttpMethod.GET, "/api/v1/services/**").permitAll()
@@ -140,6 +151,11 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/services/import").hasAuthority("PERMISSION_SERVICE_IMPORT")
                         .requestMatchers("/api/v1/services/import/download-template").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/v1/services/search").authenticated()
+
+                        //service categories creation
+                        .requestMatchers(HttpMethod.GET, "/api/v1/service-categories").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/service-categories/*/services").permitAll()
+                        .requestMatchers("/api/v1/service-categories/**").hasAuthority("PERMISSION_SERVICE_WRITE")
 
                         // Service Enrollments
                         .requestMatchers(HttpMethod.GET, "/api/admin/service-enrollments/**").hasAuthority("PERMISSION_SERVICE_ENROLLMENT_READ")
@@ -261,6 +277,27 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/admin/notifications/**").hasAuthority("PERMISSION_NOTIFICATION_SEND")
                         .requestMatchers(HttpMethod.PUT, "/api/admin/notifications/**").hasAuthority("PERMISSION_NOTIFICATION_SEND")
                         .requestMatchers("/api/mobile/**").authenticated()
+
+                        // Drone Repair Requests (admin)
+.requestMatchers(HttpMethod.GET, "/api/admin/repairs/**").hasAuthority("PERMISSION_REPAIR_READ")
+.requestMatchers(HttpMethod.POST, "/api/admin/repairs/**").hasAuthority("PERMISSION_REPAIR_WRITE")
+.requestMatchers(HttpMethod.PUT, "/api/admin/repairs/**").hasAuthority("PERMISSION_REPAIR_UPDATE")
+.requestMatchers(HttpMethod.PATCH, "/api/admin/repairs/**").hasAuthority("PERMISSION_REPAIR_UPDATE")
+.requestMatchers(HttpMethod.DELETE, "/api/admin/repairs/**").hasAuthority("PERMISSION_REPAIR_DELETE")
+
+// Business Enquiries (admin)
+.requestMatchers(HttpMethod.GET, "/api/admin/business-enquiries/**").hasAuthority("PERMISSION_BUSINESS_ENQUIRY_READ")
+.requestMatchers(HttpMethod.POST, "/api/admin/business-enquiries/**").hasAuthority("PERMISSION_BUSINESS_ENQUIRY_WRITE")
+.requestMatchers(HttpMethod.PUT, "/api/admin/business-enquiries/**").hasAuthority("PERMISSION_BUSINESS_ENQUIRY_UPDATE")
+.requestMatchers(HttpMethod.PATCH, "/api/admin/business-enquiries/**").hasAuthority("PERMISSION_BUSINESS_ENQUIRY_UPDATE")
+.requestMatchers(HttpMethod.DELETE, "/api/admin/business-enquiries/**").hasAuthority("PERMISSION_BUSINESS_ENQUIRY_DELETE")
+
+// Jobs (admin)
+.requestMatchers(HttpMethod.GET, "/api/admin/jobs/**").hasAuthority("PERMISSION_JOB_READ")
+.requestMatchers(HttpMethod.POST, "/api/admin/jobs/**").hasAuthority("PERMISSION_JOB_WRITE")
+.requestMatchers(HttpMethod.PUT, "/api/admin/jobs/**").hasAuthority("PERMISSION_JOB_UPDATE")
+.requestMatchers(HttpMethod.PATCH, "/api/admin/jobs/**").hasAuthority("PERMISSION_JOB_UPDATE")
+.requestMatchers(HttpMethod.DELETE, "/api/admin/jobs/**").hasAuthority("PERMISSION_JOB_DELETE")
 
                             .anyRequest().authenticated()
                 ).addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)

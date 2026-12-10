@@ -78,4 +78,45 @@ public class EmailTemplates {
                 "If you need to reschedule or have any questions, please contact our support team." +
                 SIGNATURE;
     }
+
+    public static String jobShortlistedInterview(
+            String applicantName,
+            String jobTitle,
+            String templateType,
+            String interviewDate,
+            String interviewTime,
+            String interviewMode,
+            String interviewDetails,
+            String extraNotes
+    ){
+        String roundLabel=switch (templateType==null?"":templateType.toUpperCase()){
+            case "TECHNICAL_ROUND"->"Technical Round";
+            case "SHORTLIST_INTERVIEW"->"Shortlist Interview";
+            default -> "Next Round Interview(Shortlist Interview)";
+        };
+
+        StringBuilder stringBuilder=new StringBuilder();
+        stringBuilder.append("Hi  ").append(applicantName).append("\n\n")
+                .append("Congratulations! 🎉 Your resume screening has been cleared and you have been shortlisted for:\n\n")
+                .append("  Role           : ").append(jobTitle).append("\n")
+                .append("  Interview Round: ").append(roundLabel).append("\n")
+                .append("  Interview Date: ").append(interviewDate).append("\n\n")
+                .append("  Interview Time: ").append(interviewTime).append("\n\n");
+        if(interviewMode!=null && !interviewMode.isBlank()) {
+            stringBuilder.append("  Mode: ").append(interviewMode).append("\n\n");
+        }
+
+        if(interviewDetails!=null && !interviewDetails.isBlank()){
+            stringBuilder.append("  Details: ").append(interviewDetails).append("\n\n");
+        }
+
+        if(extraNotes!=null && !extraNotes.isBlank()){
+            stringBuilder.append("\nAdditional Instructions:\n").append(extraNotes.trim()).append("\n\n");
+        }
+
+        stringBuilder.append("\nPlease reply to this email if you need any clarification or rescheduling assistance.")
+                .append(SIGNATURE);
+
+        return stringBuilder.toString();
+    }
 }

@@ -1,7 +1,7 @@
 package com.vayurathaEcom.vayuecom.mapper;
 
 import com.vayurathaEcom.vayuecom.DTO.response.ServiceResponseDTO;
-import com.vayurathaEcom.vayuecom.enitity.ServiceEntity;
+import com.vayurathaEcom.vayuecom.enitity.services.ServiceEntity;
 
 public class ServiceMapper {
     private ServiceMapper() {}

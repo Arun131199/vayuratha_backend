@@ -1,6 +1,6 @@
 package com.vayurathaEcom.vayuecom.repository;
 
-import com.vayurathaEcom.vayuecom.enitity.ServiceEnrollment;
+import com.vayurathaEcom.vayuecom.enitity.services.ServiceEnrollment;
 import com.vayurathaEcom.vayuecom.enums.EnrollmentStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;

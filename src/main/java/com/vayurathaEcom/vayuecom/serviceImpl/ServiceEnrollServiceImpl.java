@@ -9,10 +9,15 @@ import com.vayurathaEcom.vayuecom.DTO.response.ServiceEnrollmentResponse;
 import com.vayurathaEcom.vayuecom.component.FileExportImportService;
 import com.vayurathaEcom.vayuecom.component.imports.GenericImporter;
 import com.vayurathaEcom.vayuecom.component.imports.ImportResult;
-import com.vayurathaEcom.vayuecom.enitity.ServiceEnrollment;
+import com.vayurathaEcom.vayuecom.enitity.User;
+import com.vayurathaEcom.vayuecom.enitity.services.ServiceEnrollment;
+import com.vayurathaEcom.vayuecom.enitity.services.ServiceEntity;
+import com.vayurathaEcom.vayuecom.enitity.services.ServicePackage;
 import com.vayurathaEcom.vayuecom.enums.EnrollmentStatus;
 import com.vayurathaEcom.vayuecom.mapper.ServiceEnrollmentMapper;
 import com.vayurathaEcom.vayuecom.repository.ServiceEnrollmentRepository;
+import com.vayurathaEcom.vayuecom.repository.UserRepository;
+import com.vayurathaEcom.vayuecom.repository.services.ServicePackageRepository;
 import com.vayurathaEcom.vayuecom.service.EmailService;
 import com.vayurathaEcom.vayuecom.service.ServiceEnrollService;
 import com.vayurathaEcom.vayuecom.specification.ServiceEnrollmentSpecification;
@@ -25,13 +30,17 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.ByteArrayInputStream;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Collectors;
+import java.util.concurrent.ThreadLocalRandom;
 
 @Service
 @Slf4j
@@ -40,57 +49,151 @@ public class ServiceEnrollServiceImpl implements ServiceEnrollService {
     private final ServiceEnrollmentRepository repository;
     private final FileExportImportService fileService;
     private final EmailService emailService;
-    private static final String COMPANY ="VAYURATHA PRIVATE LIMITED";
-    private static final String REPORT ="Service Enrollment Report";
+    private static final String COMPANY = "VAYURATHA PRIVATE LIMITED";
+    private static final String REPORT = "Service Enrollment Report";
 
-    private static final Set<String> ALLOWED_SORT =Set.of("createdAt", "updatedAt","fullName", "serviceName", "status");
+    private final ServicePackageRepository packageRepository;
+    private final UserRepository userRepository;
+
+    private static final Set<String> ALLOWED_SORT = Set.of("createdAt", "updatedAt", "fullName", "serviceName", "status");
 
     @Override
+    @Transactional
     public ApiResponseDto<?> enroll(ServiceEnrollmentRequestDto dto) {
-        // Build entity
-        ServiceEnrollment enrollment =
-                ServiceEnrollment.builder()
-                        .serviceEnrollmentId(generateServiceEnrollmentId())
-                        .fullName(dto.getFullName())
-                        .serviceName(dto.getServiceName())
-                        .email(dto.getEmail())
-                        .mobileNumber(dto.getMobileNumber())
-                        .bookingDate(dto.getBookingDate())
-                        .slotTime(dto.getSlotTime())
-                        .address(dto.getAddress())
-                        .additionalNotes(
-                                dto.getAdditionalNotes())
-                        .status(EnrollmentStatus.PENDING)
-                        .build();
+        if (dto.getPackageId() == null) {
+            return ApiResponseDto.builder()
+                    .success(false)
+                    .statusCode(400)
+                    .message("Package selection is required")
+                    .build();
+        }
 
-        ServiceEnrollment saved =repository.save(enrollment);
+        ServicePackage selectedPackage = packageRepository.findById(dto.getPackageId()).orElse(null);
+        if (selectedPackage == null || !Boolean.TRUE.equals(selectedPackage.getActive())) {
+            return ApiResponseDto.builder()
+                    .success(false)
+                    .statusCode(400)
+                    .message("Selected package is invalid or inactive")
+                    .build();
+        }
+
+        ServiceEntity parentService = selectedPackage.getService();
+        if (parentService == null) {
+            return ApiResponseDto.builder()
+                    .success(false)
+                    .statusCode(400)
+                    .message("Associated service not found for selected package")
+                    .build();
+        }
+
+        if (dto.getServiceId() != null && !Long.valueOf(parentService.getId()).equals(dto.getServiceId())) {
+            return ApiResponseDto.builder()
+                    .success(false)
+                    .statusCode(400)
+                    .message("Package does not belong to the selected service")
+                    .build();
+        }
+
+        String resolvedServiceName = parentService.getServiceName() != null
+                ? parentService.getServiceName()
+                : (dto.getServiceName() != null ? dto.getServiceName().trim() : "");
+
+        String normalizedEmail = dto.getEmail() != null ? dto.getEmail().trim().toLowerCase() : "";
+        String normalizedMobile = dto.getMobileNumber() != null ? dto.getMobileNumber().trim() : "";
+
+        // Resolve customer's fixed OTP (one fixed 4-digit OTP per User)
+        User customer = userRepository.findByEmail(normalizedEmail)
+                .orElseGet(() -> userRepository.findByMobile(normalizedMobile).orElse(null));
+
+        String fixedCustomerOtp = (customer != null)
+                ? getOrCreateFixedServiceOtp(customer)
+                : generateFourDigitOtp();
+
+        // Package Fare + 18% GST to match mobile checkout bill summary
+        BigDecimal baseFare = selectedPackage.getPrice() != null
+                ? selectedPackage.getPrice()
+                : BigDecimal.ZERO;
+        BigDecimal gstAmount = baseFare
+                .multiply(new BigDecimal("0.18"))
+                .setScale(0, RoundingMode.HALF_UP);
+        BigDecimal totalAmountWithGst = baseFare.add(gstAmount);
+
+        boolean isPaid = dto.getPaymentReference() != null && !dto.getPaymentReference().isBlank();
+
+        ServiceEnrollment enrollment = ServiceEnrollment.builder()
+                .serviceEnrollmentId(generateServiceEnrollmentId())
+                .serviceId(parentService.getId())
+                .serviceName(resolvedServiceName)
+                .packageId(selectedPackage.getId())
+                .packageName(selectedPackage.getName())
+                .amount(totalAmountWithGst)
+                .paymentStatus(isPaid ? "PAID" : "PENDING_PAYMENT")
+                .paymentReference(isPaid ? dto.getPaymentReference().trim() : null)
+                .startJobOtp(fixedCustomerOtp)
+                .fullName(dto.getFullName() != null ? dto.getFullName().trim() : "")
+                .email(normalizedEmail)
+                .mobileNumber(normalizedMobile)
+                .bookingDate(dto.getBookingDate() != null ? dto.getBookingDate().trim() : "")
+                .slotTime(dto.getSlotTime() != null ? dto.getSlotTime().trim() : "")
+                .address(dto.getAddress() != null ? dto.getAddress().trim() : "")
+                .additionalNotes(dto.getAdditionalNotes() != null ? dto.getAdditionalNotes().trim() : "N/A")
+                .siteLat(validLat(dto.getSiteLat(), dto.getSiteLng()) ? dto.getSiteLat() : null)
+                .siteLng(validLat(dto.getSiteLat(), dto.getSiteLng()) ? dto.getSiteLng() : null)
+                .status(EnrollmentStatus.PENDING)
+                .build();
+
+        ServiceEnrollment saved = repository.save(enrollment);
 
         try {
             emailService.sendEmail(
-                    dto.getEmail(),
-                    "Service Booking Confirmed — " + dto.getServiceName(),
-                    com.vayurathaEcom.vayuecom.util.EmailTemplates.serviceBooked(dto.getFullName(), dto.getServiceName(), dto.getBookingDate(), dto.getSlotTime())
+                    saved.getEmail(),
+                    "Service Booking Confirmed — " + saved.getServiceName() + " (" + saved.getPackageName() + ")",
+                    com.vayurathaEcom.vayuecom.util.EmailTemplates.serviceBooked(
+                            saved.getFullName(),
+                            saved.getServiceName() + " - " + saved.getPackageName(),
+                            saved.getBookingDate(),
+                            saved.getSlotTime()
+                    )
             );
         } catch (Exception e) {
             log.error("Failed to send service-booked email: {}", e.getMessage());
         }
 
-        log.info("Service enrollment created: {}",saved.getServiceEnrollmentId());
+        log.info("Service enrollment created: {} with package '{}' (Total ₹{} incl. GST), OTP: {}",
+                saved.getServiceEnrollmentId(),
+                saved.getPackageName(),
+                saved.getAmount(),
+                saved.getStartJobOtp());
 
         return ApiResponseDto.builder()
                 .success(true)
                 .statusCode(201)
-                .message("Enrolled successfully! " +
-                        "Our team will contact you shortly")
-                .data(ServiceEnrollmentMapper
-                        .toResponse(saved))
+                .message("Enrolled successfully! Our team will contact you shortly")
+                .data(ServiceEnrollmentMapper.toResponse(saved))
                 .build();
+    }
+
+    private static boolean validLat(Double lat, Double lng) {
+        return lat != null && lng != null && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180 && !(lat == 0 && lng == 0);
+    }
+
+    private String getOrCreateFixedServiceOtp(User user) {
+        if (user.getServiceOtp() == null || user.getServiceOtp().isBlank()) {
+            user.setServiceOtp(generateFourDigitOtp());
+            user = userRepository.save(user);
+        }
+        return user.getServiceOtp();
+    }
+
+    private String generateFourDigitOtp() {
+        int code = ThreadLocalRandom.current().nextInt(0, 10000);
+        return String.format("%04d", code);
     }
 
     @Override
     public ApiResponseDto<?> getAll() {
         List<ServiceEnrollment> list = repository.findAll().stream()
-                .sorted(java.util.Comparator.comparingLong(ServiceEnrollment::getId))
+                .sorted(Comparator.comparingLong(ServiceEnrollment::getId))
                 .toList();
 
         if (list.isEmpty()) {
@@ -104,12 +207,8 @@ public class ServiceEnrollServiceImpl implements ServiceEnrollService {
         return ApiResponseDto.builder()
                 .success(true)
                 .statusCode(200)
-                .message("Fetched " + list.size() +
-                        " enrollments")
-                .data(list.stream()
-                        .map(ServiceEnrollmentMapper
-                                ::toResponse)
-                        .toList())
+                .message("Fetched " + list.size() + " enrollments")
+                .data(list.stream().map(ServiceEnrollmentMapper::toResponse).toList())
                 .build();
     }
 
@@ -120,43 +219,34 @@ public class ServiceEnrollServiceImpl implements ServiceEnrollService {
                         .success(true)
                         .statusCode(200)
                         .message("Enrollment found")
-                        .data(ServiceEnrollmentMapper
-                                .toResponse(e))
+                        .data(ServiceEnrollmentMapper.toResponse(e))
                         .build())
-                .orElseGet(() ->
-                        ApiResponseDto.builder()
-                                .success(false)
-                                .statusCode(404)
-                                .message("Enrollment not found " +
-                                        "with ID: " + id)
-                                .build());
+                .orElseGet(() -> ApiResponseDto.builder()
+                        .success(false)
+                        .statusCode(404)
+                        .message("Enrollment not found with ID: " + id)
+                        .build());
     }
 
     @Override
     public ApiResponseDto<?> search(ServiceEnrollmentSearchRequest request) {
         Pageable pageable = buildPageable(request);
 
-        Page<ServiceEnrollment> page =repository.findAll(ServiceEnrollmentSpecification.search(request),pageable);
+        Page<ServiceEnrollment> page = repository.findAll(ServiceEnrollmentSpecification.search(request), pageable);
 
         if (page.isEmpty()) {
             return ApiResponseDto.builder()
                     .success(false)
                     .statusCode(404)
-                    .message("No enrollments found " +
-                            "for given filters")
+                    .message("No enrollments found for given filters")
                     .build();
         }
 
-        PageResponse<ServiceEnrollmentResponse>
-                response = PageResponse.<ServiceEnrollmentResponse>builder()
-                .content(page.getContent().stream()
-                        .map(ServiceEnrollmentMapper
-                                ::toResponse)
-                        .toList())
+        PageResponse<ServiceEnrollmentResponse> response = PageResponse.<ServiceEnrollmentResponse>builder()
+                .content(page.getContent().stream().map(ServiceEnrollmentMapper::toResponse).toList())
                 .page(page.getNumber())
                 .size(page.getSize())
-                .totalElements(
-                        page.getTotalElements())
+                .totalElements(page.getTotalElements())
                 .totalPages(page.getTotalPages())
                 .first(page.isFirst())
                 .last(page.isLast())
@@ -165,28 +255,24 @@ public class ServiceEnrollServiceImpl implements ServiceEnrollService {
         return ApiResponseDto.builder()
                 .success(true)
                 .statusCode(200)
-                .message("Found " +
-                        page.getTotalElements() +
-                        " enrollments")
+                .message("Found " + page.getTotalElements() + " enrollments")
                 .data(response)
                 .build();
     }
 
     @Override
     public ApiResponseDto<?> updateStatus(Long id, UpdateServiceEnrollmentStatusRequest request) {
-        ServiceEnrollment enrollment =
-                repository.findById(id).orElse(null);
+        ServiceEnrollment enrollment = repository.findById(id).orElse(null);
 
         if (enrollment == null) {
             return ApiResponseDto.builder()
                     .success(false)
                     .statusCode(404)
-                    .message("Enrollment not found " +
-                            "with ID: " + id)
+                    .message("Enrollment not found with ID: " + id)
                     .build();
         }
 
-        EnrollmentStatus oldStatus =enrollment.getStatus();
+        EnrollmentStatus oldStatus = enrollment.getStatus();
         enrollment.setStatus(request.getStatus());
         repository.save(enrollment);
 
@@ -210,42 +296,30 @@ public class ServiceEnrollServiceImpl implements ServiceEnrollService {
         return ApiResponseDto.builder()
                 .success(true)
                 .statusCode(200)
-                .message("Status updated from '" +
-                        oldStatus + "' to '" +
-                        request.getStatus() + "'")
-                .data(ServiceEnrollmentMapper
-                        .toResponse(enrollment))
+                .message("Status updated from '" + oldStatus + "' to '" + request.getStatus() + "'")
+                .data(ServiceEnrollmentMapper.toResponse(enrollment))
                 .build();
     }
 
     @Override
     public ByteArrayInputStream export(ServiceEnrollmentSearchRequest request) {
         if (request.getExportType() == null) {
-            throw new RuntimeException(
-                    "Export type required " +
-                            "(EXCEL / PDF / CSV)");
+            throw new RuntimeException("Export type required (EXCEL / PDF / CSV)");
         }
 
         List<ServiceEnrollment> data;
 
-        if (request.getEnrollmentIds() != null &&
-                !request.getEnrollmentIds().isEmpty()) {
-            data = repository
-                    .findByServiceEnrollmentIdIn(
-                            request.getEnrollmentIds());
+        if (request.getEnrollmentIds() != null && !request.getEnrollmentIds().isEmpty()) {
+            data = repository.findByServiceEnrollmentIdIn(request.getEnrollmentIds());
         } else {
-            data = repository.findAll(
-                    ServiceEnrollmentSpecification
-                            .search(request));
+            data = repository.findAll(ServiceEnrollmentSpecification.search(request));
         }
 
         if (data.isEmpty()) {
-            throw new RuntimeException(
-                    "No enrollments found to export");
+            throw new RuntimeException("No enrollments found to export");
         }
 
-        log.info("Exporting {} enrollments as {}",
-                data.size(), request.getExportType());
+        log.info("Exporting {} enrollments as {}", data.size(), request.getExportType());
 
         return fileService.export(
                 data,
@@ -257,29 +331,24 @@ public class ServiceEnrollServiceImpl implements ServiceEnrollService {
 
     @Override
     public ImportResult<ServiceEnrollment> importFile(MultipartFile file) {
-        GenericImporter.RowMapper<ServiceEnrollment>
-                mapper = new GenericImporter.RowMapper<>() {
+        GenericImporter.RowMapper<ServiceEnrollment> mapper = new GenericImporter.RowMapper<>() {
 
             @Override
-            public ServiceEnrollment mapExcelRow(
-                    Row row, int rowNum)
-                    throws Exception {
+            public ServiceEnrollment mapExcelRow(Row row, int rowNum) throws Exception {
                 return parseRow(rowNum,
-                        getCell(row, 0), // fullName
-                        getCell(row, 1), // serviceName
-                        getCell(row, 2), // email
-                        getCell(row, 3), // mobile
-                        getCell(row, 4), // bookingDate
-                        getCell(row, 5), // slotTime
-                        getCell(row, 6), // address
-                        getCell(row, 7)  // notes
+                        getCell(row, 0),
+                        getCell(row, 1),
+                        getCell(row, 2),
+                        getCell(row, 3),
+                        getCell(row, 4),
+                        getCell(row, 5),
+                        getCell(row, 6),
+                        getCell(row, 7)
                 );
             }
 
             @Override
-            public ServiceEnrollment mapCsvRow(
-                    String[] cols, int rowNum)
-                    throws Exception {
+            public ServiceEnrollment mapCsvRow(String[] cols, int rowNum) throws Exception {
                 return parseRow(rowNum,
                         col(cols, 0),
                         col(cols, 1),
@@ -291,78 +360,45 @@ public class ServiceEnrollServiceImpl implements ServiceEnrollService {
                         col(cols, 7));
             }
 
-            private String col(
-                    String[] c, int i) {
-                return i < c.length
-                        ? c[i].trim() : "";
+            private String col(String[] c, int i) {
+                return i < c.length ? c[i].trim() : "";
             }
 
-            private String getCell(
-                    Row row, int col) {
-                Cell cell = row.getCell(col,
-                        Row.MissingCellPolicy
-                                .RETURN_BLANK_AS_NULL);
+            private String getCell(Row row, int col) {
+                Cell cell = row.getCell(col, Row.MissingCellPolicy.RETURN_BLANK_AS_NULL);
                 if (cell == null) return "";
                 return switch (cell.getCellType()) {
-                    case STRING ->
-                            cell.getStringCellValue()
-                                    .trim();
+                    case STRING -> cell.getStringCellValue().trim();
                     case NUMERIC -> {
-                        double v =
-                                cell.getNumericCellValue();
-                        yield v == Math.floor(v)
-                                ? String.valueOf((long) v)
-                                : String.valueOf(v);
+                        double v = cell.getNumericCellValue();
+                        yield v == Math.floor(v) ? String.valueOf((long) v) : String.valueOf(v);
                     }
                     default -> "";
                 };
             }
         };
-        GenericImporter.DuplicateChecker
-                <ServiceEnrollment> checker =
-                (item, existing) -> {
 
-                    // DB check
-                    if (repository.existsByEmailAndServiceName(
-                            item.getEmail(),
-                            item.getServiceName())) {
-                        return "Email '" + item.getEmail() +
-                                "' already enrolled for '" +
-                                item.getServiceName() + "' in DB";
-                    }
-                    if (repository
-                            .existsByMobileNumberAndServiceName(
-                                    item.getMobileNumber(),
-                                    item.getServiceName())) {
-                        return "Mobile '" +
-                                item.getMobileNumber() +
-                                "' already enrolled for '" +
-                                item.getServiceName() + "' in DB";
-                    }
+        GenericImporter.DuplicateChecker<ServiceEnrollment> checker = (item, existing) -> {
+            if (repository.existsByEmailAndServiceName(item.getEmail(), item.getServiceName())) {
+                return "Email '" + item.getEmail() + "' already enrolled for '" + item.getServiceName() + "' in DB";
+            }
+            if (repository.existsByMobileNumberAndServiceName(item.getMobileNumber(), item.getServiceName())) {
+                return "Mobile '" + item.getMobileNumber() + "' already enrolled for '" + item.getServiceName() + "' in DB";
+            }
+            for (ServiceEnrollment e : existing) {
+                if (e.getEmail().equalsIgnoreCase(item.getEmail())
+                        && e.getServiceName().equalsIgnoreCase(item.getServiceName())) {
+                    return "Duplicate email + service in file";
+                }
+            }
+            return null;
+        };
 
-                    // Batch check
-                    for (ServiceEnrollment e : existing) {
-                        if (e.getEmail().equalsIgnoreCase(
-                                item.getEmail()) &&
-                                e.getServiceName()
-                                        .equalsIgnoreCase(
-                                                item.getServiceName())) {
-                            return "Duplicate email + " +
-                                    "service in file";
-                        }
-                    }
-                    return null;
-                };
+        ImportResult<ServiceEnrollment> result = fileService.importFile(file, mapper, checker);
 
-        ImportResult<ServiceEnrollment> result =
-                fileService.importFile(
-                        file, mapper, checker);
-
-        // Save + Generate IDs
         if (!result.getSuccessItems().isEmpty()) {
             saveWithId(result.getSuccessItems());
-            log.info("Imported {} enrollments",
-                    result.getSuccessCount());
+            log.info("Imported {} enrollments", result.getSuccessCount());
         }
         return result;
     }
@@ -379,42 +415,25 @@ public class ServiceEnrollServiceImpl implements ServiceEnrollService {
             String notes) {
 
         if (fullName.isBlank())
-            throw new RuntimeException(
-                    "Row " + rowNum +
-                            ": Full name is required");
+            throw new RuntimeException("Row " + rowNum + ": Full name is required");
 
         if (serviceName.isBlank())
-            throw new RuntimeException(
-                    "Row " + rowNum +
-                            ": Service name is required");
+            throw new RuntimeException("Row " + rowNum + ": Service name is required");
 
-        if (email.isBlank() ||
-                !email.matches(
-                        "^[\\w.-]+@[\\w.-]+\\.[a-zA-Z]{2,}$"))
-            throw new RuntimeException(
-                    "Row " + rowNum +
-                            ": Invalid email → " + email);
+        if (email.isBlank() || !email.matches("^[\\w.-]+@[\\w.-]+\\.[a-zA-Z]{2,}$"))
+            throw new RuntimeException("Row " + rowNum + ": Invalid email → " + email);
 
-        if (mobile.isBlank() ||
-                !mobile.matches("^[6-9]\\d{9}$"))
-            throw new RuntimeException(
-                    "Row " + rowNum +
-                            ": Invalid mobile → " + mobile);
+        if (mobile.isBlank() || !mobile.matches("^[6-9]\\d{9}$"))
+            throw new RuntimeException("Row " + rowNum + ": Invalid mobile → " + mobile);
 
         if (bookingDate.isBlank())
-            throw new RuntimeException(
-                    "Row " + rowNum +
-                            ": Booking date is required");
+            throw new RuntimeException("Row " + rowNum + ": Booking date is required");
 
         if (slotTime.isBlank())
-            throw new RuntimeException(
-                    "Row " + rowNum +
-                            ": Slot time is required");
+            throw new RuntimeException("Row " + rowNum + ": Slot time is required");
 
         if (address.isBlank())
-            throw new RuntimeException(
-                    "Row " + rowNum +
-                            ": Address is required");
+            throw new RuntimeException("Row " + rowNum + ": Address is required");
 
         return ServiceEnrollment.builder()
                 .serviceEnrollmentId(generateServiceEnrollmentId())
@@ -430,54 +449,32 @@ public class ServiceEnrollServiceImpl implements ServiceEnrollService {
                 .build();
     }
 
-    private void saveWithId(
-            List<ServiceEnrollment> items) {
+    private void saveWithId(List<ServiceEnrollment> items) {
         for (ServiceEnrollment e : items) {
-            if (e.getServiceEnrollmentId() == null ||
-                    e.getServiceEnrollmentId().isBlank()) {
-                e.setServiceEnrollmentId(
-                        generateServiceEnrollmentId());
+            if (e.getServiceEnrollmentId() == null || e.getServiceEnrollmentId().isBlank()) {
+                e.setServiceEnrollmentId(generateServiceEnrollmentId());
             }
             repository.save(e);
         }
     }
 
     private synchronized String generateServiceEnrollmentId() {
-        int nextNumber = Optional
-                .ofNullable(repository
-                        .findMaxServiceEnrollmentNumber())
-                .orElse(0) + 1;
+        int nextNumber = Optional.ofNullable(repository.findMaxServiceEnrollmentNumber()).orElse(0) + 1;
         return String.format("SE%04d", nextNumber);
     }
 
-    private Pageable buildPageable(
-            ServiceEnrollmentSearchRequest request) {
-
-        int page = Optional
-                .ofNullable(request.getPage())
-                .filter(p -> p >= 0).orElse(0);
-
-        int size = Optional
-                .ofNullable(request.getSize())
-                .filter(s -> s > 0 && s <= 100)
-                .orElse(10);
-
-        String sortBy = Optional
-                .ofNullable(request.getSortBy())
-                .filter(ALLOWED_SORT::contains)
-                .orElse("createdAt");
+    private Pageable buildPageable(ServiceEnrollmentSearchRequest request) {
+        int page = Optional.ofNullable(request.getPage()).filter(p -> p >= 0).orElse(0);
+        int size = Optional.ofNullable(request.getSize()).filter(s -> s > 0 && s <= 100).orElse(10);
+        String sortBy = Optional.ofNullable(request.getSortBy()).filter(ALLOWED_SORT::contains).orElse("createdAt");
 
         Sort.Direction direction;
         try {
-            direction = Sort.Direction.fromString(
-                    Optional.ofNullable(
-                                    request.getSortDirection())
-                            .orElse("DESC"));
+            direction = Sort.Direction.fromString(Optional.ofNullable(request.getSortDirection()).orElse("DESC"));
         } catch (Exception e) {
             direction = Sort.Direction.DESC;
         }
 
-        return PageRequest.of(page, size,
-                Sort.by(direction, sortBy));
+        return PageRequest.of(page, size, Sort.by(direction, sortBy));
     }
 }

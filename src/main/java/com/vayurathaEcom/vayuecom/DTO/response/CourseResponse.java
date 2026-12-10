@@ -1,6 +1,6 @@
 package com.vayurathaEcom.vayuecom.DTO.response;
 
-import com.vayurathaEcom.vayuecom.enitity.CourseSchedule;
+import com.vayurathaEcom.vayuecom.enitity.course.CourseSchedule;
 import com.vayurathaEcom.vayuecom.enums.CourseStatus;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -24,6 +24,7 @@ public class CourseResponse {
     private String courseImage;
     private BigDecimal coursePrice;
     private String courseCategory;
+    private Long categoryId;
     private String courseDuration;
     private List<CourseSchedule> courseSchedule;
     private CourseStatus courseStatus;

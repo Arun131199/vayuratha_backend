@@ -2,8 +2,7 @@ package com.vayurathaEcom.vayuecom.specification;
 
 import com.vayurathaEcom.vayuecom.DTO.request
         .ServiceEnrollmentSearchRequest;
-import com.vayurathaEcom.vayuecom.enitity
-        .ServiceEnrollment;
+import com.vayurathaEcom.vayuecom.enitity.services.ServiceEnrollment;
 import jakarta.persistence.criteria.*;
 import org.springframework.data.jpa.domain
         .Specification;
