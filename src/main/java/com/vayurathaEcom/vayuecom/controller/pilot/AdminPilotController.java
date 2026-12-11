@@ -4,6 +4,8 @@ import com.vayurathaEcom.vayuecom.DTO.pilot.PilotAppDtos.*;
 import com.vayurathaEcom.vayuecom.DTO.pilot.PilotDtos.*;
 import com.vayurathaEcom.vayuecom.DTO.response.ApiResponseDto;
 import com.vayurathaEcom.vayuecom.enums.pilots.PilotStatus;
+import com.vayurathaEcom.vayuecom.service.pilot.PilotDroneService;
+import com.vayurathaEcom.vayuecom.service.pilot.PilotOverviewService;
 import com.vayurathaEcom.vayuecom.service.pilot.PilotService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -20,6 +22,8 @@ import static com.vayurathaEcom.vayuecom.controller.pilot.PilotController.ok;
 public class AdminPilotController {
 
     private final PilotService pilotService;
+    private final PilotDroneService droneService;
+    private final PilotOverviewService overviewService;
 
     @GetMapping("/pilots")
     public ResponseEntity<ApiResponseDto<List<PilotProfileDto>>> list(
@@ -80,5 +84,15 @@ public class AdminPilotController {
     @PutMapping("/pilot-training-sessions/{id}")
     public ResponseEntity<ApiResponseDto<TrainingSessionItem>> updateSession(@PathVariable Long id, @RequestBody TrainingSessionRequest body) {
         return ok("Training session updated", pilotService.adminSaveSession(id, body));
+    }
+
+    @GetMapping("/pilots/{id}/overview")
+    public ResponseEntity<ApiResponseDto<PilotOverview>> overview(@PathVariable Long id) {
+        return ok("Pilot overview", overviewService.overview(id));
+    }
+
+    @PatchMapping("/pilots/{id}/uin")
+    public ResponseEntity<ApiResponseDto<DroneInfo>> reviewUin(@PathVariable Long id, @RequestBody UinReviewRequest body) {
+        return ok("UIN updated", droneService.review(id, body));
     }
 }

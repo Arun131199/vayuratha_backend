@@ -3,10 +3,7 @@ package com.vayurathaEcom.vayuecom.controller.pilot;
 import com.vayurathaEcom.vayuecom.DTO.pilot.PilotAppDtos.*;
 import com.vayurathaEcom.vayuecom.DTO.response.ApiResponseDto;
 import com.vayurathaEcom.vayuecom.enums.pilots.PilotDocumentType;
-import com.vayurathaEcom.vayuecom.service.pilot.CurrentPilot;
-import com.vayurathaEcom.vayuecom.service.pilot.JobReviewService;
-import com.vayurathaEcom.vayuecom.service.pilot.PilotAppService;
-import com.vayurathaEcom.vayuecom.service.pilot.PilotJobService;
+import com.vayurathaEcom.vayuecom.service.pilot.*;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
@@ -27,6 +24,7 @@ public class PilotAppController {
     private final PilotAppService appService;
     private final PilotJobService jobService;
     private final JobReviewService reviewService;
+    private final PilotDroneService droneService;
 
     @GetMapping("/services")
     public ResponseEntity<ApiResponseDto<List<ServiceOption>>> services() {
@@ -151,5 +149,21 @@ public class PilotAppController {
     @PostMapping("/me/jobs/{id}/review")
     public ResponseEntity<ApiResponseDto<ReviewForm>> submitReview(HttpServletRequest r, @PathVariable Long id, @RequestBody ReviewRequest body) {
         return ok("Thanks for your review", reviewService.pilotSubmit(currentPilot.id(r), id, body));
+    }
+
+    @GetMapping("/me/drone")
+    public ResponseEntity<ApiResponseDto<DroneInfo>> drone(HttpServletRequest r) {
+        return ok("Drone", droneService.get(currentPilot.id(r)));
+    }
+
+    @PutMapping("/me/drone")
+    public ResponseEntity<ApiResponseDto<DroneInfo>> updateDrone(HttpServletRequest r, @RequestBody DroneUpdateRequest body) {
+        return ok("Drone details saved", droneService.update(currentPilot.id(r), body));
+    }
+
+    @PutMapping("/me/push-token")
+    public ResponseEntity<ApiResponseDto<String>> pushToken(HttpServletRequest r, @RequestBody PushTokenRequest body) {
+        appService.updatePushToken(currentPilot.id(r), body == null ? null : body.token());
+        return ok("Push token saved", "ok");
     }
 }

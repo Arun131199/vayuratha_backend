@@ -152,4 +152,21 @@ public class Pilot {
     @UpdateTimestamp
     @Column(nullable = false)
     private LocalDateTime updatedAt;
+
+    @Column(name = "drone_uin", length = 30)
+    private String droneUin;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "drone_uin_status", length = 20)
+    private com.vayurathaEcom.vayuecom.enums.pilots.DroneUinStatus droneUinStatus;
+
+    @Column(name = "push_token", length = 255)
+    private String pushToken;
+
+    @Column(name = "drone_uin_note", length = 500)
+    private String droneUinNote;
+
+    private java.time.LocalDateTime droneUinSubmittedAt;
+
+    private java.time.LocalDateTime droneUinVerifiedAt;
 }

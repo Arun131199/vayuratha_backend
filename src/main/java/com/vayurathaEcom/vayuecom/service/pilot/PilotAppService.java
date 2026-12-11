@@ -89,6 +89,17 @@ public class PilotAppService {
     }
 
     @Transactional
+    public void updatePushToken(Long pilotId, String token) {
+        String value = token == null ? null : token.trim();
+        if (value != null && !value.matches("^(ExponentPushToken|ExpoPushToken)\\[[A-Za-z0-9_-]+\\]$")) {
+            throw new IllegalArgumentException("Invalid Expo push token");
+        }
+        Pilot p = load(pilotId);
+        p.setPushToken(value);
+        pilotRepository.save(p);
+    }
+
+    @Transactional
     public PilotMe updateLocation(Long pilotId, LocationRequest req) {
         Pilot p = load(pilotId);
         if (req.lat() != null || req.lng() != null) {

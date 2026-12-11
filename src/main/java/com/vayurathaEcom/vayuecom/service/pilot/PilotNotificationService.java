@@ -1,0 +1,141 @@
+package com.vayurathaEcom.vayuecom.service.pilot;
+
+import com.vayurathaEcom.vayuecom.enitity.pilot.Pilot;
+import com.vayurathaEcom.vayuecom.enitity.services.ServiceEnrollment;
+import com.vayurathaEcom.vayuecom.enums.pilots.DroneUinStatus;
+import com.vayurathaEcom.vayuecom.enums.pilots.PilotKycStatus;
+import com.vayurathaEcom.vayuecom.enums.pilots.PilotStatus;
+import com.vayurathaEcom.vayuecom.enums.pilots.PilotTrainingStatus;
+import com.vayurathaEcom.vayuecom.repository.UserRepository;
+import com.vayurathaEcom.vayuecom.repository.pilot.PilotRepository;
+import com.vayurathaEcom.vayuecom.service.ExpoPushService;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+
+import java.util.Map;
+import java.util.Objects;
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class PilotNotificationService {
+
+    private static final int DEFAULT_REACH_KM = 25;
+    private static final int MAX_NEW_JOB_PUSHES = 200;
+
+    private final ExpoPushService pushService;
+    private final UserRepository userRepository;
+    private final PilotRepository pilotRepository;
+
+
+    public void customerPilotAssigned(ServiceEnrollment e) {
+        toCustomer(e, "Pilot assigned 🚁",
+                e.getAssignedPilotName() + " has picked your " + e.getServiceName() + " booking. You can track them in the app.");
+    }
+
+    public void customerPilotArrived(ServiceEnrollment e) {
+        toCustomer(e, "Your pilot has arrived 📍",
+                e.getAssignedPilotName() + " has reached your location. Share your Start Job OTP to begin.");
+    }
+
+    public void customerJobStarted(ServiceEnrollment e) {
+        toCustomer(e, "Service started", "Your " + e.getServiceName() + " service has started.");
+    }
+
+    public void customerJobCompleted(ServiceEnrollment e) {
+        toCustomer(e, "Service completed ✅",
+                "Your " + e.getServiceName() + " service is finished. Tap to rate " + e.getAssignedPilotName() + ".");
+    }
+
+    private void toCustomer(ServiceEnrollment e, String title, String body) {
+        try {
+            if (e.getEmail() == null || e.getEmail().isBlank()) return;
+            userRepository.findByEmail(e.getEmail().trim().toLowerCase())
+                    .map(u -> u.getPushToken())
+                    .filter(t -> t != null && !t.isBlank())
+                    .ifPresent(token -> pushService.sendPushNotification(token, title, body,
+                            Map.of("type", "BOOKING_UPDATE", "bookingId", e.getId(),
+                                    "jobStatus", e.getPilotJobStatus() == null ? "" : e.getPilotJobStatus().name())));
+        } catch (Exception ex) {
+            log.warn("Customer push failed for booking {}: {}", e.getId(), ex.getMessage());
+        }
+    }
+
+    public void pilotsNewJob(ServiceEnrollment e) {
+        try {
+            if (e.getServiceId() == null || !"PAID".equals(e.getPaymentStatus()) || e.getAssignedPilotId() != null) return;
+            String area = PilotJobService.areaPreview(e.getAddress());
+            String title = "New job: " + e.getServiceName();
+            String body = (area == null ? "" : area + " • ")
+                    + (e.getBookingDate() == null ? "" : e.getBookingDate() + " ")
+                    + (e.getSlotTime() == null ? "" : e.getSlotTime())
+                    + ". Tap to view and accept.";
+            int sent = 0;
+            for (Pilot p : pilotRepository.findAllWithSpecialitiesByStatus(PilotStatus.APPROVED)) {
+                if (sent >= MAX_NEW_JOB_PUSHES) break;
+                if (p.getPushToken() == null || p.getPushToken().isBlank()) continue;
+                if (p.getSpecialities().stream().noneMatch(s -> Objects.equals(s.getId(), e.getServiceId()))) continue;
+                if (!withinReach(e, p)) continue;
+                pushService.sendPushNotification(p.getPushToken(), title, body.trim(),
+                        Map.of("type", "NEW_JOB", "jobId", e.getId()));
+                sent++;
+            }
+            log.info("New job {} pushed to {} pilots", e.getServiceEnrollmentId(), sent);
+        } catch (Exception ex) {
+            log.warn("New job push failed for booking {}: {}", e.getId(), ex.getMessage());
+        }
+    }
+
+    private static boolean withinReach(ServiceEnrollment e, Pilot p) {
+        if (e.getSiteLat() == null || e.getSiteLng() == null || p.getLat() == null || p.getLng() == null) return true;
+        int reach = p.getServiceRadiusKm() == null ? DEFAULT_REACH_KM : p.getServiceRadiusKm();
+        return PilotService.distanceKm(p.getLat(), p.getLng(), e.getSiteLat(), e.getSiteLng()) <= reach;
+    }
+
+    public void pilotKyc(Pilot p, PilotKycStatus status, String note) {
+        if (status == PilotKycStatus.VERIFIED) {
+            toPilot(p, "Documents verified ✅", "Your documents are verified. Book your training slot to continue.", "KYC");
+        } else if (status == PilotKycStatus.REJECTED) {
+            toPilot(p, "Documents need attention", reason("Please re-upload your documents.", note), "KYC");
+        }
+    }
+
+    public void pilotTraining(Pilot p, PilotTrainingStatus result) {
+        if (result == PilotTrainingStatus.COMPLETED) {
+            toPilot(p, "Training completed 🎓", "You passed the training. Your profile is now with our team for final approval.", "TRAINING");
+        } else if (result == PilotTrainingStatus.FAILED) {
+            toPilot(p, "Training not cleared", "You can book another training batch from the app.", "TRAINING");
+        }
+    }
+
+    public void pilotStatus(Pilot p, PilotStatus status, String note) {
+        switch (status) {
+            case APPROVED -> toPilot(p, "You're approved! 🎉", "Welcome to Vayuratha Partner. Go online to start receiving jobs.", "STATUS");
+            case REJECTED -> toPilot(p, "Profile not approved", reason("Open the app to see details.", note), "STATUS");
+            case SUSPENDED -> toPilot(p, "Account suspended", reason("Contact Vayuratha support.", note), "STATUS");
+            default -> { }
+        }
+    }
+
+    public void pilotUin(Pilot p, DroneUinStatus status, String note) {
+        if (status == DroneUinStatus.VERIFIED) {
+            toPilot(p, "Drone UIN verified ✅", "Your drone UIN " + p.getDroneUin() + " is verified.", "UIN");
+        } else if (status == DroneUinStatus.REJECTED) {
+            toPilot(p, "Drone UIN rejected", reason("Update your UIN in Profile.", note), "UIN");
+        }
+    }
+
+    private void toPilot(Pilot p, String title, String body, String type) {
+        try {
+            if (p.getPushToken() == null || p.getPushToken().isBlank()) return;
+            pushService.sendPushNotification(p.getPushToken(), title, body, Map.of("type", type));
+        } catch (Exception ex) {
+            log.warn("Pilot push failed for pilot {}: {}", p.getId(), ex.getMessage());
+        }
+    }
+
+    private static String reason(String fallback, String note) {
+        return note == null || note.isBlank() ? fallback : "Reason: " + note.trim();
+    }
+}

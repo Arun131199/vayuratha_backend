@@ -20,6 +20,7 @@ import com.vayurathaEcom.vayuecom.repository.UserRepository;
 import com.vayurathaEcom.vayuecom.repository.services.ServicePackageRepository;
 import com.vayurathaEcom.vayuecom.service.EmailService;
 import com.vayurathaEcom.vayuecom.service.ServiceEnrollService;
+import com.vayurathaEcom.vayuecom.service.pilot.PilotNotificationService;
 import com.vayurathaEcom.vayuecom.specification.ServiceEnrollmentSpecification;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -54,6 +55,7 @@ public class ServiceEnrollServiceImpl implements ServiceEnrollService {
 
     private final ServicePackageRepository packageRepository;
     private final UserRepository userRepository;
+    private final PilotNotificationService pilotNotificationService;
 
     private static final Set<String> ALLOWED_SORT = Set.of("createdAt", "updatedAt", "fullName", "serviceName", "status");
 
@@ -143,6 +145,7 @@ public class ServiceEnrollServiceImpl implements ServiceEnrollService {
                 .build();
 
         ServiceEnrollment saved = repository.save(enrollment);
+        pilotNotificationService.pilotsNewJob(saved);
 
         try {
             emailService.sendEmail(

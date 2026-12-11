@@ -80,6 +80,8 @@ public final class PilotAppDtos {
 
     public record JobLocationRequest(Double lat, Double lng) {}
 
+    public record PushTokenRequest(String token) {}
+
     public record BookingTracking(
             Long bookingId, String bookingCode, String serviceName,
             PilotJobStatus jobStatus,
@@ -89,7 +91,9 @@ public final class PilotAppDtos {
             Double distanceKm, Integer etaMinutes,
             String startOtp,
             LocalDateTime assignedAt, LocalDateTime arrivedAt,
-            LocalDateTime startedAt, LocalDateTime completedAt
+            LocalDateTime startedAt, LocalDateTime completedAt,
+            Integer pilotExperienceYears, LocalDateTime pilotMemberSince, Integer pilotCompletedJobs,
+            String droneModel, String droneUin, Boolean droneUinVerified
     ) {}
 
     public record Dashboard(
@@ -118,4 +122,37 @@ public final class PilotAppDtos {
     public record ReviewView(Integer rating, List<String> tags, String comment, LocalDateTime createdAt) {}
 
     public record ReviewRequest(Integer rating, List<String> tags, String comment) {}
+
+    public record DroneInfo(String droneModel, String droneUin, DroneUinStatus uinStatus, String uinNote,
+                            LocalDateTime submittedAt, LocalDateTime verifiedAt) {}
+
+    public record DroneUpdateRequest(String droneModel, String droneUin) {}
+
+    public record UinReviewRequest(DroneUinStatus status, String note) {}
+
+    // ---------------- Admin: pilot overview ----------------
+
+    public record AdminJobItem(
+            Long id, String bookingCode, String serviceName, String packageName,
+            String bookingDate, String slotTime, String customerName, String address,
+            PilotJobStatus jobStatus, BigDecimal payout,
+            LocalDateTime assignedAt, LocalDateTime startedAt, LocalDateTime completedAt
+    ) {}
+
+    public record AdminReviewItem(
+            Long bookingId, String bookingCode, String serviceName, String personName,
+            Integer rating, List<String> tags, String comment, LocalDateTime createdAt
+    ) {}
+
+    public record PilotOverview(
+            DroneInfo drone,
+            AdminJobItem currentJob,
+            List<AdminJobItem> upcomingJobs,
+            List<AdminJobItem> recentCompleted,
+            long completedJobs, long cancelledJobs, long totalAssigned,
+            BigDecimal totalEarnings,
+            Double rating, Integer ratingCount,
+            List<AdminReviewItem> reviewsReceived,
+            List<AdminReviewItem> reviewsGiven
+    ) {}
 }

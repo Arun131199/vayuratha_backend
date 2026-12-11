@@ -48,6 +48,7 @@ public class PilotJobService {
     private final PilotRepository pilotRepository;
     private final PilotJobRepository jobRepository;
     private final PilotJobDeclineRepository declineRepository;
+    private final PilotNotificationService notificationService;
 
     @Value("${pilot.payout-percent:80}")
     private int payoutPercent;
@@ -140,7 +141,9 @@ public class PilotJobService {
         if (updated == 0) throw new ResponseStatusException(HttpStatus.CONFLICT, "Another pilot already accepted this job");
 
         log.info("Pilot {} accepted job {}", pilotId, e.getServiceEnrollmentId());
-        return toDetail(jobRepository.findById(jobId).orElseThrow(), p);
+        ServiceEnrollment accepted = jobRepository.findById(jobId).orElseThrow();
+        notificationService.customerPilotAssigned(accepted);
+        return toDetail(accepted, p);
     }
 
     @Transactional
@@ -158,7 +161,9 @@ public class PilotJobService {
         if (e.getPilotJobStatus() != PilotJobStatus.ASSIGNED) throw new ResponseStatusException(HttpStatus.CONFLICT, "Job is not in assigned state");
         e.setPilotJobStatus(PilotJobStatus.ARRIVED);
         e.setPilotArrivedAt(LocalDateTime.now());
-        return toDetail(jobRepository.save(e), p);
+        ServiceEnrollment saved = jobRepository.save(e);
+        notificationService.customerPilotArrived(saved);
+        return toDetail(saved, p);
     }
 
     @Transactional(noRollbackFor = ResponseStatusException.class)
@@ -186,7 +191,9 @@ public class PilotJobService {
         if (e.getPilotArrivedAt() == null) e.setPilotArrivedAt(LocalDateTime.now());
         e.setStatus(EnrollmentStatus.ENROLLED);
         log.info("Pilot {} started job {}", pilotId, e.getServiceEnrollmentId());
-        return toDetail(jobRepository.save(e), p);
+        ServiceEnrollment started = jobRepository.save(e);
+        notificationService.customerJobStarted(started);
+        return toDetail(started, p);
     }
 
     @Transactional
@@ -200,6 +207,7 @@ public class PilotJobService {
         jobRepository.save(e);
         p.setCompletedJobs((p.getCompletedJobs() == null ? 0 : p.getCompletedJobs()) + 1);
         pilotRepository.save(p);
+        notificationService.customerJobCompleted(e);
         return toDetail(e, p);
     }
 

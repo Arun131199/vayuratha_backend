@@ -13,6 +13,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import com.vayurathaEcom.vayuecom.enums.pilots.DroneUinStatus;
 
 
 @Service
@@ -58,7 +59,13 @@ public class BookingTrackingService {
                 e.getSiteLat(), e.getSiteLng(),
                 distanceKm, eta,
                 showOtp ? e.getStartJobOtp() : null,
-                e.getPilotAssignedAt(), e.getPilotArrivedAt(), e.getJobStartedAt(), e.getJobCompletedAt());
+                e.getPilotAssignedAt(), e.getPilotArrivedAt(), e.getJobStartedAt(), e.getJobCompletedAt(),
+                pilot == null ? null : pilot.getExperienceYears(),
+                pilot == null ? null : pilot.getCreatedAt(),
+                pilot == null ? null : pilot.getCompletedJobs(),
+                pilot == null ? null : pilot.getDroneModel(),
+                pilot == null ? null : pilot.getDroneUin(),
+                pilot != null && pilot.getDroneUinStatus() == DroneUinStatus.VERIFIED);
     }
 
     public String customerEmail(HttpServletRequest request) {

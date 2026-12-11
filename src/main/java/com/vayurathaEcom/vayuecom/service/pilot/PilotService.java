@@ -42,6 +42,7 @@ public class PilotService {
     private final PilotDocumentRepository documentRepository;
     private final PilotTrainingSessionRepository sessionRepository;
     private final PilotAppService pilotAppService;
+    private final PilotNotificationService notificationService;
 
     //  CUSTOMER APP — DISCOVER
 
@@ -123,7 +124,9 @@ public class PilotService {
         p.setStatus(req.status());
         p.setAdminNote(trimOrNull(req.note()));
         if (req.status() != PilotStatus.APPROVED) p.setOnline(false);
-        return toProfile(pilotRepository.save(p));
+        Pilot savedStatus = pilotRepository.save(p);
+        notificationService.pilotStatus(savedStatus, req.status(), req.note());
+        return toProfile(savedStatus);
     }
 
     @Transactional
@@ -139,7 +142,9 @@ public class PilotService {
         p.setKycStatus(req.status());
         p.setKycNote(trimOrNull(req.note()));
         p.setKycVerifiedAt(req.status() == PilotKycStatus.VERIFIED ? LocalDateTime.now() : null);
-        return toProfile(pilotRepository.save(p));
+        Pilot savedKyc = pilotRepository.save(p);
+        notificationService.pilotKyc(savedKyc, req.status(), req.note());
+        return toProfile(savedKyc);
     }
 
     @Transactional
@@ -159,7 +164,9 @@ public class PilotService {
             p.setTrainingPaymentLinkId(null);
             p.setTrainingPaymentLinkUrl(null);
         }
-        return toProfile(pilotRepository.save(p));
+        Pilot savedTraining = pilotRepository.save(p);
+        notificationService.pilotTraining(savedTraining, req.result());
+        return toProfile(savedTraining);
     }
 
     @Transactional

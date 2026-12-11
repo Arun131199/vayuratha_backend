@@ -1,6 +1,7 @@
 package com.vayurathaEcom.vayuecom.repository.pilot;
 
 import com.vayurathaEcom.vayuecom.enitity.pilot.Pilot;
+import com.vayurathaEcom.vayuecom.enums.pilots.DroneUinStatus;
 import com.vayurathaEcom.vayuecom.enums.pilots.PilotStatus;
 import com.vayurathaEcom.vayuecom.enums.pilots.PilotTrainingStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -29,4 +30,6 @@ public interface PilotRepository extends JpaRepository<Pilot, Long> {
     List<Pilot> findAllWithSpecialities();
 
     long countByTrainingSessionIdAndTrainingStatusIn(Long sessionId, Collection<PilotTrainingStatus> statuses);
+
+    boolean existsByDroneUinIgnoreCaseAndDroneUinStatusAndIdNot(String droneUin, DroneUinStatus status, Long id);
 }
