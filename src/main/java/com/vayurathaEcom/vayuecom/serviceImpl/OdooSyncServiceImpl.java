@@ -396,7 +396,6 @@ public class OdooSyncServiceImpl implements OdooSyncService {
                 imported, skipped, failed);
     }
 
-    // Odoo returns a Many2one as [id, "name"], or Boolean false when empty
     private String readCategoryName(Object categ) {
         if (categ instanceof Object[] array && array.length > 1 && array[1] != null) {
             return array[1].toString();
@@ -427,6 +426,23 @@ public class OdooSyncServiceImpl implements OdooSyncService {
         if (value.contains("drone")) {
             return ProductCategory.DRONE;
         }
+        if(value.contains("esc")) {
+            return ProductCategory.ESC;
+        }
+        if(value.contains("gps")){
+            return ProductCategory.GPS;
+        }
+        if(value.contains("motor")) {
+            return ProductCategory.MOTOR;
+        }
+        if(value.contains("flight_control_board")) {
+            return ProductCategory.FLIGHT_CONTROL_BOARD;
+        }
+        if (value.contains("frames")) {
+            return ProductCategory.FRAMES;
+        }
+
+
         return ProductCategory.OTHER;
     }
 

@@ -7,5 +7,10 @@ public enum ProductCategory {
     BATTERIES,
     CAMERAS,
     CONTROLLERS,
-    OTHER
+    MOTOR,
+    ESC,
+    FRAMES,
+    GPS,
+    OTHER,
+    FLIGHT_CONTROL_BOARD
 }
