@@ -1,7 +1,6 @@
 package com.vayurathaEcom.vayuecom.enitity;
 
 import com.vayurathaEcom.vayuecom.component.export.ExportColumn;
-import com.vayurathaEcom.vayuecom.enums.ProductCategory;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
@@ -48,10 +47,9 @@ public class ProductEntity {
     @Builder.Default
     private Integer stock = 0;
 
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
+    @Column(nullable = false, length = 60)
     @ExportColumn(header = "Category", order = 7)
-    private ProductCategory category;
+    private String category;
 
     @Column(nullable = false)
     @ExportColumn(header = "Brand", order = 8)
@@ -123,5 +121,4 @@ public class ProductEntity {
     @UpdateTimestamp
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
-
 }

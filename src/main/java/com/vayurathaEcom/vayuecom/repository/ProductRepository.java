@@ -17,6 +17,14 @@ import java.util.Optional;
 public interface ProductRepository extends JpaRepository<ProductEntity,Long>, JpaSpecificationExecutor<ProductEntity> {
     boolean existsByProductName(String name);
     List<ProductEntity> findByCategory(String category);
+    long countByCategory(String category);
+
+    @Query("SELECT p.category, COUNT(p) FROM ProductEntity p WHERE p.isActive = true GROUP BY p.category")
+    List<Object[]> countActiveProductsByCategory();
+
+    @Query("SELECT DISTINCT p.category FROM ProductEntity p")
+    List<String> findDistinctCategories();
+
     List<ProductEntity> findByIsActiveTrueAndIsFeaturedTrue();
     List<ProductEntity> findByProductIdIn(List<String> ids );
     List<ProductEntity> findByIsNewArrivalTrueAndIsActiveTrueAndNewArrivalUntilAfter(LocalDateTime now);
@@ -39,7 +47,7 @@ public interface ProductRepository extends JpaRepository<ProductEntity,Long>, Jp
 
     @Query("SELECT p FROM ProductEntity p WHERE " +
             "LOWER(p.productName) LIKE LOWER(CONCAT('%', :query, '%')) OR " +
-            "LOWER(CAST(p.category AS string)) LIKE LOWER(CONCAT('%', :query, '%'))")
+            "LOWER(p.category) LIKE LOWER(CONCAT('%', :query, '%'))")
     List<ProductEntity> searchByNameOrCategory(@Param("query") String query);
 
     Optional<ProductEntity> findByProductNameIgnoreCase(String productName);

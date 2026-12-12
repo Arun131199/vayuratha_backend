@@ -166,8 +166,7 @@ public class WishlistServiceImpl implements WishlistService {
                         .image(product.getMainImage())
                         .price(product.getPrice())
                         .discountPrice(product.getDiscountPrice())
-                        .category(product.getCategory() == null
-                                ? null : product.getCategory().name())
+                        .category(product.getCategory())
                         .brand(product.getBrand())
                         .highlights(product.getHighlights());
             }

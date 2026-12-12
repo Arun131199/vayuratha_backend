@@ -1,6 +1,5 @@
 package com.vayurathaEcom.vayuecom.DTO.request;
 
-import com.vayurathaEcom.vayuecom.enums.ProductCategory;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -35,8 +34,8 @@ public class ProductRequestDTO {
     @Min(value = 0, message = "Stock min 0")
     private Integer stock;
 
-    @NotNull(message = "Category required")
-    private ProductCategory category;
+    @NotBlank(message = "Category required")
+    private String category;
 
     @NotBlank(message = "Brand required")
     private String brand;

@@ -13,6 +13,7 @@ import com.vayurathaEcom.vayuecom.service.ExpoPushService;
 import com.vayurathaEcom.vayuecom.service.InvoiceService;
 import com.vayurathaEcom.vayuecom.service.ProductService;
 
+import com.vayurathaEcom.vayuecom.service.products.ProductCategoryService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -49,6 +50,7 @@ public class ProductServiceImpl implements ProductService {
     private final ProjectRepository projectRepo;
     private final OdooProductStatusService odooProductStatusService;
     private static final String FOLDER = "products";
+    private final ProductCategoryService productCategoryService;
 
 
     @Override
@@ -59,6 +61,7 @@ public class ProductServiceImpl implements ProductService {
             return error(409,
                     "Product name already exists");
         }
+        dto.setCategory(productCategoryService.requireCode(dto.getCategory()));
 
         String mainImageUrl = null;
         if (mainImage != null &&
@@ -162,7 +165,7 @@ public class ProductServiceImpl implements ProductService {
         product.setDiscountPrice(
                 dto.getDiscountPrice());
         product.setStock(dto.getStock());
-        product.setCategory(dto.getCategory());
+        product.setCategory(productCategoryService.requireCode(dto.getCategory()));
         product.setBrand(dto.getBrand());
         product.setHighlights(dto.getHighlights());
         product.setSpecifications(

@@ -38,7 +38,7 @@ public class GlobalSearchServiceImpl implements GlobalSearchService {
                         .type("PRODUCT")
                         .id(p.getId())
                         .title(p.getProductName())
-                        .subtitle(p.getCategory() != null ? p.getCategory().name() : "")
+                        .subtitle(p.getCategory() != null ? p.getCategory() : "")
                         .image(p.getMainImage())
                         .price("₹" + (p.getDiscountPrice() != null ? p.getDiscountPrice() : p.getPrice()))
                         .build()));

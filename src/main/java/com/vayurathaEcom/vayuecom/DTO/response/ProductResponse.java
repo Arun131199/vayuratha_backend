@@ -1,6 +1,5 @@
 package com.vayurathaEcom.vayuecom.DTO.response;
 
-import com.vayurathaEcom.vayuecom.enums.ProductCategory;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -24,7 +23,7 @@ public class ProductResponse {
     private BigDecimal discountPrice;
     private Integer stock;
     private boolean inStock;
-    private ProductCategory category;
+    private String category;
     private String brand;
     private String mainImage;
     private List<String> images;

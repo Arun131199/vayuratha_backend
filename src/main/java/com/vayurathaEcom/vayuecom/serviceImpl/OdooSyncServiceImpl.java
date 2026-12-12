@@ -44,11 +44,7 @@ public class OdooSyncServiceImpl implements OdooSyncService {
     @Value("${odoo.sync.default-brand:Vayuratha}")
     private String defaultBrand;
 
-    /**
-     * One-time repair switch. When true, active dashboard products that are linked to an
-     * Odoo ID which does not exist in the connected Odoo database are unlinked and then
-     * created again in Odoo. Turn it on once, wait for one sync cycle, then turn it off.
-     */
+
     @Value("${odoo.sync.relink-missing:false}")
     private boolean relinkMissing;
 
@@ -73,8 +69,6 @@ public class OdooSyncServiceImpl implements OdooSyncService {
         // Phase 1: Dashboard -> Odoo (create or link products that are not linked yet)
         int pushed = pushNewProductsToOdoo(odooProducts);
 
-        // Products were created or linked in Odoo just now, so the list above is outdated.
-        // Fetch it again, otherwise Phase 2 would treat the new products as deleted in Odoo.
         if (pushed > 0) {
             List<Map<String, Object>> refreshed = odooService.getProducts();
             if (refreshed != null) {
@@ -92,9 +86,6 @@ public class OdooSyncServiceImpl implements OdooSyncService {
         log.info("========== ODOO SYNC CYCLE COMPLETED ==========");
     }
 
-    /**
-     * @return number of dashboard products that were created or linked in Odoo
-     */
     private int pushNewProductsToOdoo(List<Map<String, Object>> odooProducts) {
 
         Set<Integer> odooIds = new HashSet<>();
@@ -261,17 +252,9 @@ public class OdooSyncServiceImpl implements OdooSyncService {
 
         log.info("Dashboard -> Odoo: created={}, linked={}, relinked={}, skipped={}, failed={}",
                 created, linked, relinked, skipped, failed);
-
         return created + linked;
     }
 
-    /**
-     * Phase 3: Odoo products that are not linked to any dashboard product are
-     * imported into the dashboard. They are saved as inactive by default, so the
-     * admin can complete the details (images, description, category, brand) in the
-     * Archived list and then restore them. Set odoo.sync.import-active=true to make
-     * them live immediately.
-     */
     private void importNewProductsFromOdoo(List<Map<String, Object>> odooProducts) {
 
         if (!importEnabled) {
@@ -362,7 +345,7 @@ public class OdooSyncServiceImpl implements OdooSyncService {
                         ? desc.trim()
                         : DEFAULT_DESCRIPTION;
 
-                ProductCategory category = mapCategory(readCategoryName(odooProduct.get("categ_id")));
+                String category = mapCategory(readCategoryName(odooProduct.get("categ_id"))).name();
 
                 ProductEntity entity = ProductEntity.builder()
                         .productId(sku)

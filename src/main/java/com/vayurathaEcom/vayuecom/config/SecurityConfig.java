@@ -112,6 +112,12 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/products/replacements").hasAuthority("PERMISSION_ORDER_READ")
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/products/replacements/**").hasAuthority("PERMISSION_ORDER_UPDATE")
 
+                         // Product categories (store tabs)
+                        .requestMatchers(HttpMethod.GET, "/api/v1/product-categories/**").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/product-categories/**").hasAuthority("PERMISSION_PRODUCT_WRITE")
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/product-categories/**").hasAuthority("PERMISSION_PRODUCT_UPDATE")
+                        .requestMatchers(HttpMethod.DELETE, "/api/v1/products-categories/**").hasAuthority("PERMISSION_PRODUCT_DELETE")
+
                         // Products
                         .requestMatchers(HttpMethod.GET, "/api/v1/products/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/products").hasAuthority("PERMISSION_PRODUCT_WRITE")
