@@ -48,6 +48,41 @@ public class PilotNotificationService {
                 "Your " + e.getServiceName() + " service is finished. Tap to rate " + e.getAssignedPilotName() + ".");
     }
 
+    public void customerBookingCancelled(ServiceEnrollment e) {
+        java.math.BigDecimal r = e.getRefundAmount();
+        String refund = (r != null && r.signum() > 0)
+                ? " Refund of ₹" + r.setScale(0, java.math.RoundingMode.HALF_UP).toPlainString()
+                  + " has been initiated to your original payment method (5–7 working days)."
+                : "";
+        toCustomer(e, "Booking cancelled", "Your " + e.getServiceName() + " booking " + e.getServiceEnrollmentId()
+                + " has been cancelled." + refund);
+    }
+
+    public void customerRefundUpdate(ServiceEnrollment e, boolean processed) {
+        String amt = e.getRefundAmount() == null ? "" : "₹" + e.getRefundAmount().setScale(0, java.math.RoundingMode.HALF_UP).toPlainString() + " ";
+        if (processed) {
+            toCustomer(e, "Refund processed 💸", "Your refund " + amt + "for booking " + e.getServiceEnrollmentId()
+                    + " has been processed. It will reflect in your account shortly.");
+        } else {
+            toCustomer(e, "Refund delayed", "We couldn't process your refund " + amt + "for booking "
+                    + e.getServiceEnrollmentId() + " yet. Our team is on it and will retry automatically.");
+        }
+    }
+
+    public void pilotJobCancelled(ServiceEnrollment e) {
+        if (e.getAssignedPilotId() == null) return;
+        pilotRepository.findById(e.getAssignedPilotId()).ifPresent(p -> {
+            try {
+                if (p.getPushToken() == null || p.getPushToken().isBlank()) return;
+                pushService.sendPushNotification(p.getPushToken(), "Job cancelled ❌",
+                        "Customer cancelled " + e.getServiceName() + " (" + e.getServiceEnrollmentId() + "). You don't need to go.",
+                        Map.of("type", "JOB_CANCELLED", "jobId", e.getId()));
+            } catch (Exception ex) {
+                log.warn("Pilot cancel push failed for booking {}: {}", e.getId(), ex.getMessage());
+            }
+        });
+    }
+
     private void toCustomer(ServiceEnrollment e, String title, String body) {
         try {
             if (e.getEmail() == null || e.getEmail().isBlank()) return;

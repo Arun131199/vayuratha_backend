@@ -4,9 +4,11 @@ import com.vayurathaEcom.vayuecom.DTO.request.ServiceEnrollmentRequestDto;
 import com.vayurathaEcom.vayuecom.DTO.request.ServiceEnrollmentSearchRequest;
 import com.vayurathaEcom.vayuecom.DTO.request.UpdateServiceEnrollmentStatusRequest;
 import com.vayurathaEcom.vayuecom.DTO.response.ApiResponseDto;
+import com.vayurathaEcom.vayuecom.DTO.response.ServiceEnrollmentResponse;
 import com.vayurathaEcom.vayuecom.component.FileExportImportService;
 import com.vayurathaEcom.vayuecom.component.imports.ImportResult;
 import com.vayurathaEcom.vayuecom.enitity.services.ServiceEnrollment;
+import com.vayurathaEcom.vayuecom.security.AccessGuard;
 import com.vayurathaEcom.vayuecom.service.ServiceEnrollService;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
@@ -17,6 +19,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.io.ByteArrayInputStream;
 
@@ -27,10 +30,12 @@ import java.io.ByteArrayInputStream;
 public class ServiceEnrollmentController {
     private final ServiceEnrollService service;
     private final FileExportImportService fileService;
+    private final AccessGuard accessGuard;
 
     @PostMapping
     public ResponseEntity<ApiResponseDto<?>> enroll(@Valid @RequestBody ServiceEnrollmentRequestDto dto) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(service.enroll(dto));
+        ApiResponseDto<?> response = service.enroll(dto);
+        return ResponseEntity.status(response.getStatusCode()).body(response);
     }
 
     @GetMapping
@@ -51,12 +56,19 @@ public class ServiceEnrollmentController {
                             .build());
         }
 
-        return ResponseEntity.ok(service.getById(id));
+        ApiResponseDto<?> response = service.getById(id);
+        if (!accessGuard.isStaff() && response.getData() instanceof ServiceEnrollmentResponse booking
+                && (accessGuard.mobileEmail() == null || !accessGuard.mobileEmail().equalsIgnoreCase(booking.getEmail()))) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found");
+        }
+        return ResponseEntity.ok(response);
     }
 
     @PostMapping("/search")
     public ResponseEntity<ApiResponseDto<?>>
     search(@RequestBody ServiceEnrollmentSearchRequest request) {
+        // customers can only ever see their own bookings, whatever they type in the search
+        request.setOwnerEmail(accessGuard.isStaff() ? null : accessGuard.mobileEmail());
         return ResponseEntity.ok(service.search(request));
     }
 
@@ -108,8 +120,7 @@ public class ServiceEnrollmentController {
                     .headers(headers)
                     .body(data.readAllBytes());
         } catch (Exception e) {
-            throw new RuntimeException(
-                    "Export failed: " + e.getMessage());
+            throw new RuntimeException("Bookings could not be exported. Please try again", e);
         }
     }
 

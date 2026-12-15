@@ -46,6 +46,10 @@ public class CompanyUser {
     @Builder.Default
     private Boolean isOnline = false;
 
+    @Column(name = "archived")
+    @Builder.Default
+    private Boolean archived = false;
+
     @Column(name = "created_at")
     private LocalDateTime createdAt;
 

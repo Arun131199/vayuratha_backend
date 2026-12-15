@@ -9,5 +9,6 @@ public enum EnrollmentStatus {
     SLOT_SELECTION_PENDING,
     ENROLLED,
     COMPLETED,
-    DROPPED
+    DROPPED,
+    CANCELLED
 }

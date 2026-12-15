@@ -191,7 +191,7 @@ public class ServiceController {
         try{
             return ResponseEntity.ok().headers(headers).body(data.readAllBytes());
         }catch (Exception e){
-            throw new RuntimeException("Failed to export services"+e.getMessage());
+            throw new RuntimeException("Services could not be exported. Please try again", e);
         }
     }
 

@@ -4,6 +4,7 @@ import com.vayurathaEcom.vayuecom.enitity.services.ServiceEnrollment;
 import com.vayurathaEcom.vayuecom.enums.EnrollmentStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 import java.util.List;
@@ -13,6 +14,8 @@ public interface ServiceEnrollmentRepository extends JpaRepository<ServiceEnroll
     Optional<ServiceEnrollment>findByServiceEnrollmentId(String id);
 
     boolean existsByEmail(String email);
+
+    boolean existsByPaymentReference(String paymentReference);
 
     boolean existsByMobileNumber(String mobile);
 
@@ -37,5 +40,14 @@ public interface ServiceEnrollmentRepository extends JpaRepository<ServiceEnroll
     List<Object[]> countGroupByStatus();
 
     List<ServiceEnrollment> findTop10ByOrderByCreatedAtDesc();
+
+    @org.springframework.data.jpa.repository.Modifying(clearAutomatically = true, flushAutomatically = true)
+    @org.springframework.data.jpa.repository.Query(
+            "update ServiceEnrollment e set e.cancelledAt = :now where e.id = :id and e.cancelledAt is null")
+    int lockForCancel(@org.springframework.data.repository.query.Param("id") Long id,
+                      @org.springframework.data.repository.query.Param("now") java.time.LocalDateTime now);
+
+    java.util.List<ServiceEnrollment> findByStatusAndRefundStatusIn(
+            com.vayurathaEcom.vayuecom.enums.EnrollmentStatus status, java.util.Collection<String> refundStatuses);
 
 }

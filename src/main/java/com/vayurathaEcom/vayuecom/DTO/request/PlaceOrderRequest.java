@@ -47,6 +47,9 @@ public class PlaceOrderRequest {
 
     private Long addressId;
 
+    /** Coupon applied in the app; the discount itself is always worked out by the server. */
+    private String couponCode;
+
     @Data
     @AllArgsConstructor
     @NoArgsConstructor

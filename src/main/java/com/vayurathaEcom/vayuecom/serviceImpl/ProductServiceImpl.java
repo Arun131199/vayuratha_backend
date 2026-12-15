@@ -47,21 +47,27 @@ public class ProductServiceImpl implements ProductService {
     private final com.vayurathaEcom.vayuecom.repository.UserRepository userRepository;
     private final com.vayurathaEcom.vayuecom.component.imports.GenericImporter genericImporter;
     private final OdooStockPushService odooStockPushService;
+    private final com.vayurathaEcom.vayuecom.service.PaymentProofService paymentProofService;
+    private final com.vayurathaEcom.vayuecom.service.mobiletest.ScoreCouponServiceImpl scoreCouponService;
     private final ProjectRepository projectRepo;
     private final OdooProductStatusService odooProductStatusService;
     private static final String FOLDER = "products";
     private final ProductCategoryService productCategoryService;
+    private final com.vayurathaEcom.vayuecom.repository.ArchivedRecordRepository archivedRecordRepository;
 
 
     @Override
     @Transactional
-    public ApiResponseDto<?> createProduct(ProductRequestDTO dto, MultipartFile mainImage, List<MultipartFile> images) {
+    public ApiResponseDto<?> createProduct(ProductRequestDTO dto, MultipartFile mainImage, List<MultipartFile> images, MultipartFile video) {
         if (productRepo.existsByProductName(
                 dto.getProductName())) {
             return error(409,
                     "Product name already exists");
         }
         dto.setCategory(productCategoryService.requireCode(dto.getCategory()));
+
+        // First, so a rejected video leaves no images behind
+        String videoUrl = hasFile(video) ? cloudinary.uploadVideo(video, FOLDER) : null;
 
         String mainImageUrl = null;
         if (mainImage != null &&
@@ -100,6 +106,7 @@ public class ProductServiceImpl implements ProductService {
                         .brand(dto.getBrand())
                         .mainImage(mainImageUrl)
                         .images(imageUrls)
+                        .videoUrl(videoUrl)
                         .highlights(dto.getHighlights())
                         .specifications(
                                 dto.getSpecifications())
@@ -126,10 +133,18 @@ public class ProductServiceImpl implements ProductService {
 
     @Override
     @Transactional
-    public ApiResponseDto<?> updateProduct(Long id, ProductRequestDTO dto, MultipartFile mainImage, List<MultipartFile> images) {
+    public ApiResponseDto<?> updateProduct(Long id, ProductRequestDTO dto, MultipartFile mainImage, List<MultipartFile> images, MultipartFile video) {
         ProductEntity product =productRepo.findById(id).orElse(null);
         if (product == null) {
             return error(404, "Product not found");
+        }
+
+        // First, so a rejected video changes nothing else
+        String oldVideo = product.getVideoUrl();
+        if (hasFile(video)) {
+            product.setVideoUrl(cloudinary.uploadVideo(video, FOLDER));
+        } else if (Boolean.TRUE.equals(dto.getRemoveVideo())) {
+            product.setVideoUrl(null);
         }
 
         if (mainImage != null &&
@@ -173,7 +188,11 @@ public class ProductServiceImpl implements ProductService {
         product.setFeatured(dto.isFeatured());
 
         ProductEntity updated =
-                productRepo.save(product);
+                productRepo.saveAndFlush(product);
+
+        if (oldVideo != null && !oldVideo.equals(updated.getVideoUrl())) {
+            cloudinary.deleteVideo(oldVideo);
+        }
 
         return success(200,
                 "Product updated successfully",
@@ -458,14 +477,15 @@ public class ProductServiceImpl implements ProductService {
             if (request.getPaymentId() == null ||request.getPaymentId().isBlank()) {
                 return error(400,"Payment ID is required for " +request.getPaymentType() +" payment");
             }
+            paymentProofService.requirePaid(request.getPaymentId(),
+                    afterCoupon(total, request.getUserId(), request.getCouponCode()), "PRODUCT_");
             paymentStatus = PaymentStatus.SUCCESS;
             orderStatus = OrderStatus.CONFIRMED;
             trackingDesc ="Payment received via " +request.getPaymentType().name().replace("_", " ") +". Order confirmed!";
             trackingStatus =TrackingStatus.PAYMENT_CONFIRMED;
         }
 
-        long count = orderRepo.count() + 1;
-        String orderId = String.format("ORD%06d", count);
+        String orderId = generateOrderId(java.util.Set.of());
         Order order = Order.builder()
                 .orderId(orderId)
                 .userId(request.getUserId())
@@ -710,6 +730,20 @@ public class ProductServiceImpl implements ProductService {
         return success(200, "Order cancelled successfully", toOrderResponse(order));
     }
 
+    /** Same sum as the app's checkout page: the discount is rounded to a full rupee. */
+    private BigDecimal afterCoupon(BigDecimal total, Long userId, String couponCode) {
+        if (couponCode == null || couponCode.isBlank()) return total;
+        try {
+            BigDecimal percent = BigDecimal.valueOf(scoreCouponService.validate(userId, couponCode).discountPercent());
+            BigDecimal discount = total.multiply(percent)
+                    .divide(BigDecimal.valueOf(100), 0, java.math.RoundingMode.HALF_UP);
+            return total.subtract(discount).max(BigDecimal.ZERO);
+        } catch (org.springframework.web.server.ResponseStatusException e) {
+            log.warn("Coupon {} ignored for user {}: {}", couponCode, userId, e.getReason());
+            return total;
+        }
+    }
+
     private TrackingStatus mapOrderStatusToTrackingStatus(OrderStatus status) {
         return switch (status) {
             case PENDING -> null;
@@ -751,9 +785,12 @@ public class ProductServiceImpl implements ProductService {
 
     @Override
     public ByteArrayInputStream exportBuyers(ExportType exportType) {
+        java.util.Set<Long> archivedIds = archivedOrderIds();
         List<Order> orders = orderRepo
                 .findByOrderStatus(
-                        OrderStatus.DELIVERED);
+                        OrderStatus.DELIVERED).stream()
+                .filter(o -> !archivedIds.contains(o.getId()))
+                .toList();
 
         if (orders.isEmpty()) {
             throw new RuntimeException(
@@ -770,7 +807,9 @@ public class ProductServiceImpl implements ProductService {
 
     @Override
     public ByteArrayInputStream exportOrders(ExportType exportType) {
+        java.util.Set<Long> archivedIds = archivedOrderIds();
         List<Order> orders = orderRepo.findAll().stream()
+                .filter(o -> !archivedIds.contains(o.getId()))
                 .sorted(java.util.Comparator.comparing(Order::getId))
                 .toList();
 
@@ -951,10 +990,14 @@ public class ProductServiceImpl implements ProductService {
         com.vayurathaEcom.vayuecom.component.imports.GenericImporter.DuplicateChecker<Order> checker =
                 (item, existing) -> null; // orders always created fresh, no duplicate check needed
 
-        var result = genericImporter.importExcel(file, mapper, checker);
+        var result = fileService.importFile(file, mapper, checker);
 
-        // persist successfully parsed orders
+        // persist successfully parsed orders, each with its own unique order ID
+        java.util.Set<String> usedIds = new java.util.HashSet<>();
         for (Order order : result.getSuccessItems()) {
+            String orderId = generateOrderId(usedIds);
+            usedIds.add(orderId);
+            order.setOrderId(orderId);
             orderRepo.save(order);
         }
 
@@ -989,11 +1032,7 @@ public class ProductServiceImpl implements ProductService {
         java.math.BigDecimal unitPrice = product.getPrice();
         java.math.BigDecimal total = unitPrice.multiply(java.math.BigDecimal.valueOf(quantity));
 
-        long count = orderRepo.count() + 1;
-        String orderId = String.format("ORD%06d", count);
-
         Order order = Order.builder()
-                .orderId(orderId)
                 .userId(user.getId())
                 .customerName(name)
                 .customerEmail(email)
@@ -1017,6 +1056,25 @@ public class ProductServiceImpl implements ProductService {
 
         order.setItems(java.util.List.of(item));
         return order;
+    }
+
+    /** Orders archived from the Bookings screen (lead type PRODUCT). */
+    private java.util.Set<Long> archivedOrderIds() {
+        return archivedRecordRepository
+                .findByLeadType(com.vayurathaEcom.vayuecom.enums.LeadType.PRODUCT)
+                .stream()
+                .map(com.vayurathaEcom.vayuecom.enitity.ArchivedRecord::getEntityId)
+                .collect(java.util.stream.Collectors.toSet());
+    }
+
+    private String generateOrderId(java.util.Set<String> excludeIds) {
+        long count = orderRepo.count() + 1;
+        String candidate;
+        do {
+            candidate = String.format("ORD%06d", count);
+            count++;
+        } while (orderRepo.existsByOrderId(candidate) || excludeIds.contains(candidate));
+        return candidate;
     }
 
     private void updateProductRating(Long productId) {
@@ -1055,6 +1113,7 @@ public class ProductServiceImpl implements ProductService {
                 .brand(p.getBrand())
                 .mainImage(p.getMainImage())
                 .images(p.getImages())
+                .videoUrl(p.getVideoUrl())
                 .highlights(p.getHighlights())
                 .specifications(p.getSpecifications())
                 .isFeatured(p.isFeatured())
@@ -1068,6 +1127,10 @@ public class ProductServiceImpl implements ProductService {
                 .isWishlisted(wishlisted)
                 .isInCart(inCart)
                 .build();
+    }
+
+    private static boolean hasFile(MultipartFile file) {
+        return file != null && !file.isEmpty();
     }
 
     private ProductReviewResponse toReviewResponse(ProductReview r) {

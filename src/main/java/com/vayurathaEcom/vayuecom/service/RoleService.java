@@ -7,6 +7,7 @@ import com.vayurathaEcom.vayuecom.DTO.response.ApiResponseDto;
 public interface RoleService {
     ApiResponseDto<?> createRole(RoleCreateRequestDto request);
     ApiResponseDto<?> getAllRoles();
+    ApiResponseDto<?> getArchivedRoles();
     ApiResponseDto<?> updateRole(Long id, RoleUpdateRequestDto request);
     ApiResponseDto<?> archiveRole(Long id);
     ApiResponseDto<?> restoreRole(Long id);

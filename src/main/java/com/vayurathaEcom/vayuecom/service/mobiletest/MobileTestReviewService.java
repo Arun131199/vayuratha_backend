@@ -31,7 +31,7 @@ public class MobileTestReviewService {
     @Transactional(readOnly = true)
     public AttemptReviewResponse review(Long attemptId) {
         MobileTestAttempt attempt = attempts.findById(attemptId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Attempt illa"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Exam attempt not found"));
 
         List<Long> servedIds = parseIds(attempt.getQuestionIds());
         Map<Long, MobileTestQuestion> byId = questions.findAllById(servedIds).stream()

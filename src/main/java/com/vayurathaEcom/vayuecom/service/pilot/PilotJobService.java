@@ -32,9 +32,8 @@ import java.util.*;
 @Service
 @RequiredArgsConstructor
 public class PilotJobService {
-
     private static final List<EnrollmentStatus> CLOSED =
-            List.of(EnrollmentStatus.REJECTED, EnrollmentStatus.DROPPED, EnrollmentStatus.COMPLETED);
+            List.of(EnrollmentStatus.REJECTED, EnrollmentStatus.DROPPED, EnrollmentStatus.COMPLETED, EnrollmentStatus.CANCELLED);
     private static final int MAX_OTP_ATTEMPTS = 5;
     private static final BigDecimal GST_FACTOR = new BigDecimal("1.18");
     private static final List<DateTimeFormatter> DATE_FORMATS = List.of(

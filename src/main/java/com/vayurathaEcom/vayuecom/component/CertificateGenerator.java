@@ -79,7 +79,7 @@ public class CertificateGenerator {
             return out.toByteArray();
 
         } catch (DocumentException e) {
-            throw new RuntimeException("Certificate generation failed: " + e.getMessage());
+            throw new RuntimeException("The certificate could not be created. Please try again", e);
         }
     }
 }

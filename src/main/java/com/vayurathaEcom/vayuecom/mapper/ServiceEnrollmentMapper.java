@@ -33,8 +33,19 @@ public class ServiceEnrollmentMapper {
                 .address(entity.getAddress())
                 .additionalNotes(entity.getAdditionalNotes())
                 .status(entity.getStatus())
+                .pilotJobStatus(entity.getPilotJobStatus())
                 .createdAt(entity.getCreatedAt())
                 .updatedAt(entity.getUpdatedAt())
+                .cancelledAt(entity.getCancelledAt())
+                .cancelledBy(entity.getCancelledBy())
+                .cancelReasonCode(entity.getCancelReasonCode())
+                .cancelReasonText(entity.getCancelReasonText())
+                .cancellationFee(entity.getCancellationFee())
+                .refundAmount(entity.getRefundAmount())
+                .refundStatus(entity.getRefundStatus())
+                .refundId(entity.getRefundId())
+                .refundFailureReason(entity.getRefundFailureReason())
+                .refundedAt(entity.getRefundedAt())
 
                 .build();
     }

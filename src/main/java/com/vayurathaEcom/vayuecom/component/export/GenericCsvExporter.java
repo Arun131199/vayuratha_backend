@@ -70,8 +70,7 @@ public class GenericCsvExporter {
                     out.toByteArray());
 
         } catch (IOException e) {
-            throw new RuntimeException(
-                    "CSV export failed: " + e.getMessage());
+            throw new RuntimeException("The CSV file could not be created. Please try again", e);
         }
     }
 

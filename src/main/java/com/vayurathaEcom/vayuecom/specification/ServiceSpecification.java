@@ -18,6 +18,8 @@ public class ServiceSpecification {
     public static Specification<ServiceEntity> search(ServiceSearchRequest request){
         return (root, query, cb) ->{
             List<Predicate> predicates=new ArrayList<>();
+            // archived (inactive) services are listed only via /archived
+            predicates.add(cb.isTrue(root.<Boolean>get("active")));
             if(request.getSearch()!=null && !request.getSearch().isEmpty()){
                 String pattern="%"+request.getSearch().trim().toLowerCase(Locale.ROOT)+"%";
                 predicates.add(cb.or(

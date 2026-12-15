@@ -14,6 +14,7 @@ import java.util.Map;
 public class ReferralController {
 
     private final ReferralService referralService;
+    private final com.vayurathaEcom.vayuecom.security.AccessGuard accessGuard;
 
     @GetMapping("/me/{userId}")
     public ResponseEntity<Map<String, Object>> myReferral(@PathVariable Long userId) {
@@ -26,12 +27,12 @@ public class ReferralController {
     @PostMapping("/apply")
     public ResponseEntity<Map<String, Object>> apply(@RequestBody Map<String, Object> request) {
         try {
-            Long userId = Long.valueOf(String.valueOf(request.get("userId")));
+            Long userId = accessGuard.requireMobileUserId();
             String code = String.valueOf(request.get("code"));
             referralService.applyReferral(userId, code);
             return ResponseEntity.ok(body(true, 200, "Referral applied", null));
         } catch (IllegalArgumentException | IllegalStateException e) {
-            return ResponseEntity.badRequest().body(body(false, 400, e.getMessage(), null));
+            return ResponseEntity.badRequest().body(body(false, 400, com.vayurathaEcom.vayuecom.exception.FriendlyMessage.of(e, "This referral code could not be applied"), null));
         }
     }
 

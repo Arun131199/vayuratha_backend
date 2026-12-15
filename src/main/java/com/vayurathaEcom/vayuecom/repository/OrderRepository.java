@@ -14,6 +14,8 @@ import java.util.Optional;
 public interface OrderRepository extends JpaRepository<Order,Long>, JpaSpecificationExecutor<Order> {
     List<Order> findByUserId(Long userId);
     Optional<Order> findByOrderId(String orderId);
+    boolean existsByOrderId(String orderId);
+    boolean existsByPaymentId(String paymentId);
 
     List<Order> findByOrderStatus(OrderStatus status);
     List<Order> findByUserIdOrderByOrderedAtDesc(Long userId);

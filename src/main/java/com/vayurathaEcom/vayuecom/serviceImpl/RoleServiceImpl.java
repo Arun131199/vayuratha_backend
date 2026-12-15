@@ -39,13 +39,34 @@ public class RoleServiceImpl implements RoleService {
     @Override
     public ApiResponseDto<?> getAllRoles() {
         List<RoleResponseDto> roles = roleRepository.findAll().stream()
+                .filter(role -> !Boolean.TRUE.equals(role.getArchived()))
                 .sorted(java.util.Comparator.comparing(Role::getId))
-                .map(role -> RoleResponseDto.builder()
-                        .id(role.getId()).name(role.getName()).permissions(role.getPermissions()).build())
+                .map(this::toRoleResponse)
                 .toList();
 
         return ApiResponseDto.builder().success(true).statusCode(200)
                 .message("Roles fetched successfully").data(roles).build();
+    }
+
+    @Override
+    public ApiResponseDto<?> getArchivedRoles() {
+        List<RoleResponseDto> roles = roleRepository.findAll().stream()
+                .filter(role -> Boolean.TRUE.equals(role.getArchived()))
+                .sorted(java.util.Comparator.comparing(Role::getId))
+                .map(this::toRoleResponse)
+                .toList();
+
+        return ApiResponseDto.builder().success(true).statusCode(200)
+                .message("Archived roles: " + roles.size()).data(roles).build();
+    }
+
+    private RoleResponseDto toRoleResponse(Role role) {
+        return RoleResponseDto.builder()
+                .id(role.getId())
+                .name(role.getName())
+                .permissions(role.getPermissions())
+                .archived(Boolean.TRUE.equals(role.getArchived()))
+                .build();
     }
 
     @Override

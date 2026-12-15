@@ -35,6 +35,7 @@ public class ScoreCouponServiceImpl {
     );
 
     private final ScoreCouponRepository coupons;
+    private final com.vayurathaEcom.vayuecom.repository.mobiletest.ArchivedCouponCodeRepository archivedCodes;
 
     @Value("${mobiletest.coupon.tiers:100:50,90:45,80:40,70:35,60:30,50:25}")
     private String tiersRaw;
@@ -167,6 +168,39 @@ public class ScoreCouponServiceImpl {
             int maxUserLimit,
             int remainingQuota
     ) {}
+
+    /** Usage stats split by archive state: archived codes are hidden from the default report. */
+    @Transactional(readOnly = true)
+    public List<CouponUsageStat> getCouponUsageStats(boolean archived) {
+        java.util.Set<String> archivedSet = archivedCodes.findAll().stream()
+                .map(com.vayurathaEcom.vayuecom.enitity.ArchivedCouponCode::getCode)
+                .collect(java.util.stream.Collectors.toSet());
+        return getCouponUsageStats().stream()
+                .filter(stat -> archivedSet.contains(stat.code()) == archived)
+                .toList();
+    }
+
+    @Transactional
+    public int archiveCouponCodes(List<String> codes, String archivedBy) {
+        int count = 0;
+        for (String raw : codes == null ? List.<String>of() : codes) {
+            if (raw == null || raw.isBlank()) continue;
+            String code = raw.trim();
+            if (archivedCodes.existsByCode(code)) continue;
+            archivedCodes.save(com.vayurathaEcom.vayuecom.enitity.ArchivedCouponCode.builder()
+                    .code(code)
+                    .archivedAt(java.time.LocalDateTime.now())
+                    .archivedBy(archivedBy)
+                    .build());
+            count++;
+        }
+        return count;
+    }
+
+    @Transactional
+    public void restoreCouponCode(String code) {
+        archivedCodes.deleteByCode(code);
+    }
 
     @Transactional(readOnly = true)
     public List<CouponUsageStat> getCouponUsageStats() {

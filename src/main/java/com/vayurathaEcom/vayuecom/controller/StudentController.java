@@ -85,7 +85,7 @@ public class StudentController {
         try {
             return ResponseEntity.ok().headers(headers).body(data.readAllBytes());
         } catch (Exception e) {
-            throw new RuntimeException("Failed to export students: " + e.getMessage());
+            throw new RuntimeException("Students could not be exported. Please try again", e);
         }
     }
 

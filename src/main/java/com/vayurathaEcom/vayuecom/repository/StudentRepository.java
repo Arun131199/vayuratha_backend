@@ -10,6 +10,7 @@ public interface StudentRepository extends JpaRepository<Student, Long> {
     boolean existsByStudentId(String studentId);
     List<Student> findByArchivedFalse();
     List<Student> findByArchivedTrue();
+    List<Student> findByStudentIdIn(List<String> studentIds);
     long countByProgressPercent(Integer progressPercent);
 
     @org.springframework.data.jpa.repository.Query(value = "SELECT TO_CHAR(completed_at, 'Mon YYYY') as month, COUNT(*) as cnt " +

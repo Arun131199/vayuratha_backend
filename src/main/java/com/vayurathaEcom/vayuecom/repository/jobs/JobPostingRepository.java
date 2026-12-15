@@ -11,4 +11,5 @@ import java.util.List;
 public interface JobPostingRepository extends JpaRepository<JobPosting,Long> {
     List<JobPosting> findAllByOrderByCreatedAtDesc();
     List<JobPosting> findByStatusOrderByCreatedAtDesc(JobStatus status);
+    long countByCategory_Id(Long categoryId);
 }

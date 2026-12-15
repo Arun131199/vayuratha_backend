@@ -150,7 +150,7 @@ public class InvoiceServiceImpl implements InvoiceService {
             document.close();
             return out.toByteArray();
         } catch (Exception e) {
-            throw new RuntimeException("Failed to generate invoice: " + e.getMessage(), e);
+            throw new RuntimeException("The invoice could not be created. Please try again", e);
         }
     }
 

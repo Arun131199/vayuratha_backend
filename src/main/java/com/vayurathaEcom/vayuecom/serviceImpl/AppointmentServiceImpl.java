@@ -28,6 +28,7 @@ public class AppointmentServiceImpl implements AppointmentService {
     private final EmailService emailService;
     private final com.vayurathaEcom.vayuecom.repository.UserRepository pushUserRepository;
     private final com.vayurathaEcom.vayuecom.service.ExpoPushService expoPushService;
+    private final com.vayurathaEcom.vayuecom.repository.ArchivedRecordRepository archivedRecordRepository;
 
     private String generateAppointmentId() {
         long count = repository.count() + 1;
@@ -165,7 +166,13 @@ public class AppointmentServiceImpl implements AppointmentService {
         if (exportType == null) {
             throw new RuntimeException("Export type is required (EXCEL, CSV, PDF)");
         }
+        java.util.Set<Long> archivedIds = archivedRecordRepository
+                .findByLeadType(com.vayurathaEcom.vayuecom.enums.LeadType.APPOINTMENT)
+                .stream()
+                .map(com.vayurathaEcom.vayuecom.enitity.ArchivedRecord::getEntityId)
+                .collect(java.util.stream.Collectors.toSet());
         List<Appointment> data = repository.findAll().stream()
+                .filter(a -> !archivedIds.contains(a.getId()))
                 .sorted(java.util.Comparator.comparing(Appointment::getId))
                 .toList();
         if (data.isEmpty()) {

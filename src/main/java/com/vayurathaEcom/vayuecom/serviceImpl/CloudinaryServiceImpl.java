@@ -31,6 +31,10 @@ public class CloudinaryServiceImpl implements CloudinaryService {
             "video/mov", "video/mkv"
     );
 
+    // What browsers really send: .mov is video/quicktime
+    private static final Set<String> PRODUCT_VIDEO_TYPES = Set.of("video/mp4", "video/quicktime", "video/webm");
+    private static final long MAX_PRODUCT_VIDEO_SIZE = 50L * 1024 * 1024;
+
     private static final long MAX_IMAGE_SIZE = 15 * 1024 * 1024; // 15MB
     private static final long MAX_VIDEO_SIZE = 100 * 1024 * 1024; // 100MB
 
@@ -57,9 +61,7 @@ public class CloudinaryServiceImpl implements CloudinaryService {
 
             return url;
         }catch (IOException e){
-            throw new RuntimeException(
-                    "Cloudinary upload failed: " +
-                            e.getMessage());
+            throw new RuntimeException("The file could not be uploaded. Please try again", e);
         }
     }
 
@@ -83,6 +85,48 @@ public class CloudinaryServiceImpl implements CloudinaryService {
         }
 
         return urls;
+    }
+
+    @Override
+    public void validateVideo(MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            throw new IllegalArgumentException("The video file is empty. Please choose another video");
+        }
+        String type = file.getContentType();
+        if (type == null || !PRODUCT_VIDEO_TYPES.contains(type.toLowerCase(Locale.ROOT))) {
+            throw new IllegalArgumentException("Only MP4, MOV and WEBM videos are allowed");
+        }
+        if (file.getSize() > MAX_PRODUCT_VIDEO_SIZE) {
+            throw new IllegalArgumentException("The video is too large. Please choose a video up to 50 MB");
+        }
+    }
+
+    @Override
+    public String uploadVideo(MultipartFile file, String folder) {
+        validateVideo(file);
+        try {
+            Map<?, ?> result = cloudinary.uploader().upload(file.getBytes(), ObjectUtils.asMap(
+                    "folder", "vayuratha/" + folder,
+                    "resource_type", "video"));
+            String url = (String) result.get("secure_url");
+            log.info("Video uploaded to Cloudinary: {}", url);
+            return url;
+        } catch (Exception e) {
+            throw new RuntimeException("The video could not be uploaded. Please try again", e);
+        }
+    }
+
+    /** Cloudinary keeps videos apart from images, so deleteFile cannot remove them. */
+    @Override
+    public void deleteVideo(String url) {
+        String publicId = extractPublicId(url);
+        if (publicId == null) return;
+        try {
+            cloudinary.uploader().destroy(publicId, ObjectUtils.asMap("resource_type", "video", "invalidate", true));
+            log.info("Video deleted from Cloudinary: {}", publicId);
+        } catch (Exception e) {
+            log.error("Cloudinary video delete failed: {}", publicId, e);
+        }
     }
 
     @Override
@@ -129,7 +173,7 @@ public class CloudinaryServiceImpl implements CloudinaryService {
             log.info("Certificate uploaded to Cloudinary: {}", url);
             return url;
         } catch (IOException e) {
-            throw new RuntimeException("Certificate upload failed: " + e.getMessage());
+            throw new RuntimeException("The certificate could not be uploaded. Please try again", e);
         }
     }
 
@@ -197,7 +241,7 @@ public class CloudinaryServiceImpl implements CloudinaryService {
             return url;
         } catch (IOException e) {
             log.error("Document upload failed", e);
-            throw new RuntimeException("Failed to upload document: " + e.getMessage());
+            throw new RuntimeException("The document could not be uploaded. Please try again", e);
         }
     }
 

@@ -48,6 +48,7 @@ import java.util.concurrent.ThreadLocalRandom;
 @RequiredArgsConstructor
 public class ServiceEnrollServiceImpl implements ServiceEnrollService {
     private final ServiceEnrollmentRepository repository;
+    private final com.vayurathaEcom.vayuecom.repository.ArchivedRecordRepository archivedRecordRepository;
     private final FileExportImportService fileService;
     private final EmailService emailService;
     private static final String COMPANY = "VAYURATHA PRIVATE LIMITED";
@@ -56,6 +57,7 @@ public class ServiceEnrollServiceImpl implements ServiceEnrollService {
     private final ServicePackageRepository packageRepository;
     private final UserRepository userRepository;
     private final PilotNotificationService pilotNotificationService;
+    private final com.vayurathaEcom.vayuecom.service.PaymentProofService paymentProofService;
 
     private static final Set<String> ALLOWED_SORT = Set.of("createdAt", "updatedAt", "fullName", "serviceName", "status");
 
@@ -121,6 +123,10 @@ public class ServiceEnrollServiceImpl implements ServiceEnrollService {
         BigDecimal totalAmountWithGst = baseFare.add(gstAmount);
 
         boolean isPaid = dto.getPaymentReference() != null && !dto.getPaymentReference().isBlank();
+        if (isPaid) {
+            paymentProofService.requirePaid(dto.getPaymentReference(), totalAmountWithGst,
+                    "srv_pkg_" + selectedPackage.getId() + "_");
+        }
 
         ServiceEnrollment enrollment = ServiceEnrollment.builder()
                 .serviceEnrollmentId(generateServiceEnrollmentId())
@@ -162,11 +168,10 @@ public class ServiceEnrollServiceImpl implements ServiceEnrollService {
             log.error("Failed to send service-booked email: {}", e.getMessage());
         }
 
-        log.info("Service enrollment created: {} with package '{}' (Total ₹{} incl. GST), OTP: {}",
+        log.info("Service enrollment created: {} with package '{}' (Total ₹{} incl. GST)",
                 saved.getServiceEnrollmentId(),
                 saved.getPackageName(),
-                saved.getAmount(),
-                saved.getStartJobOtp());
+                saved.getAmount());
 
         return ApiResponseDto.builder()
                 .success(true)
@@ -315,7 +320,15 @@ public class ServiceEnrollServiceImpl implements ServiceEnrollService {
         if (request.getEnrollmentIds() != null && !request.getEnrollmentIds().isEmpty()) {
             data = repository.findByServiceEnrollmentIdIn(request.getEnrollmentIds());
         } else {
-            data = repository.findAll(ServiceEnrollmentSpecification.search(request));
+            // filter-based export leaves out enrollments archived from Bookings (lead type SERVICE)
+            java.util.Set<Long> archivedIds = archivedRecordRepository
+                    .findByLeadType(com.vayurathaEcom.vayuecom.enums.LeadType.SERVICE)
+                    .stream()
+                    .map(com.vayurathaEcom.vayuecom.enitity.ArchivedRecord::getEntityId)
+                    .collect(java.util.stream.Collectors.toSet());
+            data = repository.findAll(ServiceEnrollmentSpecification.search(request)).stream()
+                    .filter(e -> !archivedIds.contains(e.getId()))
+                    .toList();
         }
 
         if (data.isEmpty()) {
@@ -370,14 +383,7 @@ public class ServiceEnrollServiceImpl implements ServiceEnrollService {
             private String getCell(Row row, int col) {
                 Cell cell = row.getCell(col, Row.MissingCellPolicy.RETURN_BLANK_AS_NULL);
                 if (cell == null) return "";
-                return switch (cell.getCellType()) {
-                    case STRING -> cell.getStringCellValue().trim();
-                    case NUMERIC -> {
-                        double v = cell.getNumericCellValue();
-                        yield v == Math.floor(v) ? String.valueOf((long) v) : String.valueOf(v);
-                    }
-                    default -> "";
-                };
+                return GenericImporter.cellToString(cell);
             }
         };
 
@@ -439,7 +445,6 @@ public class ServiceEnrollServiceImpl implements ServiceEnrollService {
             throw new RuntimeException("Row " + rowNum + ": Address is required");
 
         return ServiceEnrollment.builder()
-                .serviceEnrollmentId(generateServiceEnrollmentId())
                 .fullName(fullName.trim())
                 .serviceName(serviceName.trim())
                 .email(email.trim().toLowerCase())

@@ -16,6 +16,9 @@ public interface MobileTestRepository extends JpaRepository<MobileTest, Long> {
     @Query("select t from MobileTest t where t.isArchived = false")
     Page<MobileTest> findActive(Pageable pageable);
 
+    @Query("select t from MobileTest t where t.isArchived = true")
+    Page<MobileTest> findArchived(Pageable pageable);
+
     @Query("""
             select t from MobileTest t
             where t.status = :status

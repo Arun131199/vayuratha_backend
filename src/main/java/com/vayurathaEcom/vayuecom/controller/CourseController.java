@@ -227,7 +227,7 @@ public class CourseController {
         try {
             return ResponseEntity.ok().headers(headers).body(data.readAllBytes());
         } catch (Exception e) {
-            throw new RuntimeException("Failed to export courses: " + e.getMessage());
+            throw new RuntimeException("Courses could not be exported. Please try again", e);
         }
     }
 
@@ -289,6 +289,14 @@ public class CourseController {
         return ResponseEntity.status(res.getStatusCode()).body(res);
     }
 
+    @PutMapping(value = "/categories/reorder", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<ApiResponseDto<?>> reorderCategories(
+            @RequestBody com.vayurathaEcom.vayuecom.DTO.request.CategoryReorderRequest request
+    ) {
+        ApiResponseDto<?> res = courseCategoryService.reorderCategories(request.getCategoryIds());
+        return ResponseEntity.status(res.getStatusCode()).body(res);
+    }
+
     @DeleteMapping("/categories/{id}")
     public ResponseEntity<ApiResponseDto<?>> deleteCategory(@PathVariable Long id) {
         ApiResponseDto<?> res = courseCategoryService.deleteCategory(id);
@@ -327,7 +335,7 @@ public class CourseController {
             return objectMapper
                     .readValue(json, clazz);
         } catch (Exception e) {
-            throw new RuntimeException("Invalid JSON: " +e.getMessage());
+            throw new RuntimeException("Some details are not valid. Please check the form and try again", e);
         }
     }
 }

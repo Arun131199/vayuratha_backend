@@ -14,6 +14,7 @@ import java.util.Optional;
 
 public interface ServiceRepository extends JpaRepository<ServiceEntity,Long> , JpaSpecificationExecutor<ServiceEntity> {
     Optional<ServiceEntity> findByServiceId(String serviceId);
+    boolean existsByServiceId(String serviceId);
     boolean existsByServiceName(String serviceName);
     List<ServiceEntity> findByServiceIdIn(List<String> serviceIds);
 

@@ -24,7 +24,8 @@ public class JobDtos {
             @Size(max = 120) String salaryRange,
             @NotBlank String description,
             String requirements,
-            LocalDate applicationDeadline
+            LocalDate applicationDeadline,
+            Long categoryId
     ) {
     }
 
@@ -54,7 +55,32 @@ public class JobDtos {
             String postedBy,
             LocalDateTime createdAt,
             long applicantCount,
-            boolean alreadyApplied
+            boolean alreadyApplied,
+            Long categoryId,
+            String categoryName
+    ) {
+    }
+
+    public record JobCategoryRequest(
+            @NotBlank(message = "Category name is required") @Size(max = 120) String name,
+            @Size(max = 300) String description,
+            @Size(max = 60) String icon,
+            Boolean active
+    ) {
+    }
+
+    /** categoryId null = remove the job from its category. */
+    public record UpdateJobCategoryRequest(Long categoryId) {
+    }
+
+    public record JobCategoryResponse(
+            Long id,
+            String name,
+            String description,
+            String icon,
+            Integer displayOrder,
+            Boolean active,
+            long openJobCount
     ) {
     }
 

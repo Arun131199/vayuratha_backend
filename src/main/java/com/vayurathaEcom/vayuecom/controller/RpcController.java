@@ -106,7 +106,6 @@ public class RpcController {
 
         ApiResponseDto<?> response =
                 service.searchEnrollments(request);
-        System.out.println(response);
 
         return ResponseEntity
                 .status(response.getStatusCode())

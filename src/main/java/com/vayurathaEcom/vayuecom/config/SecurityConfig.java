@@ -1,5 +1,6 @@
 package com.vayurathaEcom.vayuecom.config;
 
+import com.vayurathaEcom.vayuecom.security.UserTypes;
 import com.vayurathaEcom.vayuecom.security.JwtAuthenticationFilter;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
@@ -16,6 +17,8 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 import org.springframework.web.cors.CorsConfigurationSource;
 
 import java.io.IOException;
+import java.util.Arrays;
+import java.util.stream.Stream;
 
 @Configuration
 @EnableWebSecurity
@@ -34,33 +37,78 @@ public class SecurityConfig {
         http.csrf(AbstractHttpConfigurer::disable)
                 .cors(cors -> cors.configurationSource(corsConfigurationSource))
                 .authorizeHttpRequests(auth -> auth
+                        // ---- Public: login, OTP, webhooks (each checks its own password / OTP / signature) ----
                         .requestMatchers(
-                                 "/api/auth/register",
+                                "/api/auth/register",
                                 "/api/auth/login",
                                 "/api/auth/google",
                                 "/api/auth/refresh",
-                                "/api/admin/auth/login",
+                                "/api/auth/reset-password",
                                 "/api/otp/**",
+                                "/api/admin/auth/login",
+                                "/api/admin/auth/login/verify-device",
+                                // Meta (Instagram) webhooks - verified by verify-token and signature in the controller
+                                "/api/webhooks/**",
+                                "/api/v1/search/**",
                                 "/swagger-ui/**",
                                 "/swagger-ui.html",
                                 "/v3/api-docs/**",
                                 "/v3/api-docs.yaml",
-                                "/api/v1/search/**",
-                                "/api/auth/**",
-                                "/api/admin/auth/login/verify-device",
-                                // Meta (Instagram) webhooks - verified by verify-token and signature in the controller
-                                "/api/webhooks/**",
-                                "/api/admin/**",
-                                "/api/mobile/**",
-                                "/api/webhooks/**",
-                                "/api/admin/**",
-                                "/api/mobile/**",
                                 "/error"
-
                         ).permitAll()
 
-                        .requestMatchers(HttpMethod.PATCH, "/api/auth/push-token").authenticated()
-                        .requestMatchers("/api/admin/auth/logout","/api/admin/auth/two-factor", "/api/admin/auth/change-password", "/api/admin/auth/me").authenticated()
+                        // ---- Rules are read top to bottom and the first match wins: keep specific paths above wildcards ----
+                        .requestMatchers(HttpMethod.GET, "/api/auth/users", "/api/auth/users/**").hasAnyAuthority(perm("USER_READ"))
+                        .requestMatchers("/api/auth/**").hasAuthority(UserTypes.MOBILE)
+                        .requestMatchers("/api/admin/auth/**").hasAuthority(UserTypes.COMPANY)
+
+                        // Dashboard staff only (the pages decide who sees what)
+                        .requestMatchers("/api/v1/archive/**", "/api/v1/leads/**", "/api/v1/coupons/admin/**", "/api/tasks/**").hasAuthority(UserTypes.COMPANY)
+
+                        // Orders: these must come before the public GET /api/v1/products/**
+                        .requestMatchers(HttpMethod.GET, "/api/v1/products/orders").hasAnyAuthority(perm("ORDER_READ"))
+                        .requestMatchers(HttpMethod.GET, "/api/v1/products/orders/export/**").hasAnyAuthority(perm("ORDER_READ", "ORDER_EXPORT"))
+                        .requestMatchers(HttpMethod.POST, "/api/v1/products/orders/import").hasAnyAuthority(perm("ORDER_IMPORT", "ORDER_WRITE"))
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/products/orders/*/status").hasAnyAuthority(perm("ORDER_UPDATE"))
+                        .requestMatchers(HttpMethod.POST, "/api/v1/products/orders").hasAuthority(UserTypes.MOBILE)
+                        .requestMatchers("/api/v1/products/orders/**").authenticated() // own order is checked in the controller
+                        .requestMatchers(HttpMethod.GET, "/api/v1/products/stats", "/api/v1/products/archived").hasAuthority(UserTypes.COMPANY)
+                        .requestMatchers(HttpMethod.POST, "/api/v1/products/*/reviews").hasAuthority(UserTypes.MOBILE)
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/products/reviews/*", "/api/v1/products/*/stock", "/api/v1/products/*/new-arrival").hasAnyAuthority(perm("PRODUCT_UPDATE"))
+                        .requestMatchers(HttpMethod.DELETE, "/api/v1/products/*/new-arrival").hasAnyAuthority(perm("PRODUCT_UPDATE"))
+
+                        // Course enrollments: these must come before the public GET /api/v1/courses/**
+                        .requestMatchers(HttpMethod.GET, "/api/v1/courses/enrollments/user/*", "/api/v1/courses/certificates/*", "/api/v1/courses/summary/*").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/courses/enrollments", "/api/v1/courses/enrollments/**").hasAnyAuthority(perm("COURSE_ENROLLMENT_READ", "COURSE_ENROLLMENT_EXPORT", "ORDER_READ"))
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/courses/enrollments/*/status").hasAnyAuthority(perm("COURSE_ENROLLMENT_UPDATE", "ORDER_UPDATE"))
+                        .requestMatchers(HttpMethod.GET, "/api/v1/courses/stats", "/api/v1/courses/archived", "/api/v1/courses/import/download-template").hasAuthority(UserTypes.COMPANY)
+                        .requestMatchers(HttpMethod.POST, "/api/v1/courses/categories/**").hasAnyAuthority(perm("COURSE_WRITE"))
+                        .requestMatchers(HttpMethod.POST, "/api/v1/courses/import").hasAnyAuthority(perm("COURSE_IMPORT"))
+                        .requestMatchers(HttpMethod.POST, "/api/v1/courses/export").hasAnyAuthority(perm("COURSE_EXPORT"))
+
+                        // Services: staff-only reads, packages
+                        .requestMatchers(HttpMethod.GET, "/api/v1/services/stats", "/api/v1/services/archived", "/api/v1/services/import/download-template").hasAuthority(UserTypes.COMPANY)
+                        .requestMatchers(HttpMethod.POST, "/api/v1/services/*/packages").hasAnyAuthority(perm("SERVICE_WRITE", "SERVICE_UPDATE"))
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/services/*/packages/*").hasAnyAuthority(perm("SERVICE_UPDATE"))
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/services/*/restore").hasAnyAuthority(perm("SERVICE_UPDATE"))
+
+                        // Service bookings
+                        .requestMatchers("/api/v1/service-enrollments/payment/**").hasAuthority(UserTypes.MOBILE)
+                        .requestMatchers(HttpMethod.GET, "/api/v1/service-enrollments").hasAnyAuthority(perm("SERVICE_ENROLLMENT_READ", "ORDER_READ"))
+                        .requestMatchers(HttpMethod.GET, "/api/v1/service-enrollments/import/template").hasAuthority(UserTypes.COMPANY)
+                        .requestMatchers(HttpMethod.POST, "/api/v1/service-enrollments/export").hasAnyAuthority(perm("SERVICE_ENROLLMENT_EXPORT", "SERVICE_ENROLLMENT_READ", "ORDER_READ"))
+                        .requestMatchers(HttpMethod.POST, "/api/v1/service-enrollments/import").hasAnyAuthority(perm("SERVICE_ENROLLMENT_IMPORT", "SERVICE_ENROLLMENT_WRITE"))
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/service-enrollments/*/status").hasAnyAuthority(perm("SERVICE_ENROLLMENT_UPDATE", "ORDER_UPDATE"))
+                        // customers only get their own bookings (checked in the controller)
+                        .requestMatchers(HttpMethod.POST, "/api/v1/service-enrollments/search").hasAnyAuthority(withType(UserTypes.MOBILE, perm("SERVICE_ENROLLMENT_READ", "ORDER_READ")))
+                        .requestMatchers(HttpMethod.GET, "/api/v1/service-enrollments/{id}").authenticated()
+
+                        // Testimonials are edited from the dashboard only
+                        .requestMatchers(HttpMethod.POST, "/api/v1/testimonials").hasAnyAuthority(perm("WEB_SETTINGS_WRITE", "DASHBOARD_VIEW"))
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/testimonials/**").hasAnyAuthority(perm("WEB_SETTINGS_UPDATE", "DASHBOARD_VIEW"))
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/testimonials/**").hasAnyAuthority(perm("WEB_SETTINGS_UPDATE", "DASHBOARD_VIEW"))
+                        .requestMatchers(HttpMethod.DELETE, "/api/v1/testimonials/**").hasAnyAuthority(perm("WEB_SETTINGS_DELETE", "DASHBOARD_VIEW"))
+
                         .requestMatchers(HttpMethod.POST, "/api/v1/appointments").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/appointments/user/**").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/appointments/**").hasAuthority("PERMISSION_ORDER_READ")
@@ -73,10 +121,10 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST,"/api/v1/courses/enrollments/*/verify-payment").authenticated()
 
                         // Course batches: admin dashboard
-                        .requestMatchers(HttpMethod.GET, "/api/admin/course-batches/**").hasAuthority("PERMISSION_COURSE_ENROLLMENT_READ")
-                        .requestMatchers(HttpMethod.POST, "/api/admin/course-batches/**").hasAuthority("PERMISSION_COURSE_ENROLLMENT_WRITE")
-                        .requestMatchers(HttpMethod.PATCH, "/api/admin/course-batches/**").hasAuthority("PERMISSION_COURSE_ENROLLMENT_UPDATE")
-                        .requestMatchers(HttpMethod.DELETE, "/api/admin/course-batches/**").hasAuthority("PERMISSION_COURSE_ENROLLMENT_DELETE")
+                        .requestMatchers(HttpMethod.GET, "/api/admin/course-batches/**").hasAnyAuthority(perm("COURSE_ENROLLMENT_READ"))
+                        .requestMatchers(HttpMethod.POST, "/api/admin/course-batches/**").hasAnyAuthority(perm("COURSE_ENROLLMENT_WRITE"))
+                        .requestMatchers(HttpMethod.PATCH, "/api/admin/course-batches/**").hasAnyAuthority(perm("COURSE_ENROLLMENT_UPDATE"))
+                        .requestMatchers(HttpMethod.DELETE, "/api/admin/course-batches/**").hasAnyAuthority(perm("COURSE_ENROLLMENT_DELETE"))
 
                         // Referrals (mobile app)
                         .requestMatchers(HttpMethod.GET, "/api/referrals/me/*").authenticated()
@@ -89,9 +137,12 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/rpce-enroll/slots").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/v1/rpce-enroll/*/slot").authenticated()
 
+                        .requestMatchers(HttpMethod.POST, "/api/v1/rpce-enroll/search").hasAnyAuthority(perm("RPC_READ"))
+                        .requestMatchers(HttpMethod.POST, "/api/v1/rpce-enroll/export").hasAnyAuthority(perm("RPC_EXPORT", "RPC_READ"))
+                        .requestMatchers(HttpMethod.POST, "/api/v1/rpce-enroll/import").hasAnyAuthority(perm("RPC_IMPORT", "RPC_WRITE"))
+                        .requestMatchers(HttpMethod.POST, "/api/v1/rpce-enroll/*/remarks").hasAnyAuthority(perm("RPC_READ", "RPC_UPDATE"))
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/rpce-enroll/**").hasAuthority("PERMISSION_RPC_UPDATE")
                         .requestMatchers(HttpMethod.GET, "/api/v1/rpce-enroll/**").hasAuthority("PERMISSION_RPC_READ")
-                        .requestMatchers(HttpMethod.POST,"/api/admin/rpc/batches/**").authenticated()
 
 
                         .requestMatchers("/api/v1/dashboard/**").hasAuthority("PERMISSION_DASHBOARD_VIEW")
@@ -116,7 +167,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/product-categories/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/product-categories/**").hasAuthority("PERMISSION_PRODUCT_WRITE")
                         .requestMatchers(HttpMethod.PUT, "/api/v1/product-categories/**").hasAuthority("PERMISSION_PRODUCT_UPDATE")
-                        .requestMatchers(HttpMethod.DELETE, "/api/v1/products-categories/**").hasAuthority("PERMISSION_PRODUCT_DELETE")
+                        .requestMatchers(HttpMethod.DELETE, "/api/v1/product-categories/**").hasAuthority("PERMISSION_PRODUCT_DELETE")
 
                         // Products
                         .requestMatchers(HttpMethod.GET, "/api/v1/products/**").permitAll()
@@ -124,19 +175,19 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.PUT, "/api/v1/products/**").hasAuthority("PERMISSION_PRODUCT_UPDATE")
                         .requestMatchers(HttpMethod.DELETE, "/api/v1/products/**").hasAuthority("PERMISSION_PRODUCT_DELETE")
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/products/*/restore").hasAuthority("PERMISSION_PRODUCT_UPDATE")
-                        .requestMatchers(HttpMethod.PATCH, "/api/v1/products/**").authenticated()
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/products/**").hasAnyAuthority(perm("PRODUCT_UPDATE"))
                         .requestMatchers(HttpMethod.GET, "/api/v1/products/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/products/*/reviews").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/v1/products").hasAuthority("PERMISSION_PRODUCT_WRITE")
 
                         // Orders
-                        .requestMatchers(HttpMethod.GET, "/api/admin/orders/**").hasAuthority("PERMISSION_ORDER_READ")
-                        .requestMatchers(HttpMethod.POST, "/api/admin/orders/**").hasAuthority("PERMISSION_ORDER_WRITE")
-                        .requestMatchers(HttpMethod.PUT, "/api/admin/orders/**").hasAuthority("PERMISSION_ORDER_UPDATE")
-                        .requestMatchers(HttpMethod.PATCH, "/api/admin/orders/**").hasAuthority("PERMISSION_ORDER_UPDATE")
-                        .requestMatchers(HttpMethod.DELETE, "/api/admin/orders/**").hasAuthority("PERMISSION_ORDER_DELETE")
-                        .requestMatchers("/api/admin/orders/import").hasAuthority("PERMISSION_ORDER_IMPORT")
-                        .requestMatchers("/api/admin/orders/export").hasAuthority("PERMISSION_ORDER_EXPORT")
+                        .requestMatchers(HttpMethod.GET, "/api/admin/orders/**").hasAnyAuthority(perm("ORDER_READ"))
+                        .requestMatchers(HttpMethod.POST, "/api/admin/orders/**").hasAnyAuthority(perm("ORDER_WRITE"))
+                        .requestMatchers(HttpMethod.PUT, "/api/admin/orders/**").hasAnyAuthority(perm("ORDER_UPDATE"))
+                        .requestMatchers(HttpMethod.PATCH, "/api/admin/orders/**").hasAnyAuthority(perm("ORDER_UPDATE"))
+                        .requestMatchers(HttpMethod.DELETE, "/api/admin/orders/**").hasAnyAuthority(perm("ORDER_DELETE"))
+                        .requestMatchers("/api/admin/orders/import").hasAnyAuthority(perm("ORDER_IMPORT"))
+                        .requestMatchers("/api/admin/orders/export").hasAnyAuthority(perm("ORDER_EXPORT"))
 
                          // Pilots: customer Discover (public), pilot app (pilot token), admin dashboard (permission)
                         .requestMatchers(HttpMethod.GET, "/api/v1/pilots/discover/**", "/api/v1/pilots/profile/*", "/api/v1/pilots/services").permitAll()
@@ -164,17 +215,16 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/service-categories/**").hasAuthority("PERMISSION_SERVICE_WRITE")
 
                         // Service Enrollments
-                        .requestMatchers(HttpMethod.GET, "/api/admin/service-enrollments/**").hasAuthority("PERMISSION_SERVICE_ENROLLMENT_READ")
-                        .requestMatchers(HttpMethod.POST, "/api/admin/service-enrollments/**").hasAuthority("PERMISSION_SERVICE_ENROLLMENT_WRITE")
-                        .requestMatchers(HttpMethod.PUT, "/api/admin/service-enrollments/**").hasAuthority("PERMISSION_SERVICE_ENROLLMENT_UPDATE")
-                        .requestMatchers(HttpMethod.PATCH, "/api/admin/service-enrollments/**").hasAuthority("PERMISSION_SERVICE_ENROLLMENT_UPDATE")
-                        .requestMatchers(HttpMethod.DELETE, "/api/admin/service-enrollments/**").hasAuthority("PERMISSION_SERVICE_ENROLLMENT_DELETE")
-                        .requestMatchers("/api/admin/service-enrollments/import").hasAuthority("PERMISSION_SERVICE_ENROLLMENT_IMPORT")
-                        .requestMatchers("/api/admin/service-enrollments/export").hasAuthority("PERMISSION_SERVICE_ENROLLMENT_EXPORT")
+                        .requestMatchers(HttpMethod.GET, "/api/admin/service-enrollments/**").hasAnyAuthority(perm("SERVICE_ENROLLMENT_READ"))
+                        .requestMatchers(HttpMethod.POST, "/api/admin/service-enrollments/**").hasAnyAuthority(perm("SERVICE_ENROLLMENT_WRITE"))
+                        .requestMatchers(HttpMethod.PUT, "/api/admin/service-enrollments/**").hasAnyAuthority(perm("SERVICE_ENROLLMENT_UPDATE"))
+                        .requestMatchers(HttpMethod.PATCH, "/api/admin/service-enrollments/**").hasAnyAuthority(perm("SERVICE_ENROLLMENT_UPDATE"))
+                        .requestMatchers(HttpMethod.DELETE, "/api/admin/service-enrollments/**").hasAnyAuthority(perm("SERVICE_ENROLLMENT_DELETE"))
+                        .requestMatchers("/api/admin/service-enrollments/import").hasAnyAuthority(perm("SERVICE_ENROLLMENT_IMPORT"))
+                        .requestMatchers("/api/admin/service-enrollments/export").hasAnyAuthority(perm("SERVICE_ENROLLMENT_EXPORT"))
                         .requestMatchers(HttpMethod.DELETE, "/api/v1/services/*/permanent").hasAuthority("PERMISSION_SERVICE_DELETE")
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/services/*/restore").hasAuthority("PERMISSION_SERVICE_UPDATE")
                         .requestMatchers(HttpMethod.POST, "/api/v1/service-enrollments").authenticated()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/service-enrollments/{id}").permitAll()
 
                         // Courses (GET shared with mobile app)
                         .requestMatchers(HttpMethod.GET, "/api/v1/courses/**").permitAll()
@@ -185,49 +235,58 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/courses/*/status").hasAuthority("PERMISSION_COURSE_UPDATE")
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/courses/*/archive").hasAuthority("PERMISSION_COURSE_UPDATE")
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/courses/*/restore").hasAuthority("PERMISSION_COURSE_UPDATE")
-                        .requestMatchers(HttpMethod.PATCH, "/api/v1/courses/**").authenticated()
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/courses/progress/*/*").authenticated()
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/courses/**").hasAnyAuthority(perm("COURSE_UPDATE"))
                         .requestMatchers("/api/v1/courses/import").hasAuthority("PERMISSION_COURSE_IMPORT")
                         .requestMatchers("/api/v1/courses/import/download-template").authenticated()
                         .requestMatchers("/api/v1/courses/export").hasAuthority("PERMISSION_COURSE_EXPORT")
 
                         // Course Enrollments
-                        .requestMatchers(HttpMethod.GET, "/api/admin/course-enrollments/**").hasAuthority("PERMISSION_COURSE_ENROLLMENT_READ")
-                        .requestMatchers(HttpMethod.POST, "/api/admin/course-enrollments/**").hasAuthority("PERMISSION_COURSE_ENROLLMENT_WRITE")
-                        .requestMatchers(HttpMethod.PUT, "/api/admin/course-enrollments/**").hasAuthority("PERMISSION_COURSE_ENROLLMENT_UPDATE")
-                        .requestMatchers(HttpMethod.PATCH, "/api/admin/course-enrollments/**").hasAuthority("PERMISSION_COURSE_ENROLLMENT_UPDATE")
-                        .requestMatchers(HttpMethod.DELETE, "/api/admin/course-enrollments/**").hasAuthority("PERMISSION_COURSE_ENROLLMENT_DELETE")
-                        .requestMatchers("/api/admin/course-enrollments/import").hasAuthority("PERMISSION_COURSE_ENROLLMENT_IMPORT")
-                        .requestMatchers("/api/admin/course-enrollments/export").hasAuthority("PERMISSION_COURSE_ENROLLMENT_EXPORT")
+                        .requestMatchers(HttpMethod.GET, "/api/admin/course-enrollments/**").hasAnyAuthority(perm("COURSE_ENROLLMENT_READ"))
+                        .requestMatchers(HttpMethod.POST, "/api/admin/course-enrollments/**").hasAnyAuthority(perm("COURSE_ENROLLMENT_WRITE"))
+                        .requestMatchers(HttpMethod.PUT, "/api/admin/course-enrollments/**").hasAnyAuthority(perm("COURSE_ENROLLMENT_UPDATE"))
+                        .requestMatchers(HttpMethod.PATCH, "/api/admin/course-enrollments/**").hasAnyAuthority(perm("COURSE_ENROLLMENT_UPDATE"))
+                        .requestMatchers(HttpMethod.DELETE, "/api/admin/course-enrollments/**").hasAnyAuthority(perm("COURSE_ENROLLMENT_DELETE"))
+                        .requestMatchers("/api/admin/course-enrollments/import").hasAnyAuthority(perm("COURSE_ENROLLMENT_IMPORT"))
+                        .requestMatchers("/api/admin/course-enrollments/export").hasAnyAuthority(perm("COURSE_ENROLLMENT_EXPORT"))
 
                         // RPC
-                        .requestMatchers(HttpMethod.GET, "/api/admin/rpc/**").hasAuthority("PERMISSION_RPC_READ")
-                        .requestMatchers(HttpMethod.POST, "/api/admin/rpc/**").hasAuthority("PERMISSION_RPC_WRITE")
-                        .requestMatchers(HttpMethod.PUT, "/api/admin/rpc/**").hasAuthority("PERMISSION_RPC_UPDATE")
-                        .requestMatchers(HttpMethod.PATCH, "/api/admin/rpc/**").hasAuthority("PERMISSION_RPC_UPDATE")
-                        .requestMatchers(HttpMethod.DELETE, "/api/admin/rpc/**").hasAuthority("PERMISSION_RPC_DELETE")
-                        .requestMatchers("/api/admin/rpc/import").hasAuthority("PERMISSION_RPC_IMPORT")
-                        .requestMatchers("/api/admin/rpc/export").hasAuthority("PERMISSION_RPC_EXPORT")
+                        .requestMatchers(HttpMethod.GET, "/api/admin/rpc/**").hasAnyAuthority(perm("RPC_READ"))
+                        .requestMatchers(HttpMethod.POST, "/api/admin/rpc/**").hasAnyAuthority(perm("RPC_WRITE"))
+                        .requestMatchers(HttpMethod.PUT, "/api/admin/rpc/**").hasAnyAuthority(perm("RPC_UPDATE"))
+                        .requestMatchers(HttpMethod.PATCH, "/api/admin/rpc/**").hasAnyAuthority(perm("RPC_UPDATE"))
+                        .requestMatchers(HttpMethod.DELETE, "/api/admin/rpc/**").hasAnyAuthority(perm("RPC_DELETE"))
+                        .requestMatchers("/api/admin/rpc/import").hasAnyAuthority(perm("RPC_IMPORT"))
+                        .requestMatchers("/api/admin/rpc/export").hasAnyAuthority(perm("RPC_EXPORT"))
 
                         // Mobile app users (customers)
-                        .requestMatchers(HttpMethod.GET, "/api/admin/customers/**").hasAuthority("PERMISSION_USER_READ")
-                        .requestMatchers(HttpMethod.POST, "/api/admin/customers/**").hasAuthority("PERMISSION_USER_WRITE")
-                        .requestMatchers(HttpMethod.PUT, "/api/admin/customers/**").hasAuthority("PERMISSION_USER_UPDATE")
-                        .requestMatchers(HttpMethod.PATCH, "/api/admin/customers/**").hasAuthority("PERMISSION_USER_UPDATE")
-                        .requestMatchers(HttpMethod.DELETE, "/api/admin/customers/**").hasAuthority("PERMISSION_USER_DELETE")
+                        .requestMatchers(HttpMethod.GET, "/api/admin/customers/**").hasAnyAuthority(perm("USER_READ"))
+                        .requestMatchers(HttpMethod.POST, "/api/admin/customers/**").hasAnyAuthority(perm("USER_WRITE"))
+                        .requestMatchers(HttpMethod.PUT, "/api/admin/customers/**").hasAnyAuthority(perm("USER_UPDATE"))
+                        .requestMatchers(HttpMethod.PATCH, "/api/admin/customers/**").hasAnyAuthority(perm("USER_UPDATE"))
+                        .requestMatchers(HttpMethod.DELETE, "/api/admin/customers/**").hasAnyAuthority(perm("USER_DELETE"))
+
+                        .requestMatchers(HttpMethod.POST, "/api/admin/mobile-users/export").hasAnyAuthority(perm("USER_READ"))
+                        .requestMatchers(HttpMethod.POST, "/api/admin/mobile-users/**").hasAnyAuthority(perm("USER_WRITE"))
+                        .requestMatchers("/api/admin/mobile-users/**").hasAnyAuthority(perm("USER_READ"))
 
                         // Company users (admin/sales accounts)
-                        .requestMatchers(HttpMethod.GET, "/api/admin/users/**").hasAuthority("PERMISSION_COMPANY_USER_READ")
-                        .requestMatchers(HttpMethod.POST, "/api/admin/users/**").hasAuthority("PERMISSION_COMPANY_USER_WRITE")
-                        .requestMatchers(HttpMethod.PUT, "/api/admin/users/**").hasAuthority("PERMISSION_COMPANY_USER_UPDATE")
-                        .requestMatchers(HttpMethod.PATCH, "/api/admin/users/**").hasAuthority("PERMISSION_COMPANY_USER_UPDATE")
-                        .requestMatchers(HttpMethod.DELETE, "/api/admin/users/**").hasAuthority("PERMISSION_COMPANY_USER_DELETE")
+                        // the "assign lead" popup on the Booking and RPC pages needs the staff list
+                        .requestMatchers(HttpMethod.GET, "/api/admin/users").hasAnyAuthority(perm("COMPANY_USER_READ", "ORDER_READ", "RPC_READ"))
+                        .requestMatchers(HttpMethod.POST, "/api/admin/users/export").hasAnyAuthority(perm("COMPANY_USER_READ"))
+                        .requestMatchers(HttpMethod.GET, "/api/admin/users/**").hasAnyAuthority(perm("COMPANY_USER_READ"))
+                        .requestMatchers(HttpMethod.POST, "/api/admin/users/**").hasAnyAuthority(perm("COMPANY_USER_WRITE"))
+                        .requestMatchers(HttpMethod.PUT, "/api/admin/users/**").hasAnyAuthority(perm("COMPANY_USER_UPDATE"))
+                        .requestMatchers(HttpMethod.PATCH, "/api/admin/users/**").hasAnyAuthority(perm("COMPANY_USER_UPDATE"))
+                        .requestMatchers(HttpMethod.DELETE, "/api/admin/users/**").hasAnyAuthority(perm("COMPANY_USER_DELETE"))
 
-                        // Roles
-                        .requestMatchers(HttpMethod.GET, "/api/admin/roles/**").hasAuthority("PERMISSION_ROLE_READ")
-                        .requestMatchers(HttpMethod.POST, "/api/admin/roles/**").hasAuthority("PERMISSION_ROLE_WRITE")
-                        .requestMatchers(HttpMethod.PUT, "/api/admin/roles/**").hasAuthority("PERMISSION_ROLE_UPDATE")
-                        .requestMatchers(HttpMethod.PATCH, "/api/admin/roles/**").hasAuthority("PERMISSION_ROLE_UPDATE")
-                        .requestMatchers(HttpMethod.DELETE, "/api/admin/roles/**").hasAuthority("PERMISSION_ROLE_DELETE")
+                        // Roles (the add-user form needs the role list)
+                        .requestMatchers(HttpMethod.GET, "/api/admin/roles").hasAnyAuthority(perm("ROLE_READ", "COMPANY_USER_READ", "COMPANY_USER_WRITE"))
+                        .requestMatchers(HttpMethod.GET, "/api/admin/roles/**").hasAnyAuthority(perm("ROLE_READ"))
+                        .requestMatchers(HttpMethod.POST, "/api/admin/roles/**").hasAnyAuthority(perm("ROLE_WRITE"))
+                        .requestMatchers(HttpMethod.PUT, "/api/admin/roles/**").hasAnyAuthority(perm("ROLE_UPDATE"))
+                        .requestMatchers(HttpMethod.PATCH, "/api/admin/roles/**").hasAnyAuthority(perm("ROLE_UPDATE"))
+                        .requestMatchers(HttpMethod.DELETE, "/api/admin/roles/**").hasAnyAuthority(perm("ROLE_DELETE"))
 
                         // Students
                         //  (separate from mobile app users)
@@ -249,7 +308,7 @@ public class SecurityConfig {
                             .requestMatchers(HttpMethod.DELETE, "/api/v1/users/*/address/**").authenticated()
 
                             // Dashboard
-                            .requestMatchers("/api/admin/dashboard/**").hasAuthority("PERMISSION_DASHBOARD_VIEW")
+                            .requestMatchers("/api/admin/dashboard/**").hasAnyAuthority(perm("DASHBOARD_VIEW"))
                           // oodo
                              .requestMatchers("/api/v1/odoo/**").hasAuthority("PERMISSION_DASHBOARD_VIEW")
                         //reviews
@@ -259,71 +318,95 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/testimonials/visible").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/testimonials").hasAuthority("PERMISSION_DASHBOARD_VIEW")
                         .requestMatchers(HttpMethod.POST, "/api/v1/testimonials/import-google").hasAuthority("PERMISSION_DASHBOARD_VIEW")
-                        .requestMatchers(HttpMethod.POST, "/api/v1/testimonials").authenticated()
-                        .requestMatchers(HttpMethod.PUT, "/api/v1/testimonials/**").authenticated()
-                        .requestMatchers(HttpMethod.PATCH, "/api/v1/testimonials/**").authenticated()
-                        .requestMatchers(HttpMethod.DELETE, "/api/v1/testimonials/**").authenticated()
 
                          // Mobile test: admin dashboard
-                        .requestMatchers(HttpMethod.GET, "/api/admin/mobile-tests/**").hasAuthority("PERMISSION_MOBILE_TEST_READ")
-                        .requestMatchers(HttpMethod.POST, "/api/admin/mobile-tests/**").hasAuthority("PERMISSION_MOBILE_TEST_WRITE")
-                        .requestMatchers(HttpMethod.PUT, "/api/admin/mobile-tests/**").hasAuthority("PERMISSION_MOBILE_TEST_UPDATE")
-                        .requestMatchers(HttpMethod.PATCH, "/api/admin/mobile-tests/**").hasAuthority("PERMISSION_MOBILE_TEST_UPDATE")
-                        .requestMatchers(HttpMethod.DELETE, "/api/admin/mobile-tests/**").hasAuthority("PERMISSION_MOBILE_TEST_DELETE")
+                        .requestMatchers(HttpMethod.GET, "/api/admin/mobile-tests/**").hasAnyAuthority(perm("MOBILE_TEST_READ"))
+                        .requestMatchers(HttpMethod.POST, "/api/admin/mobile-tests/**").hasAnyAuthority(perm("MOBILE_TEST_WRITE"))
+                        .requestMatchers(HttpMethod.PUT, "/api/admin/mobile-tests/**").hasAnyAuthority(perm("MOBILE_TEST_UPDATE"))
+                        .requestMatchers(HttpMethod.PATCH, "/api/admin/mobile-tests/**").hasAnyAuthority(perm("MOBILE_TEST_UPDATE"))
+                        .requestMatchers(HttpMethod.DELETE, "/api/admin/mobile-tests/**").hasAnyAuthority(perm("MOBILE_TEST_DELETE"))
 
                          // Targeted notifications (admin dashboard)
-                        .requestMatchers(HttpMethod.GET, "/api/admin/notifications/**").hasAuthority("PERMISSION_NOTIFICATION_READ")
-                        .requestMatchers(HttpMethod.POST, "/api/admin/notifications/**").hasAuthority("PERMISSION_NOTIFICATION_SEND")
+                        .requestMatchers(HttpMethod.GET, "/api/admin/notifications/**").hasAnyAuthority(perm("NOTIFICATION_READ"))
+                        .requestMatchers(HttpMethod.POST, "/api/admin/notifications/**").hasAnyAuthority(perm("NOTIFICATION_SEND"))
 
                          // Automatic notifications: Cloud Scheduler hits this (secret header is checked in the controller)
                         .requestMatchers(HttpMethod.POST, "/api/internal/notifications/run").permitAll()
 
                         // Targeted notifications (admin dashboard)
-                        .requestMatchers(HttpMethod.GET, "/api/admin/notifications/**").hasAuthority("PERMISSION_NOTIFICATION_READ")
-                        .requestMatchers(HttpMethod.POST, "/api/admin/notifications/**").hasAuthority("PERMISSION_NOTIFICATION_SEND")
-                        .requestMatchers(HttpMethod.PUT, "/api/admin/notifications/**").hasAuthority("PERMISSION_NOTIFICATION_SEND")
+                        .requestMatchers(HttpMethod.GET, "/api/admin/notifications/**").hasAnyAuthority(perm("NOTIFICATION_READ"))
+                        .requestMatchers(HttpMethod.POST, "/api/admin/notifications/**").hasAnyAuthority(perm("NOTIFICATION_SEND"))
+                        .requestMatchers(HttpMethod.PUT, "/api/admin/notifications/**").hasAnyAuthority(perm("NOTIFICATION_SEND"))
                         .requestMatchers("/api/mobile/**").authenticated()
 
                         // Drone Repair Requests (admin)
-.requestMatchers(HttpMethod.GET, "/api/admin/repairs/**").hasAuthority("PERMISSION_REPAIR_READ")
-.requestMatchers(HttpMethod.POST, "/api/admin/repairs/**").hasAuthority("PERMISSION_REPAIR_WRITE")
-.requestMatchers(HttpMethod.PUT, "/api/admin/repairs/**").hasAuthority("PERMISSION_REPAIR_UPDATE")
-.requestMatchers(HttpMethod.PATCH, "/api/admin/repairs/**").hasAuthority("PERMISSION_REPAIR_UPDATE")
-.requestMatchers(HttpMethod.DELETE, "/api/admin/repairs/**").hasAuthority("PERMISSION_REPAIR_DELETE")
+                         .requestMatchers(HttpMethod.GET, "/api/admin/repairs/**").hasAnyAuthority(perm("REPAIR_READ"))
+                         .requestMatchers(HttpMethod.POST, "/api/admin/repairs/**").hasAnyAuthority(perm("REPAIR_WRITE"))
+                         .requestMatchers(HttpMethod.PUT, "/api/admin/repairs/**").hasAnyAuthority(perm("REPAIR_UPDATE"))
+                         .requestMatchers(HttpMethod.PATCH, "/api/admin/repairs/**").hasAnyAuthority(perm("REPAIR_UPDATE"))
+                         .requestMatchers(HttpMethod.DELETE, "/api/admin/repairs/**").hasAnyAuthority(perm("REPAIR_DELETE"))
 
-// Business Enquiries (admin)
-.requestMatchers(HttpMethod.GET, "/api/admin/business-enquiries/**").hasAuthority("PERMISSION_BUSINESS_ENQUIRY_READ")
-.requestMatchers(HttpMethod.POST, "/api/admin/business-enquiries/**").hasAuthority("PERMISSION_BUSINESS_ENQUIRY_WRITE")
-.requestMatchers(HttpMethod.PUT, "/api/admin/business-enquiries/**").hasAuthority("PERMISSION_BUSINESS_ENQUIRY_UPDATE")
-.requestMatchers(HttpMethod.PATCH, "/api/admin/business-enquiries/**").hasAuthority("PERMISSION_BUSINESS_ENQUIRY_UPDATE")
-.requestMatchers(HttpMethod.DELETE, "/api/admin/business-enquiries/**").hasAuthority("PERMISSION_BUSINESS_ENQUIRY_DELETE")
+                        // Business Enquiries (admin)
+                        .requestMatchers(HttpMethod.GET, "/api/admin/business-enquiries/**").hasAnyAuthority(perm("BUSINESS_ENQUIRY_READ"))
+                        .requestMatchers(HttpMethod.POST, "/api/admin/business-enquiries/**").hasAnyAuthority(perm("BUSINESS_ENQUIRY_WRITE"))
+                        .requestMatchers(HttpMethod.PUT, "/api/admin/business-enquiries/**").hasAnyAuthority(perm("BUSINESS_ENQUIRY_UPDATE"))
+                        .requestMatchers(HttpMethod.PATCH, "/api/admin/business-enquiries/**").hasAnyAuthority(perm("BUSINESS_ENQUIRY_UPDATE"))
+                        .requestMatchers(HttpMethod.DELETE, "/api/admin/business-enquiries/**").hasAnyAuthority(perm("BUSINESS_ENQUIRY_DELETE"))
 
-// Jobs (admin)
-.requestMatchers(HttpMethod.GET, "/api/admin/jobs/**").hasAuthority("PERMISSION_JOB_READ")
-.requestMatchers(HttpMethod.POST, "/api/admin/jobs/**").hasAuthority("PERMISSION_JOB_WRITE")
-.requestMatchers(HttpMethod.PUT, "/api/admin/jobs/**").hasAuthority("PERMISSION_JOB_UPDATE")
-.requestMatchers(HttpMethod.PATCH, "/api/admin/jobs/**").hasAuthority("PERMISSION_JOB_UPDATE")
-.requestMatchers(HttpMethod.DELETE, "/api/admin/jobs/**").hasAuthority("PERMISSION_JOB_DELETE")
+                        // Jobs (admin)
+                        .requestMatchers(HttpMethod.GET, "/api/admin/jobs/**").hasAnyAuthority(perm("JOB_READ"))
+                        .requestMatchers(HttpMethod.POST, "/api/admin/jobs/**").hasAnyAuthority(perm("JOB_WRITE"))
+                        .requestMatchers(HttpMethod.PUT, "/api/admin/jobs/**").hasAnyAuthority(perm("JOB_UPDATE"))
+                        .requestMatchers(HttpMethod.PATCH, "/api/admin/jobs/**").hasAnyAuthority(perm("JOB_UPDATE"))
+                        .requestMatchers(HttpMethod.DELETE, "/api/admin/jobs/**").hasAnyAuthority(perm("JOB_DELETE"))
 
-                            .anyRequest().authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/admin/pilot-payouts/**").hasAuthority("PERMISSION_SERVICE_ENROLLMENT_READ")
+                        .requestMatchers("/api/v1/admin/pilot-payouts/**").hasAuthority("PERMISSION_SERVICE_ENROLLMENT_UPDATE")
+
+                        .requestMatchers(HttpMethod.POST, "/api/v1/admin/service-enrollments/*/refund-retry").hasAuthority("PERMISSION_SERVICE_ENROLLMENT_UPDATE")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/service-enrollments/*/cancel-preview").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/service-enrollments/*/cancel").permitAll()
+
+                        // Tasks (admin)
+                        .requestMatchers(HttpMethod.GET, "/api/admin/tasks/**").hasAnyAuthority(perm("TASK_READ"))
+                        .requestMatchers(HttpMethod.POST, "/api/admin/tasks/**").hasAnyAuthority(perm("TASK_WRITE"))
+                        .requestMatchers(HttpMethod.DELETE, "/api/admin/tasks/**").hasAnyAuthority(perm("TASK_DELETE"))
+
+                        // Safety net: an admin path without its own rule is never open to customers or pilots
+                        .requestMatchers("/api/admin/**", "/api/v1/admin/**").hasAuthority(UserTypes.COMPANY)
+
+                        .anyRequest().authenticated()
                 ).addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
 
                 .exceptionHandling(exception -> exception
                         .authenticationEntryPoint((request, response, authException) ->
                                 writeErrorResponse(response, HttpServletResponse.SC_UNAUTHORIZED,
-                                        "Authentication is required to access this endpoint"))
+                                        "Please log in to continue"))
                         .accessDeniedHandler((request, response, accessDeniedException) ->
                                 writeErrorResponse(response, HttpServletResponse.SC_FORBIDDEN,
-                                        "You do not have permission to access this endpoint"))
+                                        "You do not have permission to do this. Please contact your admin"))
                 )
                 .formLogin(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable);
         return http.build();
     }
 
+    /** The given permissions, or a full admin role. */
+    private static String[] perm(String... permissions) {
+        return Stream.concat(
+                Arrays.stream(permissions).map(p -> "PERMISSION_" + p),
+                Stream.of("ROLE_ADMIN", "ROLE_SUPER_ADMIN")
+        ).toArray(String[]::new);
+    }
+
+    private static String[] withType(String userType, String[] authorities) {
+        return Stream.concat(Stream.of(userType), Arrays.stream(authorities)).toArray(String[]::new);
+    }
+
     private void writeErrorResponse(HttpServletResponse response, int status, String message) throws IOException {
         response.setStatus(status);
         response.setContentType("application/json");
+        response.setCharacterEncoding("UTF-8");
         response.getWriter().write("{\"success\":false,\"statusCode\":" + status + ",\"message\":\"" + escapeJson(message) + "\",\"data\":null}");
     }
 

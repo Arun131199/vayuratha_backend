@@ -48,6 +48,9 @@ public class ProductRequestDTO {
 
     private boolean isNewArrival;
 
+    /** Edit only: delete the saved video. Ignored when a new video is uploaded. */
+    private Boolean removeVideo;
+
     @Builder.Default
     private Integer newArrivalDays = 30;
 

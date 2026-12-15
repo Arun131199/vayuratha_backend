@@ -4,6 +4,7 @@ import com.vayurathaEcom.vayuecom.DTO.request.*;
 import com.vayurathaEcom.vayuecom.DTO.response.ApiResponseDto;
 import com.vayurathaEcom.vayuecom.component.FileExportImportService;
 import com.vayurathaEcom.vayuecom.enums.ExportType;
+import com.vayurathaEcom.vayuecom.security.AccessGuard;
 import com.vayurathaEcom.vayuecom.service.InvoiceService;
 import com.vayurathaEcom.vayuecom.service.ProductService;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -30,6 +31,7 @@ public class ProductController {
     private final FileExportImportService fileService;
     private final ObjectMapper objectMapper;
     private final InvoiceService invoiceService;
+    private final AccessGuard accessGuard;
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ApiResponseDto<?>> create(
@@ -39,10 +41,12 @@ public class ProductController {
             MultipartFile mainImage,
             @RequestPart(value = "images",
                     required = false)
-            List<MultipartFile> images) {
+            List<MultipartFile> images,
+            @RequestPart(value = "video", required = false)
+            MultipartFile video) {
 
         ProductRequestDTO dto = parse(dataJson, ProductRequestDTO.class);
-        return ResponseEntity.status(HttpStatus.CREATED).body(productService.createProduct(dto, mainImage, images));
+        return ResponseEntity.status(HttpStatus.CREATED).body(productService.createProduct(dto, mainImage, images, video));
     }
 
     @PutMapping(value = "/{id}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -52,13 +56,15 @@ public class ProductController {
             @RequestPart(value = "mainImage",required = false)
             MultipartFile mainImage,
             @RequestPart(value = "images",required = false)
-            List<MultipartFile> images
+            List<MultipartFile> images,
+            @RequestPart(value = "video",required = false)
+            MultipartFile video
     ) {
 
         ProductRequestDTO dto = parse(
                 dataJson, ProductRequestDTO.class
         );
-        return ResponseEntity.ok(productService.updateProduct(id, dto, mainImage, images));
+        return ResponseEntity.ok(productService.updateProduct(id, dto, mainImage, images, video));
     }
 
     // ── DELETE ──
@@ -102,6 +108,7 @@ public class ProductController {
             MultipartFile image)
     {
         ProductReviewRequest request = parse(dataJson, ProductReviewRequest.class);
+        request.setUserId(accessGuard.requireMobileUserId());
         return ResponseEntity
                 .status(HttpStatus.CREATED)
                 .body(productService.addReview(
@@ -143,7 +150,9 @@ public class ProductController {
     // ── PLACE ORDER ──
     @PostMapping("/orders")
     public ResponseEntity<ApiResponseDto<?>> placeOrder(@Valid @RequestBody PlaceOrderRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(productService.placeOrder(request));
+        request.setUserId(accessGuard.requireMobileUserId());
+        ApiResponseDto<?> response = productService.placeOrder(request);
+        return ResponseEntity.status(response.getStatusCode()).body(response);
     }
 
     // ── USER ORDERS ──
@@ -156,6 +165,7 @@ public class ProductController {
     // ── ORDER BY ID ──
     @GetMapping("/orders/{orderId}")
     public ResponseEntity<ApiResponseDto<?>> getOrderById(@PathVariable Long orderId) {
+        accessGuard.requireOrderAccess(orderId);
         return ResponseEntity.ok(productService.getOrderById(orderId));
     }
 
@@ -180,6 +190,7 @@ public class ProductController {
     // ── ORDER TRACKING ──
     @GetMapping("/orders/{orderId}/tracking")
     public ResponseEntity<ApiResponseDto<?>> getTracking(@PathVariable Long orderId) {
+        accessGuard.requireOrderAccess(orderId);
         return ResponseEntity.ok(productService.getOrderTracking(orderId));
     }
 
@@ -234,7 +245,7 @@ public class ProductController {
     public ResponseEntity<ApiResponseDto<?>> cancelOrder(
             @PathVariable Long orderId,
             @RequestBody java.util.Map<String, Object> body) {
-        Long userId = Long.valueOf(body.get("userId").toString());
+        Long userId = accessGuard.requireMobileUserId();
         String reason = (String) body.get("reason");
         ApiResponseDto<?> response = productService.cancelOrder(orderId, userId, reason);
         return ResponseEntity.status(response.getStatusCode()).body(response);
@@ -253,6 +264,7 @@ public class ProductController {
 
     @GetMapping("/orders/{orderId}/invoice")
     public ResponseEntity<byte[]> downloadInvoice(@PathVariable String orderId) {
+        accessGuard.requireOrderAccess(orderId);
         byte[] pdfBytes = invoiceService.generateOrderInvoice(orderId);
         HttpHeaders headers = new HttpHeaders();
         headers.add(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=invoice_" + orderId + ".pdf");
@@ -261,6 +273,7 @@ public class ProductController {
     }
     @PostMapping("/orders/{orderId}/invoice/email")
     public ResponseEntity<ApiResponseDto<?>> emailInvoice(@PathVariable String orderId) {
+        accessGuard.requireOrderAccess(orderId);
         invoiceService.emailInvoice(orderId);
         return ResponseEntity.ok(ApiResponseDto.builder()
                 .success(true).statusCode(200)
@@ -295,7 +308,7 @@ public class ProductController {
         try {
             return objectMapper.readValue(json, clazz);
         } catch (Exception e) {
-            throw new RuntimeException("Invalid JSON: " + e.getMessage());
+            throw new RuntimeException("Some details are not valid. Please check the form and try again", e);
         }
     }
 }

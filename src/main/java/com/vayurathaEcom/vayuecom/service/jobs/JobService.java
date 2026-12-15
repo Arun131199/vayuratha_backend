@@ -2,11 +2,13 @@ package com.vayurathaEcom.vayuecom.service.jobs;
 
 import com.vayurathaEcom.vayuecom.DTO.jobs.JobDtos.*;
 import com.vayurathaEcom.vayuecom.enitity.jobs.JobApplication;
+import com.vayurathaEcom.vayuecom.enitity.jobs.JobCategory;
 import com.vayurathaEcom.vayuecom.enitity.jobs.JobPosting;
 import com.vayurathaEcom.vayuecom.enums.jobs.ApplicationStatus;
 import com.vayurathaEcom.vayuecom.enums.jobs.EmploymentType;
 import com.vayurathaEcom.vayuecom.enums.jobs.JobStatus;
 import com.vayurathaEcom.vayuecom.repository.jobs.JobApplicationRepository;
+import com.vayurathaEcom.vayuecom.repository.jobs.JobCategoryRepository;
 import com.vayurathaEcom.vayuecom.repository.jobs.JobPostingRepository;
 import com.vayurathaEcom.vayuecom.service.EmailService;
 import com.vayurathaEcom.vayuecom.util.EmailTemplates;
@@ -32,6 +34,7 @@ public class JobService {
     private static final long MAX_PDF_BYTES = 5L * 1024 * 1024; // 5 MB
 
     private final JobPostingRepository jobPostingRepository;
+    private final JobCategoryRepository jobCategoryRepository;
     private final JobApplicationRepository jobApplicationRepository;
     private final GcsResumeStorageService gcsResumeStorageService;
     private final EmailService emailService;
@@ -39,6 +42,8 @@ public class JobService {
     @Transactional(readOnly = true)
     public List<JobPostingResponse> listOpenJobs(Long currentUserId) {
         return jobPostingRepository.findByStatusOrderByCreatedAtDesc(JobStatus.OPEN).stream()
+                .filter(job -> !Boolean.TRUE.equals(job.getArchived()))
+                .filter(job -> job.getCategory() == null || Boolean.TRUE.equals(job.getCategory().getActive()))
                 .map(job -> toJobResponse(job, currentUserId))
                 .toList();
     }
@@ -46,8 +51,34 @@ public class JobService {
     @Transactional(readOnly = true)
     public List<JobPostingResponse> listAllJobsForAdmin() {
         return jobPostingRepository.findAllByOrderByCreatedAtDesc().stream()
+                .filter(job -> !Boolean.TRUE.equals(job.getArchived()))
                 .map(job -> toJobResponse(job, null))
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<JobPostingResponse> listArchivedJobsForAdmin() {
+        return jobPostingRepository.findAllByOrderByCreatedAtDesc().stream()
+                .filter(job -> Boolean.TRUE.equals(job.getArchived()))
+                .map(job -> toJobResponse(job, null))
+                .toList();
+    }
+
+    @Transactional
+    public JobPostingResponse archiveJob(Long jobId) {
+        JobPosting job = jobPostingRepository.findById(jobId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Job not found"));
+        job.setArchived(true);
+        job.setStatus(JobStatus.CLOSED); // archived jobs stop taking applications
+        return toJobResponse(jobPostingRepository.save(job), null);
+    }
+
+    @Transactional
+    public JobPostingResponse restoreJob(Long jobId) {
+        JobPosting job = jobPostingRepository.findById(jobId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Job not found"));
+        job.setArchived(false); // stays CLOSED until an admin reopens it
+        return toJobResponse(jobPostingRepository.save(job), null);
     }
 
     @Transactional
@@ -65,6 +96,7 @@ public class JobService {
                 .applicationDeadline(req.applicationDeadline())
                 .status(JobStatus.OPEN)
                 .postedBy(postedBy)
+                .category(findCategoryOrNull(req.categoryId()))
                 .build();
 
         return toJobResponse(jobPostingRepository.save(job), null);
@@ -76,6 +108,20 @@ public class JobService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Job not found"));
         job.setStatus(status);
         return toJobResponse(jobPostingRepository.save(job), null);
+    }
+
+    @Transactional
+    public JobPostingResponse updateJobCategory(Long jobId, Long categoryId) {
+        JobPosting job = jobPostingRepository.findById(jobId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Job not found"));
+        job.setCategory(findCategoryOrNull(categoryId));
+        return toJobResponse(jobPostingRepository.save(job), null);
+    }
+
+    private JobCategory findCategoryOrNull(Long categoryId) {
+        if (categoryId == null) return null;
+        return jobCategoryRepository.findById(categoryId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Job category not found"));
     }
 
     @Transactional
@@ -301,7 +347,9 @@ public class JobService {
                 job.getPostedBy(),
                 job.getCreatedAt(),
                 count,
-                applied
+                applied,
+                job.getCategory() != null ? job.getCategory().getId() : null,
+                job.getCategory() != null ? job.getCategory().getName() : null
         );
     }
 

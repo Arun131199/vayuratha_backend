@@ -45,6 +45,7 @@ public class AuthServiceImpl implements AuthService {
 
     private final ReferralService referralService;
     private final ReferralCodeRepository referralCodeRepository;
+    private final com.vayurathaEcom.vayuecom.security.LoginAttemptGuard loginAttempts;
 
 
     @Value("${jwt.refresh-expiration-ms}")
@@ -156,8 +157,10 @@ public class AuthServiceImpl implements AuthService {
     @Override
     @Transactional
     public ApiResponseDto<?> login(LoginRequestDto request) {
+        loginAttempts.check("mobile", request.getEmail());
         User user=userRepository.findByEmail(request.getEmail()).orElse(null);
         if(user==null){
+            loginAttempts.failed("mobile", request.getEmail());
             return ApiResponseDto.builder()
                     .success(false)
                     .statusCode(401)
@@ -166,6 +169,7 @@ public class AuthServiceImpl implements AuthService {
         }
 
         if(!passwordEncoder.matches(request.getPassword(),user.getPassword())){
+            loginAttempts.failed("mobile", request.getEmail());
             return ApiResponseDto.builder()
                     .success(false)
                     .statusCode(401)
@@ -173,9 +177,12 @@ public class AuthServiceImpl implements AuthService {
                     .build();
         }
 
+        loginAttempts.succeeded("mobile", request.getEmail());
+        if (Boolean.FALSE.equals(user.getActive())) {
+            return disabledAccount();
+        }
         String token=jwtUtils.generateToken(user.getEmail(),user.getId());
         String refreshToken = createRefreshToken(user.getId());
-
         LoginResponseDTO response=LoginResponseDTO.builder()
                 .token(token)
                 .refreshToken(refreshToken)
@@ -258,6 +265,9 @@ public class AuthServiceImpl implements AuthService {
             userRepository.save(user);
         }
 
+        if (Boolean.FALSE.equals(user.getActive())) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(disabledAccount());
+        }
         ApiResponseDto<?> response=ApiResponseDto.builder()
                 .success(true)
                 .message(isNewUser?"Account created via Google":"Google Sign-In successful")
@@ -296,6 +306,10 @@ public class AuthServiceImpl implements AuthService {
                     .statusCode(404)
                     .message("User not found")
                     .build();
+        }
+
+        if (Boolean.FALSE.equals(user.getActive())) {
+            return disabledAccount();
         }
 
         String newAccessToken = jwtUtils.generateToken(user.getEmail(), user.getId());
@@ -349,6 +363,18 @@ public class AuthServiceImpl implements AuthService {
                     .build();
         }
 
+        // the new email / mobile must really belong to this person
+        if (!user.getMobile().equals(request.getMobile())
+                && !otpService.isVerified(request.getMobile(), OtpType.MOBILE)) {
+            return notVerified("Please verify your new mobile number with the OTP");
+        }
+        if (!user.getEmail().equalsIgnoreCase(request.getEmail())
+                && !otpService.isVerified(request.getEmail(), OtpType.EMAIL)) {
+            return notVerified("Please verify your new email with the OTP. Change your email and mobile one at a time");
+        }
+        otpService.consume(request.getMobile(), OtpType.MOBILE);
+        otpService.consume(request.getEmail(), OtpType.EMAIL);
+
         user.setName(request.getName());
         user.setEmail(request.getEmail());
         user.setMobile(request.getMobile());
@@ -357,13 +383,8 @@ public class AuthServiceImpl implements AuthService {
         }
         userRepository.save(user);
 
-        LoginResponseDTO response = LoginResponseDTO.builder()
-                .id(user.getId())
-                .name(user.getName())
-                .email(user.getEmail())
-                .mobile(user.getMobile())
-                .profileImage(user.getProfileImage())
-                .build();
+        // fresh tokens: the old one carries the old email, and the app replaces its saved user with this data
+        LoginResponseDTO response = buildLoginResponse(user);
 
         return ApiResponseDto.builder()
                 .success(true)
@@ -427,6 +448,7 @@ public class AuthServiceImpl implements AuthService {
         userRepository.save(user);
 
         refreshTokenRepository.deleteByUserId(user.getId());
+        otpService.consume(request.getEmail(), OtpType.EMAIL);
 
         log.info("Password reset for user: {}", user.getEmail());
 
@@ -437,6 +459,22 @@ public class AuthServiceImpl implements AuthService {
                 .build();
     }
 
+
+    private static ApiResponseDto<?> disabledAccount() {
+        return ApiResponseDto.builder()
+                .success(false)
+                .statusCode(403)
+                .message("Your account is disabled. Please contact support")
+                .build();
+    }
+
+    private static ApiResponseDto<?> notVerified(String message) {
+        return ApiResponseDto.builder()
+                .success(false)
+                .statusCode(400)
+                .message(message)
+                .build();
+    }
 
     private LoginResponseDTO buildLoginResponse(User user){
         String token=jwtUtils.generateToken(user.getEmail(),user.getId());

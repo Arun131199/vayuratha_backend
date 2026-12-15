@@ -22,6 +22,7 @@ public class CompanyUserResponseDto {
     private LocalDateTime createdAt;
     private List<ModulePermissionDto> permissions;
     private Boolean isOnline;
+    private Boolean archived;
 
     @Data
     @Builder

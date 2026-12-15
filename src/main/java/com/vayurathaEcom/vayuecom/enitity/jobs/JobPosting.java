@@ -61,6 +61,17 @@ public class JobPosting {
 
     private String postedBy;
 
+    /** null = not categorised yet (jobs posted before categories existed). */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "category_id")
+    @lombok.ToString.Exclude
+    @lombok.EqualsAndHashCode.Exclude
+    private JobCategory category;
+
+    @Column(name = "archived")
+    @Builder.Default
+    private Boolean archived = false;
+
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
 

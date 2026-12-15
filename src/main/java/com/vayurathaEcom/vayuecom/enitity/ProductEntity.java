@@ -64,6 +64,9 @@ public class ProductEntity {
     @Column(name = "image_url",columnDefinition = "TEXT")
     private List<String> images;
 
+    @Column(name = "video_url", columnDefinition = "TEXT")
+    private String videoUrl;
+
     @ElementCollection
     @CollectionTable(name = "product_highlights",joinColumns = @JoinColumn(name = "product_id"))
     @Column(name = "highlight",columnDefinition = "TEXT")

@@ -65,9 +65,8 @@ public class FileExportImportService {
 
         log.info("Importing file: {}", filename);
 
-        boolean isExcel = filename != null && (
-                filename.endsWith(".xlsx") ||
-                        filename.endsWith(".xls"));
+        String lower = filename != null ? filename.toLowerCase(java.util.Locale.ROOT) : "";
+        boolean isExcel = lower.endsWith(".xlsx") || lower.endsWith(".xls");
 
         return isExcel
                 ? importer.importExcel(
@@ -108,10 +107,11 @@ public class FileExportImportService {
         String filename =
                 file.getOriginalFilename();
 
-        if (filename == null ||
-                (!filename.endsWith(".xlsx") &&
-                        !filename.endsWith(".xls") &&
-                        !filename.endsWith(".csv"))) {
+        String lower = filename != null ? filename.toLowerCase(java.util.Locale.ROOT) : null;
+        if (lower == null ||
+                (!lower.endsWith(".xlsx") &&
+                        !lower.endsWith(".xls") &&
+                        !lower.endsWith(".csv"))) {
             throw new RuntimeException(
                     "Only .xlsx, .xls, .csv allowed");
         }

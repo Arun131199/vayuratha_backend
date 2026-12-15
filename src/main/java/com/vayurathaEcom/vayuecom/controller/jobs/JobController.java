@@ -88,6 +88,21 @@ public class JobController {
         return ok("Job status updated", jobService.updateJobStatus(jobId, req.status()));
     }
 
+    @GetMapping("/admin/jobs/archived")
+    public ResponseEntity<ApiResponseDto<List<JobPostingResponse>>> archivedJobs() {
+        return ok("Archived jobs fetched", jobService.listArchivedJobsForAdmin());
+    }
+
+    @PatchMapping("/admin/jobs/{jobId}/archive")
+    public ResponseEntity<ApiResponseDto<JobPostingResponse>> archiveJob(@PathVariable Long jobId) {
+        return ok("Job archived", jobService.archiveJob(jobId));
+    }
+
+    @PatchMapping("/admin/jobs/{jobId}/restore")
+    public ResponseEntity<ApiResponseDto<JobPostingResponse>> restoreJob(@PathVariable Long jobId) {
+        return ok("Job restored", jobService.restoreJob(jobId));
+    }
+
     @DeleteMapping("/admin/jobs/{jobId}")
     public ResponseEntity<ApiResponseDto<Void>> deleteJob(@PathVariable Long jobId) {
         jobService.deleteJob(jobId);

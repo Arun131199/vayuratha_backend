@@ -27,6 +27,11 @@ public class RoleController {
         return toResponseEntity(roleService.getAllRoles());
     }
 
+    @GetMapping("/archived")
+    public ResponseEntity<ApiResponseDto<?>> getArchivedRoles() {
+        return toResponseEntity(roleService.getArchivedRoles());
+    }
+
     private ResponseEntity<ApiResponseDto<?>> toResponseEntity(ApiResponseDto<?> response) {
         HttpStatus status = HttpStatus.resolve(response.getStatusCode() != null ? response.getStatusCode() : 200);
         return ResponseEntity.status(status != null ? status : HttpStatus.INTERNAL_SERVER_ERROR).body(response);

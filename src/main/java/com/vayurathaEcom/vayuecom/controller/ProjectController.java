@@ -133,7 +133,7 @@ public class ProjectController {
         try {
             return ResponseEntity.ok().headers(headers).body(data.readAllBytes());
         } catch (Exception e) {
-            throw new RuntimeException("Failed to export projects: " + e.getMessage());
+            throw new RuntimeException("Projects could not be exported. Please try again", e);
         }
     }
 

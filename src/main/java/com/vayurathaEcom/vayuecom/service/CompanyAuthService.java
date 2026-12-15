@@ -9,6 +9,9 @@ public interface CompanyAuthService {
     ApiResponseDto<?> getAllCompanyUsers();
     ApiResponseDto<?> updateCompanyUser(Long id, CompanyUserUpdateRequestDto request);
     ApiResponseDto<?> deleteCompanyUser(Long id);
+    ApiResponseDto<?> getArchivedCompanyUsers();
+    ApiResponseDto<?> archiveCompanyUser(Long id, String currentUserEmail);
+    ApiResponseDto<?> restoreCompanyUser(Long id);
     ApiResponseDto<?> getCompanyUserById(Long id);
     ApiResponseDto<?> changePassword(String currentUserEmail, ChangePasswordRequest request);
     ApiResponseDto<?> toggleTwoFactor(String currentUserEmail, boolean enabled, String otp);

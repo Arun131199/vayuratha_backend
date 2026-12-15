@@ -35,7 +35,7 @@ public class ServiceEnrollmentResponse {
     private String startJobOtp;
     private LocalDateTime jobStartedAt;
     private LocalDateTime jobCompletedAt;
-
+    private com.vayurathaEcom.vayuecom.enums.pilots.PilotJobStatus pilotJobStatus;
     private String email;
     private String mobileNumber;
     private String bookingDate;
@@ -45,4 +45,15 @@ public class ServiceEnrollmentResponse {
     private EnrollmentStatus status;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+
+    private LocalDateTime cancelledAt;
+    private String cancelledBy;
+    private String cancelReasonCode;
+    private String cancelReasonText;
+    private BigDecimal cancellationFee;
+    private BigDecimal refundAmount;
+    private String refundStatus;
+    private String refundId;
+    private String refundFailureReason;
+    private LocalDateTime refundedAt;
 }

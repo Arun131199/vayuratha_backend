@@ -36,6 +36,7 @@ public class CompanyAuthServiceImpl implements CompanyAuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtUtils jwtUtils;
     private final OtpService otpService;
+    private final com.vayurathaEcom.vayuecom.security.LoginAttemptGuard loginAttempts;
     private final CompanyTrustedDeviceRepository trustedDeviceRepository;
     private final CompanyLoginSessionRepository loginSessionRepository;
 
@@ -43,14 +44,19 @@ public class CompanyAuthServiceImpl implements CompanyAuthService {
     public ApiResponseDto<?> login(CompanyLoginRequestDto request) {
         CompanyUser user = companyUserRepository.findByEmail(request.getEmail()).orElse(null);
 
+        loginAttempts.check("company", request.getEmail());
         if (user == null || !user.getActive()) {
+            loginAttempts.failed("company", request.getEmail());
             return ApiResponseDto.builder().success(false).statusCode(401)
                     .message("Invalid email or password").build();
         }
         if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
+            loginAttempts.failed("company", request.getEmail());
             return ApiResponseDto.builder().success(false).statusCode(401)
                     .message("Invalid email or password").build();
         }
+
+        loginAttempts.succeeded("company", request.getEmail());
 
         // === 2FA device check ===
         if (Boolean.TRUE.equals(user.getTwoFactorEnabled())) {
@@ -81,8 +87,8 @@ public class CompanyAuthServiceImpl implements CompanyAuthService {
     @org.springframework.transaction.annotation.Transactional
     public ApiResponseDto<?> verifyDeviceLogin(com.vayurathaEcom.vayuecom.DTO.request.VerifyDeviceLoginRequest request) {
         CompanyUser user = companyUserRepository.findByEmail(request.getEmail()).orElse(null);
-        if (user == null) {
-            return ApiResponseDto.builder().success(false).statusCode(404).message("User not found").build();
+        if (user == null || !Boolean.TRUE.equals(user.getActive())) {
+            return ApiResponseDto.builder().success(false).statusCode(400).message("Invalid or expired code").build();
         }
 
         var verifyRequest = com.vayurathaEcom.vayuecom.DTO.request.OtpVerifyRequestDto.builder()
@@ -97,6 +103,8 @@ public class CompanyAuthServiceImpl implements CompanyAuthService {
                     .message(otpResult.getMessage() != null ? otpResult.getMessage() : "Invalid or expired code")
                     .build();
         }
+
+        otpService.consume(request.getEmail(), com.vayurathaEcom.vayuecom.enums.OtpType.TWO_FACTOR_LOGIN);
 
         // mark device as trusted
         var device = com.vayurathaEcom.vayuecom.enitity.CompanyTrustedDevice.builder()
@@ -177,6 +185,7 @@ public class CompanyAuthServiceImpl implements CompanyAuthService {
     @Override
     public ApiResponseDto<?> getAllCompanyUsers() {
         List<CompanyUser> users = companyUserRepository.findAll().stream()
+                .filter(u -> !Boolean.TRUE.equals(u.getArchived()))
                 .sorted(java.util.Comparator.comparing(CompanyUser::getId))
                 .toList();
         List<CompanyUserResponseDto> response = users.stream()
@@ -188,6 +197,61 @@ public class CompanyAuthServiceImpl implements CompanyAuthService {
                 .statusCode(200)
                 .message("Company users fetched successfully")
                 .data(response)
+                .build();
+    }
+
+    @Override
+    public ApiResponseDto<?> getArchivedCompanyUsers() {
+        List<CompanyUserResponseDto> response = companyUserRepository.findAll().stream()
+                .filter(u -> Boolean.TRUE.equals(u.getArchived()))
+                .sorted(java.util.Comparator.comparing(CompanyUser::getId))
+                .map(this::toCompanyUserResponse)
+                .toList();
+        return ApiResponseDto.builder()
+                .success(true)
+                .statusCode(200)
+                .message("Archived users: " + response.size())
+                .data(response)
+                .build();
+    }
+
+    @Override
+    @Transactional
+    public ApiResponseDto<?> archiveCompanyUser(Long id, String currentUserEmail) {
+        CompanyUser user = companyUserRepository.findById(id).orElse(null);
+        if (user == null) {
+            return ApiResponseDto.builder().success(false).statusCode(404).message("User not found").build();
+        }
+        if (user.getEmail() != null && user.getEmail().equalsIgnoreCase(currentUserEmail)) {
+            return ApiResponseDto.builder().success(false).statusCode(400)
+                    .message("You cannot archive your own account").build();
+        }
+        // archived users can no longer sign in
+        user.setArchived(true);
+        user.setActive(false);
+        companyUserRepository.save(user);
+        return ApiResponseDto.builder()
+                .success(true)
+                .statusCode(200)
+                .message("User '" + user.getName() + "' archived")
+                .build();
+    }
+
+    @Override
+    @Transactional
+    public ApiResponseDto<?> restoreCompanyUser(Long id) {
+        CompanyUser user = companyUserRepository.findById(id).orElse(null);
+        if (user == null) {
+            return ApiResponseDto.builder().success(false).statusCode(404).message("User not found").build();
+        }
+        user.setArchived(false);
+        user.setActive(true);
+        companyUserRepository.save(user);
+        return ApiResponseDto.builder()
+                .success(true)
+                .statusCode(200)
+                .message("User '" + user.getName() + "' restored")
+                .data(toCompanyUserResponse(user))
                 .build();
     }
 
@@ -301,6 +365,7 @@ public class CompanyAuthServiceImpl implements CompanyAuthService {
             }
         }
 
+        otpService.consume(currentUserEmail, com.vayurathaEcom.vayuecom.enums.OtpType.TWO_FACTOR_SETUP);
         user.setTwoFactorEnabled(enabled);
         companyUserRepository.save(user);
 
@@ -409,6 +474,7 @@ public class CompanyAuthServiceImpl implements CompanyAuthService {
                 .createdAt(user.getCreatedAt())
                 .permissions(permissions)
                 .isOnline(Boolean.TRUE.equals(user.getIsOnline()))
+                .archived(Boolean.TRUE.equals(user.getArchived()))
                 .build();
     }
 

@@ -33,6 +33,9 @@ public class UserOtp {
     @Column(nullable = false)
     private Boolean verified = false;
 
+    /** Wrong / used tries. Null for rows created before this column existed. */
+    private Integer attempts;
+
     @Column(nullable = false)
     private LocalDateTime expiryTime;
 

@@ -102,7 +102,7 @@ public class NotificationRuleService {
     public RuleResponse update(String segmentRaw, RuleUpdateRequest request, String updatedBy) {
         NotificationSegment segment = NotificationSegment.from(segmentRaw);
         NotificationRule rule = rules.findBySegment(segment.name())
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Rule illa"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Notification rule not found"));
 
         rule.setEnabled(request.enabled());
         rule.setTitle(request.title().trim());

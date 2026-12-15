@@ -344,9 +344,12 @@ public class ProjectServiceImpl implements ProjectService {
         ImportResult<Project> result = fileService.importFile(file, mapper, checker);
 
         if (!result.getSuccessItems().isEmpty()) {
+            java.util.Set<String> usedCodes = new java.util.HashSet<>();
             List<Project> withCodes = result.getSuccessItems().stream()
                     .map(p -> {
-                        p.setProjectCode(generateProjectCode());
+                        String code = generateProjectCode(usedCodes);
+                        usedCodes.add(code);
+                        p.setProjectCode(code);
                         return p;
                     })
                     .toList();
@@ -438,11 +441,7 @@ public class ProjectServiceImpl implements ProjectService {
         Cell cell = row.getCell(col, Row.MissingCellPolicy.RETURN_BLANK_AS_NULL);
         if (cell == null) return "";
 
-        return switch (cell.getCellType()) {
-            case STRING -> cell.getStringCellValue().trim();
-            case NUMERIC -> String.valueOf(cell.getNumericCellValue());
-            default -> "";
-        };
+        return com.vayurathaEcom.vayuecom.component.imports.GenericImporter.cellToString(cell);
     }
 
     @Override
@@ -502,12 +501,16 @@ public class ProjectServiceImpl implements ProjectService {
     }
 
     private String generateProjectCode() {
+        return generateProjectCode(java.util.Set.of());
+    }
+
+    private String generateProjectCode(java.util.Set<String> excludeCodes) {
         long count = projectRepo.count() + 1;
         String candidate;
         do {
             candidate = String.format("PAC%03d", count);
             count++;
-        } while (projectRepo.existsByProjectCode(candidate));
+        } while (projectRepo.existsByProjectCode(candidate) || excludeCodes.contains(candidate));
         return candidate;
     }
 

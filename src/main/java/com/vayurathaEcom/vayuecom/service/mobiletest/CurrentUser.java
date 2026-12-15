@@ -33,7 +33,7 @@ public class CurrentUser {
                 throw unauthorized();
             }
             if (!MOBILE_USER.equals(jwtUtils.extractUserType(token))) {
-                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Mobile users mattum intha test ezhuthalaam");
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Please log in with your customer account to continue");
             }
             Long userId = jwtUtils.extractUserId(token);
             if (userId == null) {
@@ -48,6 +48,6 @@ public class CurrentUser {
     }
 
     private ResponseStatusException unauthorized() {
-        return new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Login pannunga");
+        return new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Please log in to continue");
     }
 }

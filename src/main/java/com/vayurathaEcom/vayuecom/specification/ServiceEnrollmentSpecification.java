@@ -21,6 +21,10 @@ public class ServiceEnrollmentSpecification {
             List<Predicate> predicates =
                     new ArrayList<>();
 
+            if (request.getOwnerEmail() != null) {
+                predicates.add(cb.equal(cb.lower(root.get("email")), request.getOwnerEmail().trim().toLowerCase()));
+            }
+
             // ── Global Search ──
             if (request.getSearch() != null &&
                     !request.getSearch().isBlank()) {

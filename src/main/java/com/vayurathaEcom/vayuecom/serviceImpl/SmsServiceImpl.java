@@ -40,7 +40,8 @@ public class SmsServiceImpl implements SmsService {
 
             log.info("SMS sent to {} via 2Factor | SessionId: {}", toNumber, response.get("Details"));
         } catch (Exception e) {
-            log.error("Failed to send SMS OTP to {}: {}", toNumber, e.getMessage(), e);
+            // the exception text contains the request URL (API key + OTP): log only its type
+            log.error("Failed to send SMS OTP to {}: {}", toNumber, e.getClass().getSimpleName());
             throw new RuntimeException("Failed to send SMS OTP");
         }
     }

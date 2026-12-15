@@ -108,6 +108,8 @@ public class ServiceEnrollment {
     private PilotJobStatus pilotJobStatus;
 
     private java.math.BigDecimal pilotPayout;
+    @Column(name = "pilot_payout_id")
+    private Long pilotPayoutId;
     private LocalDateTime pilotAssignedAt;
     private LocalDateTime pilotArrivedAt;
 
@@ -115,4 +117,30 @@ public class ServiceEnrollment {
     private Integer startOtpAttempts = 0;
 
     private LocalDateTime pilotLocationUpdatedAt;
+
+    private LocalDateTime cancelledAt;
+
+    @Column(length = 20)
+    private String cancelledBy;
+
+    @Column(length = 40)
+    private String cancelReasonCode;
+
+    @Column(length = 500)
+    private String cancelReasonText;
+
+    private java.math.BigDecimal cancellationFee;
+    private java.math.BigDecimal refundAmount;
+
+    @Column(length = 20)
+    private String refundStatus;
+
+    @Column(length = 60)
+    private String refundId;
+
+    @Column(length = 500)
+    private String refundFailureReason;
+
+    private Integer refundAttempts;
+    private LocalDateTime refundedAt;
 }

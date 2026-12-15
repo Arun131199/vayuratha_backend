@@ -88,8 +88,7 @@ public class GenericPdfExporter {
                     out.toByteArray());
 
         } catch (Exception e) {
-            throw new RuntimeException(
-                    "PDF export failed: " + e.getMessage());
+            throw new RuntimeException("The PDF file could not be created. Please try again", e);
         }
     }
 

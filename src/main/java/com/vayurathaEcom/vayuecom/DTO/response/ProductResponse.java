@@ -27,6 +27,7 @@ public class ProductResponse {
     private String brand;
     private String mainImage;
     private List<String> images;
+    private String videoUrl;
     private List<String> highlights;
     private Map<String, String> specifications;
     private boolean isFeatured;

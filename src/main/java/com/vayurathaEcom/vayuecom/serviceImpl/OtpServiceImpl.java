@@ -27,6 +27,10 @@ public class OtpServiceImpl implements OtpService {
 
     private static final SecureRandom random = new SecureRandom();
     private static final int OTP_VALID_SECONDS =180;
+    private static final int RESEND_GAP_SECONDS = 30;
+    private static final int MAX_ATTEMPTS = 5;
+    /** A verified OTP must be used (register / reset password / save profile) within this time. */
+    private static final int VERIFIED_VALID_MINUTES = 30;
     private static final String MOBILE_REGEX = "^[6-9]\\d{9}$";
     private static final String EMAIL_REGEX = "^[\\w.+-]+@[\\w-]+\\.[a-zA-Z]{2,}$";
 
@@ -45,6 +49,17 @@ public class OtpServiceImpl implements OtpService {
                     .success(false)
                     .statusCode(400)
                     .message("Invalid Email Address")
+                    .build();
+        }
+
+        boolean justSent = userOtpRepository.findTopByIdentifierAndOtpTypeOrderByCreatedAtDesc(identifier, otpType)
+                .map(last -> last.getCreatedAt().isAfter(LocalDateTime.now().minusSeconds(RESEND_GAP_SECONDS)))
+                .orElse(false);
+        if (justSent) {
+            return ApiResponseDto.builder()
+                    .success(false)
+                    .statusCode(429)
+                    .message("OTP already sent. Please wait 30 seconds before requesting another one")
                     .build();
         }
 
@@ -97,16 +112,25 @@ public class OtpServiceImpl implements OtpService {
                     .build();
         }
 
-        if (Boolean.TRUE.equals(userOtp.getVerified())) {
+        if (userOtpRepository.countAttempt(userOtp.getId(), MAX_ATTEMPTS) == 0) {
             return ApiResponseDto.builder()
-                    .success(true)
-                    .statusCode(200)
-                    .message("Already Verified")
+                    .success(false)
+                    .statusCode(429)
+                    .message("Too many wrong attempts. Please request a new OTP")
                     .build();
         }
 
-        log.info("OTP check: now={}, expiry={}, created={}",
-                LocalDateTime.now(), userOtp.getExpiryTime(), userOtp.getCreatedAt());
+        // The app verifies once and then sends the same OTP again with the final request.
+        // The OTP must still match: "already verified" alone proves nothing about the caller.
+        if (Boolean.TRUE.equals(userOtp.getVerified())) {
+            boolean ok = userOtp.getOtp().equals(request.getOtp()) && isFresh(userOtp);
+            return ApiResponseDto.builder()
+                    .success(ok)
+                    .statusCode(ok ? 200 : 400)
+                    .message(ok ? "Already Verified" : "Invalid or expired OTP. Please request a new one")
+                    .build();
+        }
+
 
         if (userOtp.getExpiryTime().isBefore(LocalDateTime.now())) {
             return ApiResponseDto.builder()
@@ -124,8 +148,7 @@ public class OtpServiceImpl implements OtpService {
                     .build();
         }
 
-        userOtp.setVerified(true);
-        userOtpRepository.save(userOtp);
+        userOtpRepository.markVerified(userOtp.getId());
 
         return ApiResponseDto.builder()
                 .success(true)
@@ -137,8 +160,17 @@ public class OtpServiceImpl implements OtpService {
     @Override
     public boolean isVerified(String identifier, OtpType otpType) {
         return userOtpRepository.findTopByIdentifierAndOtpTypeOrderByCreatedAtDesc(identifier, otpType)
-                .map(UserOtp::getVerified)
+                .map(o -> Boolean.TRUE.equals(o.getVerified()) && isFresh(o))
                 .orElse(false);
+    }
+
+    @Override
+    public void consume(String identifier, OtpType otpType) {
+        userOtpRepository.deleteByIdentifierAndOtpType(identifier, otpType);
+    }
+
+    private static boolean isFresh(UserOtp otp) {
+        return otp.getCreatedAt().isAfter(LocalDateTime.now().minusMinutes(VERIFIED_VALID_MINUTES));
     }
 
     private String generateOtp() {

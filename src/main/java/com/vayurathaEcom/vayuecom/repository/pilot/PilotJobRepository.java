@@ -36,7 +36,9 @@ public interface PilotJobRepository extends JpaRepository<ServiceEnrollment, Lon
                    e.pilotJobStatus = :jobStatus,
                    e.pilotAssignedAt = :now,
                    e.pilotPayout = :payout
-             where e.id = :id and e.assignedPilotId is null
+             where e.id = :id
+               and e.assignedPilotId is null
+               and e.cancelledAt is null
             """)
     int claim(@Param("id") Long id,
               @Param("pilotId") Long pilotId,

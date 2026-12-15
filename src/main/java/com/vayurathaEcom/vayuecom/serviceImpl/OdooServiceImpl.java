@@ -200,7 +200,7 @@ public class OdooServiceImpl implements OdooService {
             return getAuthenticatedUid();
         } catch (Exception e) {
             throw new RuntimeException(
-                    "Failed to authenticate with Odoo: " + e.getMessage(), e
+                    "Could not sign in to Odoo. Please check the Odoo settings", e
             );
         }
     }
@@ -240,7 +240,7 @@ public class OdooServiceImpl implements OdooService {
             return all;
         } catch (Exception e) {
             log.error("Failed to fetch Odoo products: {}", e.getMessage());
-            throw new RuntimeException("Failed to fetch Odoo products: " + e.getMessage(), e);
+            throw new RuntimeException("Odoo products could not be loaded. Please try again", e);
         }
     }
 
@@ -267,7 +267,7 @@ public class OdooServiceImpl implements OdooService {
             }
             return products.get(0);
         } catch (Exception e) {
-            throw new RuntimeException("Failed to fetch Odoo product: " + e.getMessage(), e);
+            throw new RuntimeException("This Odoo product could not be loaded. Please try again", e);
         }
     }
 
@@ -326,7 +326,7 @@ public class OdooServiceImpl implements OdooService {
 
         } catch (Exception e) {
             log.error("Failed to create Odoo product '{}': {}", name, e.getMessage());
-            throw new RuntimeException("Failed to create Odoo product: " + e.getMessage(), e);
+            throw new RuntimeException("The product could not be created in Odoo. Please try again", e);
         }
     }
 
@@ -400,7 +400,7 @@ public class OdooServiceImpl implements OdooService {
             return quantId;
         } catch (Exception e) {
             log.error("Failed to update Odoo stock for product ID {}", odooProductId, e);
-            throw new IllegalStateException("Odoo stock adjustment failed: " + e.getMessage(), e);
+            throw new IllegalStateException("Stock could not be updated in Odoo. Please try again", e);
         }
     }
 
@@ -485,8 +485,7 @@ public class OdooServiceImpl implements OdooService {
 
         } catch (Exception e) {
             throw new IllegalStateException(
-                    "Could not archive Odoo product " + odooProductId
-                            + ": " + e.getMessage(), e
+                    "Could not archive Odoo product " + odooProductId, e
             );
         }
     }
@@ -511,7 +510,7 @@ public class OdooServiceImpl implements OdooService {
         } catch (Exception e) {
             throw new IllegalStateException(
                     "Could not " + (active ? "unarchive" : "archive")
-                            + " Odoo product " + odooProductId + ": " + e.getMessage(), e
+                            + " Odoo product " + odooProductId, e
             );
         }
     }

@@ -27,7 +27,6 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.*;
 
-/** Customer app Discover + Admin dashboard. Pilot app logic: PilotAuthService / PilotAppService / PilotJobService. */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -44,13 +43,12 @@ public class PilotService {
     private final PilotAppService pilotAppService;
     private final PilotNotificationService notificationService;
 
-    //  CUSTOMER APP — DISCOVER
 
     @Transactional(readOnly = true)
     public List<DiscoverServiceSection> discover(Double lat, Double lng, Integer radiusKm, boolean onlineOnly) {
         validateLatLng(lat, lng);
         int radius = normaliseRadius(radiusKm);
-        List<Pilot> nearby = nearbyApprovedPilots(lat, lng, radius, onlineOnly);
+        List<Pilot> nearby = nearbyApprovedPilots(lat, lng, radius, onlineOnly, true);
 
         List<DiscoverServiceSection> sections = new ArrayList<>();
         for (ServiceEntity service : serviceRepository.findByActiveTrue()) {
@@ -74,7 +72,8 @@ public class PilotService {
         serviceRepository.findById(serviceId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Service not found"));
         int radius = normaliseRadius(radiusKm);
-        return nearbyApprovedPilots(lat, lng, radius, onlineOnly).stream()
+        boolean respectReach = radius <= DEFAULT_RADIUS_KM;
+        return nearbyApprovedPilots(lat, lng, radius, onlineOnly, respectReach).stream()
                 .filter(p -> offersService(p, serviceId))
                 .map(p -> toCard(p, lat, lng))
                 .sorted(cardOrder())
@@ -88,8 +87,6 @@ public class PilotService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Pilot not found"));
         return toCard(p, lat, lng);
     }
-
-    //  ADMIN — PILOTS
 
     @Transactional(readOnly = true)
     public List<PilotProfileDto> adminList(PilotStatus status, Long serviceId) {
@@ -111,7 +108,6 @@ public class PilotService {
         return pilotAppService.documents(id);
     }
 
-    /** Final approval. APPROVED ku KYC verified + training completed venum. */
     @Transactional
     public PilotProfileDto adminUpdateStatus(Long id, PilotStatusRequest req) {
         if (req == null || req.status() == null) throw new IllegalArgumentException("status is required");
@@ -195,8 +191,6 @@ public class PilotService {
         return out;
     }
 
-    //  ADMIN — TRAINING SESSIONS
-
     @Transactional(readOnly = true)
     public List<TrainingSessionItem> adminSessions() {
         return sessionRepository.findAllByOrderByStartsAtDesc().stream().map(pilotAppService::toSessionItem).toList();
@@ -228,14 +222,12 @@ public class PilotService {
         return pilotAppService.toSessionItem(sessionRepository.save(s));
     }
 
-    //  HELPERS
-
     private Pilot loadForAdmin(Long id) {
         return pilotRepository.findWithSpecialitiesById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Pilot not found"));
     }
 
-    private List<Pilot> nearbyApprovedPilots(Double lat, Double lng, int radiusKm, boolean onlineOnly) {
+    private List<Pilot> nearbyApprovedPilots(Double lat, Double lng, int radiusKm, boolean onlineOnly, boolean respectReach) {
         return pilotRepository.findAllWithSpecialitiesByStatus(PilotStatus.APPROVED).stream()
                 .filter(p -> !onlineOnly || Boolean.TRUE.equals(p.getOnline()))
                 .filter(p -> {
@@ -243,7 +235,7 @@ public class PilotService {
                     if (p.getLat() == null || p.getLng() == null) return false;
                     double d = distanceKm(lat, lng, p.getLat(), p.getLng());
                     int pilotReach = p.getServiceRadiusKm() != null ? p.getServiceRadiusKm() : DEFAULT_RADIUS_KM;
-                    return d <= radiusKm && d <= pilotReach;
+                    return d <= radiusKm && (!respectReach || d <= pilotReach);
                 })
                 .toList();
     }

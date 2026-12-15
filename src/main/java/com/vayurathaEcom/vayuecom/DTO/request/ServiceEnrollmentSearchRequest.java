@@ -32,4 +32,8 @@ public class ServiceEnrollmentSearchRequest {
     @Builder.Default
     private String sortDirection = "DESC";
     private ExportType exportType;
+
+    /** Set by the server for customers: only bookings of this email. Never read from the request body. */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private String ownerEmail;
 }

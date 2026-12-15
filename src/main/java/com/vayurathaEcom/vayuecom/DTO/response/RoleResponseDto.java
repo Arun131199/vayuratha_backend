@@ -16,4 +16,5 @@ public class RoleResponseDto {
     private Long id;
     private String name;
     private Set<Permission> permissions;
+    private Boolean archived;
 }

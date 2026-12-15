@@ -205,8 +205,17 @@ public class ServiceServiceImpl implements SerivceServices {
     }
 
     private String generateServiceId() {
+        return generateServiceId(java.util.Set.of());
+    }
+
+    private String generateServiceId(java.util.Set<String> excludeIds) {
         long count = repository.count() + 1;
-        return String.format("SRV%03d", count);
+        String candidate;
+        do {
+            candidate = String.format("SRV%03d", count);
+            count++;
+        } while (repository.existsByServiceId(candidate) || excludeIds.contains(candidate));
+        return candidate;
     }
 
     @Override
@@ -433,9 +442,12 @@ public class ServiceServiceImpl implements SerivceServices {
         ImportResult<ServiceEntity> result = fileService.importFile(file, mapper, checker);
 
         if (!result.getSuccessItems().isEmpty()) {
+            java.util.Set<String> usedIds = new java.util.HashSet<>();
             List<ServiceEntity> withIds = result.getSuccessItems().stream()
                     .map(entity -> {
-                        entity.setServiceId(generateServiceId());
+                        String newId = generateServiceId(usedIds);
+                        usedIds.add(newId);
+                        entity.setServiceId(newId);
                         return entity;
                     })
                     .toList();

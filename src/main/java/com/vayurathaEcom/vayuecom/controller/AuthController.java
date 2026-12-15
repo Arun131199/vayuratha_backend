@@ -20,6 +20,8 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
+import com.vayurathaEcom.vayuecom.security.AccessGuard;
+
 import java.util.Map;
 
 @RestController
@@ -32,6 +34,7 @@ public class AuthController {
     private final UserRepository userRepository;
     private final ReferralCodeRepository referralCodeRepository;
     private final ReferralRepository referralRepository;
+    private final AccessGuard accessGuard;
 
     @PostMapping("/register")
     public ResponseEntity<ApiResponseDto<?>> register(@Valid @RequestBody RegisterRequestDto request){
@@ -191,22 +194,19 @@ public class AuthController {
 
     @PutMapping("/profile")
     public ResponseEntity<ApiResponseDto<?>> updateProfile(@Valid @RequestBody UpdateProfileRequest request) {
-        return ResponseEntity.ok(authService.updateProfile(request));
+        request.setUserId(accessGuard.requireMobileUserId()); // never trust the id sent by the app
+        return toResponseEntity(authService.updateProfile(request));
     }
 
     @DeleteMapping("/account")
     public ResponseEntity<ApiResponseDto<?>> deleteAccount(Authentication authentication) {
-        String email = authentication.getName();
-        User user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new RuntimeException("User not found"));
-
-        ApiResponseDto<?> response = authService.deleteAccount(user.getId());
+        ApiResponseDto<?> response = authService.deleteAccount(accessGuard.requireMobileUserId());
         return ResponseEntity.status(response.getStatusCode()).body(response);
     }
 
     @PostMapping("/reset-password")
     public ResponseEntity<ApiResponseDto<?>> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
-        return ResponseEntity.ok(authService.resetPassword(request));
+        return toResponseEntity(authService.resetPassword(request));
     }
 
     @PostMapping("/refresh")

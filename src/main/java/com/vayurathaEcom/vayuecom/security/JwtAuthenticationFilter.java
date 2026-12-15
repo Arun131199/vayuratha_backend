@@ -1,5 +1,7 @@
 package com.vayurathaEcom.vayuecom.security;
 
+import com.vayurathaEcom.vayuecom.enitity.CompanyUser;
+import com.vayurathaEcom.vayuecom.repository.CompanyUserRepository;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -9,21 +11,23 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final JwtUtils jwtUtils;
+    private final CompanyUserRepository companyUserRepository;
 
-    public JwtAuthenticationFilter(JwtUtils jwtUtils) {
+    public JwtAuthenticationFilter(JwtUtils jwtUtils, CompanyUserRepository companyUserRepository) {
         this.jwtUtils = jwtUtils;
+        this.companyUserRepository = companyUserRepository;
     }
 
     @Override
@@ -45,18 +49,36 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             if ("COMPANY_USER".equals(userType)) {
                 String role = jwtUtils.extractRole(token);
                 Set<String> permissions = jwtUtils.extractPermissions(token);
-                if (role != null) authorities.add(new SimpleGrantedAuthority("ROLE_" + role));
+                // deactivated / archived / deleted staff lose access at once, not when the token expires
+                if (!isActiveStaff(email)) {
+                    filterChain.doFilter(request, response);
+                    return;
+                }
+                authorities.add(new SimpleGrantedAuthority(UserTypes.COMPANY));
+                if (role != null) {
+                    authorities.add(new SimpleGrantedAuthority("ROLE_" + role));
+                    String normalized = "ROLE_" + role.trim().toUpperCase(Locale.ROOT).replace(' ', '_');
+                    if (!normalized.equals("ROLE_" + role)) authorities.add(new SimpleGrantedAuthority(normalized));
+                }
                 permissions.forEach(p -> authorities.add(new SimpleGrantedAuthority("PERMISSION_" + p)));
             } else if ("PILOT".equals(userType)) {
+                authorities.add(new SimpleGrantedAuthority(UserTypes.PILOT));
                 authorities.add(new SimpleGrantedAuthority("ROLE_PILOT"));
+            } else if ("MOBILE_USER".equals(userType)) {
+                authorities.add(new SimpleGrantedAuthority(UserTypes.MOBILE));
             }
 
             UsernamePasswordAuthenticationToken authenticationToken =
                     new UsernamePasswordAuthenticationToken(email, null, authorities);
-            authenticationToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+            authenticationToken.setDetails(new TokenDetails(jwtUtils.extractUserId(token), userType));
             SecurityContextHolder.getContext().setAuthentication(authenticationToken);
         }
 
         filterChain.doFilter(request, response);
+    }
+
+    private boolean isActiveStaff(String email) {
+        CompanyUser user = email == null ? null : companyUserRepository.findByEmail(email).orElse(null);
+        return user != null && !Boolean.FALSE.equals(user.getActive()) && !Boolean.TRUE.equals(user.getArchived());
     }
 }

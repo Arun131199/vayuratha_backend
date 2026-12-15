@@ -48,6 +48,17 @@ public class AdminMobileTestController {
         return respond(HttpStatus.OK, "Exam status updated", service.changeStatus(id, request.status()));
     }
 
+    @GetMapping("/archived")
+    public ResponseEntity<ApiResponseDto<?>> archived(
+            @PageableDefault(size = 100, sort = "id", direction = Sort.Direction.DESC) Pageable pageable) {
+        return respond(HttpStatus.OK, "Archived exams fetched", service.listArchived(pageable));
+    }
+
+    @PatchMapping("/{id}/restore")
+    public ResponseEntity<ApiResponseDto<?>> restore(@PathVariable Long id) {
+        return respond(HttpStatus.OK, "Exam restored", service.restore(id));
+    }
+
     @DeleteMapping("/{id}")
     public ResponseEntity<ApiResponseDto<?>> archive(@PathVariable Long id) {
         service.archive(id);

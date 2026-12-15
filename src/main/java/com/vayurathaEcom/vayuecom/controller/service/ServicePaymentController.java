@@ -20,6 +20,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Map;
 
+@lombok.extern.slf4j.Slf4j
 @RestController
 @RequestMapping("/api/v1/service-enrollments/payment")
 @RequiredArgsConstructor
@@ -70,8 +71,9 @@ public class ServicePaymentController {
                     ))
                     .build());
         } catch (Exception e) {
+            log.error("Razorpay order creation failed", e);
             return ResponseEntity.internalServerError().body(
-                    ApiResponseDto.builder().success(false).statusCode(500).message("Order creation failed: " + e.getMessage()).build()
+                    ApiResponseDto.builder().success(false).statusCode(500).message("We could not start the payment. Please try again").build()
             );
         }
     }
@@ -91,7 +93,7 @@ public class ServicePaymentController {
             boolean valid = Utils.verifyPaymentSignature(attributes, razorpayKeySecret);
             if (!valid) {
                 return ResponseEntity.badRequest().body(
-                        ApiResponseDto.builder().success(false).statusCode(400).message("Invalid payment signature").build()
+                        ApiResponseDto.builder().success(false).statusCode(400).message("We could not verify your payment. If money was deducted, please contact support").build()
                 );
             }
 
@@ -102,8 +104,9 @@ public class ServicePaymentController {
                     .data(Map.of("paymentReference", paymentId))
                     .build());
         } catch (Exception e) {
+            log.error("Payment verification failed", e);
             return ResponseEntity.badRequest().body(
-                    ApiResponseDto.builder().success(false).statusCode(400).message("Verification failed: " + e.getMessage()).build()
+                    ApiResponseDto.builder().success(false).statusCode(400).message("We could not verify your payment. If money was deducted, please contact support").build()
             );
         }
     }

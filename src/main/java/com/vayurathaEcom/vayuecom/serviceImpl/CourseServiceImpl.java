@@ -741,7 +741,12 @@ public class CourseServiceImpl implements CourseService {
         if (exportType == null) {
             throw new RuntimeException("ExportType is required (EXCEL,CSV,PDF)");
         }
+        Set<Long> archivedIds = new HashSet<>(archivedRecordRepository.findByLeadType(LeadType.COURSE)
+                .stream()
+                .map(ArchivedRecord::getEntityId)
+                .toList());
         List<CourseEnrollment> data = enrollRepo.findAll().stream()
+                .filter(enrollment -> !archivedIds.contains(enrollment.getId()))
                 .sorted(Comparator.comparing(CourseEnrollment::getId))
                 .toList();
         return fileService.export(
@@ -809,11 +814,7 @@ public class CourseServiceImpl implements CourseService {
         Cell cell = row.getCell(col, Row.MissingCellPolicy.RETURN_BLANK_AS_NULL);
         if (cell == null) return "";
 
-        return switch (cell.getCellType()) {
-            case STRING -> cell.getStringCellValue().trim();
-            case NUMERIC -> String.valueOf(cell.getNumericCellValue());
-            default -> "";
-        };
+        return com.vayurathaEcom.vayuecom.component.imports.GenericImporter.cellToString(cell);
     }
 
     private String generateCourseId() {
@@ -841,6 +842,7 @@ public class CourseServiceImpl implements CourseService {
             data = courseRepo.findByCourseIdIn(request.getCourseIds());
         } else {
             data = courseRepo.findAll().stream()
+                    .filter(c -> c.getCourseStatus() != CourseStatus.ARCHIVED)
                     .sorted(Comparator.comparing(CoursesEntity::getId))
                     .toList();
         }

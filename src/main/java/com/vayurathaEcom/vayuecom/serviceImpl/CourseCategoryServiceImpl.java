@@ -18,6 +18,7 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 
@@ -45,7 +46,7 @@ public class CourseCategoryServiceImpl implements CourseCategoryService {
         }
 
         String iconUrl= dto.getIconUrl();
-        if(icon!=null&&icon.isEmpty()){
+        if(icon!=null&&!icon.isEmpty()){
             iconUrl=cloudinaryService.uploadFile(icon,FOLDER);
         }
 
@@ -78,15 +79,15 @@ public class CourseCategoryServiceImpl implements CourseCategoryService {
     public ApiResponseDto<?> updateCategory(Long id, CourseCategoryRequestDTO dto, MultipartFile icon) {
         CourseCategory cat=categoryRepo.findById(id).orElse(null);
         if(cat==null){
-            ApiResponseDto.builder()
+            return ApiResponseDto.builder()
                     .success(false)
                     .statusCode(404)
                     .message("Course category not found")
                     .build();
         }
 
-        if(icon!=null&&icon.isEmpty()){
-            if(cat.getIconUrl()!=null){
+        if(icon!=null&&!icon.isEmpty()){
+            if(cloudinaryServiceImpl.extractPublicId(cat.getIconUrl())!=null){
                 cloudinaryService.deleteFile(cloudinaryServiceImpl.extractPublicId(cat.getIconUrl()));
             }
             cat.setIconUrl(cloudinaryService.uploadFile(icon,FOLDER));
@@ -140,6 +141,29 @@ public class CourseCategoryServiceImpl implements CourseCategoryService {
                 .statusCode(200)
                 .message("Course Category Deleted Successfully")
                 .build();
+    }
+
+    @Override
+    @Transactional
+    public ApiResponseDto<?> reorderCategories(List<Long> categoryIds) {
+        if (categoryIds == null || categoryIds.isEmpty()) {
+            return ApiResponseDto.builder().success(false).statusCode(400)
+                    .message("Category IDs are required").build();
+        }
+        if (new HashSet<>(categoryIds).size() != categoryIds.size()) {
+            return ApiResponseDto.builder().success(false).statusCode(400)
+                    .message("Duplicate category IDs are not allowed").build();
+        }
+        List<CourseCategory> categories = categoryRepo.findAllById(categoryIds);
+        if (categories.size() != categoryIds.size()) {
+            return ApiResponseDto.builder().success(false).statusCode(404)
+                    .message("One or more course categories not found").build();
+        }
+        categories.forEach(cat -> cat.setDisplayOrder(categoryIds.indexOf(cat.getId()) + 1));
+        categoryRepo.saveAll(categories);
+        return ApiResponseDto.builder().success(true).statusCode(200)
+                .message("Course categories reordered successfully")
+                .data(categoryIds).build();
     }
 
     @Override

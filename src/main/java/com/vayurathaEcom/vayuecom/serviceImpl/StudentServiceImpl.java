@@ -255,9 +255,12 @@ public class StudentServiceImpl implements StudentService {
         ImportResult<Student> result = fileService.importFile(file, mapper, checker);
 
         if (!result.getSuccessItems().isEmpty()) {
+            java.util.Set<String> usedIds = new java.util.HashSet<>();
             List<Student> withIds = result.getSuccessItems().stream()
                     .map(s -> {
-                        s.setStudentId(generateStudentId());
+                        String newId = generateStudentId(usedIds);
+                        usedIds.add(newId);
+                        s.setStudentId(newId);
                         return s;
                     })
                     .toList();
@@ -326,9 +329,11 @@ public class StudentServiceImpl implements StudentService {
             throw new RuntimeException("Export type is required please select one (Excel,Pdf,Csv)");
         }
 
-        List<Student> data = studentRepo.findAll().stream()
-                .sorted(java.util.Comparator.comparing(Student::getId))
-                .toList();
+        List<Student> data = request.getStudentIds() != null && !request.getStudentIds().isEmpty()
+                ? studentRepo.findByStudentIdIn(request.getStudentIds()).stream()
+                        .sorted(java.util.Comparator.comparing(Student::getId))
+                        .toList()
+                : filterStudents(request);
 
         if (data.isEmpty()) {
             throw new RuntimeException("No student found to export");
@@ -347,7 +352,13 @@ public class StudentServiceImpl implements StudentService {
 
     @Override
     public ApiResponseDto<?> getStudentsFiltered(StudentSearchRequest request) {
-        List<Student> students = studentRepo.findAll().stream()
+        List<Student> students = filterStudents(request);
+        return success(200, "Students fetched: " + students.size(),
+                students.stream().map(this::toResponse).toList());
+    }
+
+    private List<Student> filterStudents(StudentSearchRequest request) {
+        List<Student> students = studentRepo.findByArchivedFalse().stream()
                 .sorted(java.util.Comparator.comparing(Student::getId))
                 .toList();
 
@@ -374,18 +385,21 @@ public class StudentServiceImpl implements StudentService {
                     .toList();
         }
 
-        return success(200, "Students fetched: " + students.size(),
-                students.stream().map(this::toResponse).toList());
+        return students;
     }
 
 
     private String generateStudentId() {
+        return generateStudentId(java.util.Set.of());
+    }
+
+    private String generateStudentId(java.util.Set<String> excludeIds) {
         long count = studentRepo.count() + 1;
         String candidate;
         do {
             candidate = String.format("STU%03d", count);
             count++;
-        } while (studentRepo.existsByStudentId(candidate));
+        } while (studentRepo.existsByStudentId(candidate) || excludeIds.contains(candidate));
         return candidate;
     }
 

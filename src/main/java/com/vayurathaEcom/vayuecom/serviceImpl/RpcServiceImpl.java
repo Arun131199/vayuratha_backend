@@ -61,6 +61,7 @@ public class RpcServiceImpl implements RpcService {
     private final RazorpayClient razorpayClient;
     private final RpcBatchService rpcBatchService;
     private final RpcBatchNamer rpcBatchNamer;
+    private final com.vayurathaEcom.vayuecom.repository.ArchivedRecordRepository archivedRecordRepository;
 
     @Value("${razorpay.key-secret:${RAZORPAY_KEY_SECRET:}}")
     private String razorpayKeySecret;
@@ -550,8 +551,11 @@ public class RpcServiceImpl implements RpcService {
             attributes.put("razorpay_signature", request.getRazorpaySignature());
             boolean verified = Utils.verifyPaymentSignature(attributes, getRazorpayKeySecret());
             if (!verified) {
-                enrollment.setPaymentStatus(PaymentStatus.FAILED);
-                rpcRepository.save(enrollment);
+                // a wrong signature from anyone must never undo a payment that already succeeded
+                if (enrollment.getPaymentStatus() != PaymentStatus.SUCCESS) {
+                    enrollment.setPaymentStatus(PaymentStatus.FAILED);
+                    rpcRepository.save(enrollment);
+                }
                 return error(400, "Payment verification failed");
             }
 
@@ -735,9 +739,16 @@ public class RpcServiceImpl implements RpcService {
                     request.getEnrollmentId());
         }
 
-        // Filter-based export
+        // Filter-based export (archived leads are left out)
+        java.util.Set<Long> archivedIds = archivedRecordRepository
+                .findByLeadType(com.vayurathaEcom.vayuecom.enums.LeadType.RPC)
+                .stream()
+                .map(com.vayurathaEcom.vayuecom.enitity.ArchivedRecord::getEntityId)
+                .collect(java.util.stream.Collectors.toSet());
         return repository.findAll(
-                RpcSpecification.search(request));
+                        RpcSpecification.search(request)).stream()
+                .filter(e -> !archivedIds.contains(e.getId()))
+                .toList();
     }
 
     private String getCellStr(Row row, int col) {

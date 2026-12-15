@@ -10,9 +10,9 @@ import java.io.ByteArrayInputStream;
 import java.util.List;
 
 public interface ProductService {
-    ApiResponseDto<?> createProduct(ProductRequestDTO dto,MultipartFile mainImage,List<MultipartFile> images);
+    ApiResponseDto<?> createProduct(ProductRequestDTO dto,MultipartFile mainImage,List<MultipartFile> images,MultipartFile video);
 
-    ApiResponseDto<?> updateProduct(Long id,ProductRequestDTO dto,MultipartFile mainImage,List<MultipartFile> images);
+    ApiResponseDto<?> updateProduct(Long id,ProductRequestDTO dto,MultipartFile mainImage,List<MultipartFile> images,MultipartFile video);
 
     ApiResponseDto<?> deleteProduct(Long id);
 

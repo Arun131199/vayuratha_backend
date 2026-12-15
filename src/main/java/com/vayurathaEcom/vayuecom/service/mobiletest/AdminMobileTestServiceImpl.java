@@ -130,6 +130,20 @@ public class AdminMobileTestServiceImpl {
         t.setStatus(ExamStatus.CLOSED);
     }
 
+    @Transactional(readOnly = true)
+    public PageResponse<ExamResponse> listArchived(Pageable pageable) {
+        return toPageResponse(tests.findArchived(pageable).map(this::toResponse));
+    }
+
+    @Transactional
+    public ExamResponse restore(Long id) {
+        // findTest() skips archived exams, so look the exam up directly here
+        MobileTest t = tests.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No Exam found"));
+        t.setIsArchived(false); // stays CLOSED until an admin reopens it
+        return toResponse(t);
+    }
+
     // ---------- questions ----------
 
     @Transactional
