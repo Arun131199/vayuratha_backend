@@ -11,6 +11,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -92,6 +93,22 @@ public class RpcController {
     public ResponseEntity<ApiResponseDto<?>> getById(@PathVariable Long id) {
         ApiResponseDto<?> response = service.getEnrollmentById(id);
         return ResponseEntity.status(response.getStatusCode()).body(response);
+    }
+
+    @GetMapping("/{id}/documents/{type}")
+    public ResponseEntity<?> viewDocument(@PathVariable Long id, @PathVariable String type) {
+        byte[] data = service.getDocument(id, type);
+        if (data == null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ApiResponseDto.builder()
+                    .success(false)
+                    .statusCode(404)
+                    .message("This document is no longer available")
+                    .build());
+        }
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_OCTET_STREAM)
+                .cacheControl(CacheControl.noStore())
+                .body(data);
     }
 
     @PatchMapping("/{id}/status")

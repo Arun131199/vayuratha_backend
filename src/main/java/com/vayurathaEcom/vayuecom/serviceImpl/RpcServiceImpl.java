@@ -133,6 +133,19 @@ public class RpcServiceImpl implements RpcService {
     }
 
     @Override
+    public byte[] getDocument(Long id, String type) {
+        RpcEnroll enroll = repository.findById(id).orElse(null);
+        if (enroll == null) return null;
+        String url = switch (type) {
+            case "tenth-marksheet" -> enroll.getTenthMarksheetUrl();
+            case "aadhaar" -> enroll.getAadhaarCardUrl();
+            case "passport" -> enroll.getPassportUrl();
+            default -> null;
+        };
+        return url == null || url.isBlank() ? null : cloudinaryService.readDocument(url);
+    }
+
+    @Override
     public ApiResponseDto<?> getEnrollmentById(Long id) {
         RpcEnroll enroll = repository.findById(id).orElse(null);
         if (enroll == null) {

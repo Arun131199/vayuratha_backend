@@ -10,7 +10,15 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 
 @Slf4j
@@ -229,6 +237,8 @@ public class CloudinaryServiceImpl implements CloudinaryService {
                             publicId,
                             "resource_type",
                             "raw",
+                            "type",
+                            PRIVATE,
                             "use_filename",
                             false,
                             "unique_filename",
@@ -237,11 +247,58 @@ public class CloudinaryServiceImpl implements CloudinaryService {
 
             Map<?, ?> result = cloudinary.uploader().upload(file.getBytes(), params);
             String url = (String) result.get("secure_url");
-            log.info("Document uploaded successfully: {}", url);
-            return url;
+            log.info("Private document uploaded to {}", folder);
+            return withoutSignature(url);
         } catch (IOException e) {
             log.error("Document upload failed", e);
             throw new RuntimeException("The document could not be uploaded. Please try again", e);
+        }
+    }
+
+    // Cloudinary delivery types: "upload" opens for anyone with the link, "authenticated" does not
+    private static final String PUBLIC = "upload";
+    private static final String PRIVATE = "authenticated";
+    private static final Pattern DOCUMENT_URL =
+            Pattern.compile("/raw/(" + PUBLIC + "|" + PRIVATE + ")/(?:s--[^/]+--/)?(?:v\\d+/)?(.+)$");
+    private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
+
+    /** The signature in a private address works like a key, so it is never stored or sent to a browser. */
+    private static String withoutSignature(String url) {
+        return url.replaceFirst("/s--[^/]+--/", "/");
+    }
+
+    private static Matcher documentUrl(String url) {
+        Matcher m = DOCUMENT_URL.matcher(url == null ? "" : url);
+        if (!m.find()) throw new IllegalArgumentException("This document could not be opened");
+        return m;
+    }
+
+    @Override
+    public byte[] readDocument(String url) {
+        Matcher m = documentUrl(url);
+        String publicId = m.group(2);
+        // The stored address can be older than the document's current type
+        byte[] data = download(publicId, PRIVATE);
+        return data != null ? data : download(publicId, PUBLIC);
+    }
+
+    private byte[] download(String publicId, String type) {
+        try {
+            String link = cloudinary.privateDownload(publicId, "", ObjectUtils.asMap(
+                    "resource_type", "raw",
+                    "type", type,
+                    "expires_at", Instant.now().getEpochSecond() + 60));
+            HttpResponse<byte[]> res = http.send(
+                    HttpRequest.newBuilder(URI.create(link)).timeout(Duration.ofSeconds(30)).build(),
+                    HttpResponse.BodyHandlers.ofByteArray());
+            if (res.statusCode() == 404) return null;
+            if (res.statusCode() != 200) throw new IOException("Cloudinary answered " + res.statusCode());
+            return res.body();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new RuntimeException("The document could not be opened. Please try again", e);
+        } catch (Exception e) {
+            throw new RuntimeException("The document could not be opened. Please try again", e);
         }
     }
 

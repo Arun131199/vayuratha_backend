@@ -17,6 +17,8 @@ public interface RpcService {
     ByteArrayInputStream exportEnrollments(EnrollmentSearchRequest request);
     ImportResult<RpcEnroll> importEnrollments(MultipartFile file);
     ApiResponseDto<?> getEnrollmentById(Long id);
+    /** Null when the enrollment or the document does not exist. */
+    byte[] getDocument(Long id, String type);
     ApiResponseDto<?> enrollWithDocuments(RpcRequestDTO request,MultipartFile tenthMarksheet,MultipartFile aadhaarCard,MultipartFile passport);
     ApiResponseDto<?> assignLead(Long id, AssignLeadRequest request);
     ApiResponseDto<?> addRemark(Long id, AddRemarkRequest request, String currentUserEmail);
