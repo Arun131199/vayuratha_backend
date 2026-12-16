@@ -126,8 +126,6 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(RuntimeException.class)
     public ResponseEntity<ApiResponseDto<?>> handleRuntimeException(RuntimeException ex) {
         log.error("Runtime exception", ex);
-        // Services throw plain RuntimeException / IllegalStateException with a message meant for the user.
-        // Every other type (NullPointer, database, network …) is a fault of ours: never show its text.
         boolean ownMessage = ex.getClass() == RuntimeException.class || ex.getClass() == IllegalStateException.class;
         if (ownMessage && FriendlyMessage.isSafe(ex.getMessage())) {
             boolean notFound = ex.getMessage().toLowerCase(Locale.ROOT).contains("not found");

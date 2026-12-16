@@ -212,6 +212,7 @@ public class SecurityConfig {
                         //service categories creation
                         .requestMatchers(HttpMethod.GET, "/api/v1/service-categories").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/service-categories/*/services").permitAll()
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/service-categories/*").hasAnyAuthority(perm("SERVICE_UPDATE", "SERVICE_WRITE"))
                         .requestMatchers("/api/v1/service-categories/**").hasAuthority("PERMISSION_SERVICE_WRITE")
 
                         // Service Enrollments

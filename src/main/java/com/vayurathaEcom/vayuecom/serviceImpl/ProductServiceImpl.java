@@ -17,7 +17,9 @@ import com.vayurathaEcom.vayuecom.service.products.ProductCategoryService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.ByteArrayInputStream;
@@ -53,6 +55,7 @@ public class ProductServiceImpl implements ProductService {
     private final OdooProductStatusService odooProductStatusService;
     private static final String FOLDER = "products";
     private final ProductCategoryService productCategoryService;
+    private final PlatformTransactionManager transactionManager;
     private final com.vayurathaEcom.vayuecom.repository.ArchivedRecordRepository archivedRecordRepository;
 
 
@@ -485,28 +488,81 @@ public class ProductServiceImpl implements ProductService {
             trackingStatus =TrackingStatus.PAYMENT_CONFIRMED;
         }
 
-        String orderId = generateOrderId(java.util.Set.of());
-        Order order = Order.builder()
-                .orderId(orderId)
-                .userId(request.getUserId())
-                .customerName(customerName)
-                .customerEmail(request.getCustomerEmail())
-                .customerMobile(customerMobile)
-                .address(address)
-                .city(city)
-                .state(state)
-                .postalCode(postalCode)
-                .totalAmount(total)
-                .paymentType(request.getPaymentType())
-                .paymentId(request.getPaymentId())
-                .paymentReference(
-                        request.getPaymentReference())
-                .paymentStatus(paymentStatus)
-                .orderStatus(orderStatus)
-                .specialInstructions(
-                        request.getSpecialInstructions())
-                .build();
-        Order savedOrder = orderRepo.save(order);
+        // Stock, order and tracking are saved together: if any item has run out, nothing is saved
+        BigDecimal orderTotal = total;
+        java.util.concurrent.atomic.AtomicReference<OrderItemValidated> soldOut = new java.util.concurrent.atomic.AtomicReference<>();
+        Order savedOrder = new TransactionTemplate(transactionManager).execute(tx -> {
+            // Always in product id order, so two orders with the same products can't block each other
+            for (var v : validatedItems.stream()
+                    .sorted(java.util.Comparator.comparing((OrderItemValidated i) -> i.product().getId()))
+                    .toList()) {
+                if (productRepo.incrementSoldAndDecrementStock(v.product().getId(), v.quantity()) == 0) {
+                    soldOut.set(v);
+                    tx.setRollbackOnly();
+                    return null;
+                }
+            }
+
+            orderRepo.lockOrderNumber();
+            Order order = orderRepo.save(Order.builder()
+                    .orderId(generateOrderId(java.util.Set.of()))
+                    .userId(request.getUserId())
+                    .customerName(customerName)
+                    .customerEmail(request.getCustomerEmail())
+                    .customerMobile(customerMobile)
+                    .address(address)
+                    .city(city)
+                    .state(state)
+                    .postalCode(postalCode)
+                    .totalAmount(orderTotal)
+                    .paymentType(request.getPaymentType())
+                    .paymentId(request.getPaymentId())
+                    .paymentReference(
+                            request.getPaymentReference())
+                    .paymentStatus(paymentStatus)
+                    .orderStatus(orderStatus)
+                    .specialInstructions(
+                            request.getSpecialInstructions())
+                    .build());
+
+            List<OrderItem> orderItems = new ArrayList<>();
+            for (var v : validatedItems) {
+                orderItems.add(OrderItem.builder()
+                        .order(order)
+                        .product(v.product())
+                        .quantity(v.quantity())
+                        .unitPrice(v.unitPrice())
+                        .totalPrice(v.totalPrice())
+                        .build());
+            }
+            order.setItems(orderItems);
+            Order saved = orderRepo.save(order);
+
+            addTracking(saved,
+                    TrackingStatus.ORDER_PLACED,
+                    "Order placed successfully",
+                    request.getCity());
+
+            addTracking(saved,
+                    trackingStatus,
+                    trackingDesc,
+                    request.getCity());
+            return saved;
+        });
+
+        if (savedOrder == null) {
+            String name = soldOut.get().product().getProductName();
+            if (request.getPaymentType() == PaymentType.CASH_ON_DELIVERY) {
+                return error(409, "Sorry, '" + name + "' just went out of stock. Please update your cart");
+            }
+            log.error("Paid but out of stock, refund needed: user={} payment={} product={}",
+                    request.getUserId(), request.getPaymentId(), name);
+            return error(409, "Sorry, '" + name + "' just went out of stock, so your order was not placed. " +
+                    "Please do not pay again. Contact support for a refund with payment ID " + request.getPaymentId());
+        }
+        String orderId = savedOrder.getOrderId();
+
+        // The order is saved now, so a slow or failed message can't affect it
         userRepository.findById(request.getUserId()).ifPresent(user -> {
             if (user.getPushToken() != null && !user.getPushToken().isBlank()) {
 
@@ -521,18 +577,6 @@ public class ProductServiceImpl implements ProductService {
                 );
             }
         });
-        List<OrderItem> orderItems = new ArrayList<>();
-        for (var v : validatedItems) {
-            orderItems.add(OrderItem.builder()
-                    .order(savedOrder)
-                    .product(v.product())
-                    .quantity(v.quantity())
-                    .unitPrice(v.unitPrice())
-                    .totalPrice(v.totalPrice())
-                    .build());
-        }
-        savedOrder.setItems(orderItems);
-        orderRepo.save(savedOrder);
 
         try {
             invoiceService.emailInvoice(savedOrder.getOrderId());
@@ -541,12 +585,7 @@ public class ProductServiceImpl implements ProductService {
         }
 
         for (var v : validatedItems) {
-            productRepo.incrementSoldAndDecrementStock(
-                    v.product().getId(),
-                    v.quantity());
-
-            // Reduce the same quantity in Odoo (runs after the DB transaction commits,
-            // and never breaks the order flow if Odoo is down)
+            // Reduce the same quantity in Odoo (never breaks the order flow if Odoo is down)
             odooStockPushService.adjustStock(
                     v.product().getId(),
                     -v.quantity());
@@ -555,16 +594,6 @@ public class ProductServiceImpl implements ProductService {
                     v.product().getProductId(),
                     v.quantity());
         }
-
-        addTracking(savedOrder,
-                TrackingStatus.ORDER_PLACED,
-                "Order placed successfully",
-                request.getCity());
-
-        addTracking(savedOrder,
-                trackingStatus,
-                trackingDesc,
-                request.getCity());
 
         log.info("Order created: {} | Payment: {} | {}",
                 orderId,

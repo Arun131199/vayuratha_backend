@@ -13,6 +13,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
@@ -123,19 +124,62 @@ public class ServiceCategoryController {
                         .build());
     }
 
-    @PatchMapping("/{id}")
+    /** Edit with a new image. Without an image the JSON version below is used. */
+    @PatchMapping(value = "/{id}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Transactional
+    public ResponseEntity<ApiResponseDto<ServiceCategoryResponse>> updateCategoryWithImage(
+            @PathVariable Long id,
+            @RequestPart("data") String dataJson,
+            @RequestPart(value = "image", required = false) MultipartFile image
+    ) {
+        UpdateServiceCategoryRequest req;
+        try {
+            req = objectMapper.readValue(dataJson, UpdateServiceCategoryRequest.class);
+        } catch (Exception e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid JSON payload");
+        }
+        ServiceCategory cat = applyUpdate(id, req);
+        if (image != null && !image.isEmpty()) {
+            cat.setImageUrl(cloudinaryService.uploadFile(image, "service-categories"));
+        }
+        return ok("Category updated", toResponse(categoryRepository.save(cat)));
+    }
+
+    @PatchMapping(value = "/{id}", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @Transactional
     public ResponseEntity<ApiResponseDto<ServiceCategoryResponse>> updateCategory(
             @PathVariable Long id,
             @Valid @RequestBody UpdateServiceCategoryRequest req
     ) {
+        return ok("Category updated", toResponse(categoryRepository.save(applyUpdate(id, req))));
+    }
+
+    private ServiceCategory applyUpdate(Long id, UpdateServiceCategoryRequest req) {
         ServiceCategory cat = categoryRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Category not found"));
 
         if (req.name() != null && !req.name().isBlank()) {
-            cat.setName(req.name().trim());
+            String name = req.name().trim();
+            if (name.length() < 2 || name.length() > 100) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Category name must be 2 to 100 letters");
+            }
+            categoryRepository.findByNameIgnoreCase(name)
+                    .filter(other -> !other.getId().equals(id))
+                    .ifPresent(other -> {
+                        throw new ResponseStatusException(HttpStatus.CONFLICT, "Category already exists");
+                    });
+            if (!name.equals(cat.getName())) {
+                // Services keep a copy of the category name
+                serviceRepository.renameCategory(id, name);
+            }
+            cat.setName(name);
         }
         if (req.description() != null) {
-            cat.setDescription(req.description().trim().isEmpty() ? null : req.description().trim());
+            String description = req.description().trim();
+            if (description.length() > 200) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Description can have up to 200 letters");
+            }
+            cat.setDescription(description.isEmpty() ? null : description);
         }
         if (req.imageUrl() != null) {
             cat.setImageUrl(req.imageUrl());
@@ -143,8 +187,7 @@ public class ServiceCategoryController {
         if (req.active() != null) {
             cat.setActive(req.active());
         }
-
-        return ok("Category updated", toResponse(categoryRepository.save(cat)));
+        return cat;
     }
 
     @DeleteMapping("/{id}")

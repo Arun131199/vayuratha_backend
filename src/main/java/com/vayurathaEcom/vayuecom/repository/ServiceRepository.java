@@ -33,4 +33,9 @@ public interface ServiceRepository extends JpaRepository<ServiceEntity,Long> , J
 
     List<ServiceEntity> findByServiceCategory_IdAndActiveTrue(Long categoryId);
     long countByServiceCategory_IdAndActiveTrue(Long categoryId);
+
+    @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true)
+    @org.springframework.data.jpa.repository.Query("UPDATE ServiceEntity s SET s.category = :name WHERE s.serviceCategory.id = :categoryId")
+    int renameCategory(@org.springframework.data.repository.query.Param("categoryId") Long categoryId,
+                       @org.springframework.data.repository.query.Param("name") String name);
 }

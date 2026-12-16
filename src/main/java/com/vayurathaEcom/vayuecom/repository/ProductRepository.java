@@ -33,11 +33,12 @@ public interface ProductRepository extends JpaRepository<ProductEntity,Long>, Jp
     @Modifying
     @Query("UPDATE ProductEntity p SET " +"p.stock = :stock WHERE p.id = :id")
     void updateStock(@Param("id") Long id,@Param("stock") Integer stock);
+    /** Takes the stock only if enough is left. Returns 0 when another order got it first. */
     @Modifying
     @Transactional
     @Query("UPDATE ProductEntity p SET " +"p.totalSold = p.totalSold + :qty, " +
-            "p.stock = p.stock - :qty " +"WHERE p.id = :id")
-    void incrementSoldAndDecrementStock(@Param("id") Long id,@Param("qty") Integer qty);
+            "p.stock = p.stock - :qty " +"WHERE p.id = :id AND p.stock >= :qty")
+    int incrementSoldAndDecrementStock(@Param("id") Long id,@Param("qty") Integer qty);
 
     @Modifying
     @Transactional

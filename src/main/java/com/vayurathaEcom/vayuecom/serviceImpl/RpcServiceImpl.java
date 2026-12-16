@@ -69,7 +69,7 @@ public class RpcServiceImpl implements RpcService {
     @Value("${razorpay.key-id:${RAZORPAY_KEY_ID:}}")
     private String razorpayKeyId;
 
-    private static final long RPC_AMOUNT_RUPEES = 41300L;
+    static final long RPC_AMOUNT_RUPEES = 41300L;
     private static final long RPC_AMOUNT_PAISE =RPC_AMOUNT_RUPEES * 100L;
 
     private static final String COMPANY = "VAYURATHA PRIVATE LIMITED";

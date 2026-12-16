@@ -30,7 +30,7 @@ public class DashboardServiceImpl implements DashboardService {
     public ApiResponseDto<?> getDashboardOverview() {
 
         long activeServiceBookings = serviceEnrollmentRepo.countByStatusNotIn(
-                List.of(EnrollmentStatus.COMPLETED, EnrollmentStatus.DROPPED, EnrollmentStatus.REJECTED));
+                List.of(EnrollmentStatus.COMPLETED, EnrollmentStatus.DROPPED, EnrollmentStatus.REJECTED, EnrollmentStatus.CANCELLED));
         long activeAppointments = appointmentRepo.countByStatusNotIn(
                 List.of(AppointmentStatus.COMPLETED, AppointmentStatus.CANCELLED));
         long activeBookings = activeServiceBookings + activeAppointments;
