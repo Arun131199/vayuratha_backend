@@ -19,6 +19,7 @@ import java.time.LocalDateTime;
 @AllArgsConstructor
 @NoArgsConstructor
 @Table(name = "service_enrollment")
+@org.hibernate.annotations.DynamicUpdate // a pilot location update must not write back an old date or pilot
 @Builder
 public class ServiceEnrollment {
     @Id
@@ -142,5 +143,11 @@ public class ServiceEnrollment {
     private String refundFailureReason;
 
     private Integer refundAttempts;
+
+    /** Date changes made by the customer that count towards the limit. */
+    private Integer rescheduleCount;
+    /** Cancellation fee that was already due when the customer moved the date. */
+    private java.math.BigDecimal rescheduleCancelFee;
+
     private LocalDateTime refundedAt;
 }

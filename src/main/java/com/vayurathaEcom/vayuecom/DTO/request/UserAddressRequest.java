@@ -2,6 +2,8 @@ package com.vayurathaEcom.vayuecom.DTO.request;
 
 
 import com.vayurathaEcom.vayuecom.enums.AddressType;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -44,6 +46,14 @@ public class UserAddressRequest {
     private String country = "India";
 
     private String landmark;
+
+    @DecimalMin(value = "-90", message = "Invalid map location")
+    @DecimalMax(value = "90", message = "Invalid map location")
+    private Double latitude;
+
+    @DecimalMin(value = "-180", message = "Invalid map location")
+    @DecimalMax(value = "180", message = "Invalid map location")
+    private Double longitude;
 
     @Builder.Default
     private boolean isDefault = false;

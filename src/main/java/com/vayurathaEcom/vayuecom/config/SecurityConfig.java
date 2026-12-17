@@ -43,6 +43,7 @@ public class SecurityConfig {
                                 "/api/auth/login",
                                 "/api/auth/google",
                                 "/api/auth/refresh",
+                                "/api/auth/logout",
                                 "/api/auth/reset-password",
                                 "/api/otp/**",
                                 "/api/admin/auth/login",
@@ -70,6 +71,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/products/orders/export/**").hasAnyAuthority(perm("ORDER_READ", "ORDER_EXPORT"))
                         .requestMatchers(HttpMethod.POST, "/api/v1/products/orders/import").hasAnyAuthority(perm("ORDER_IMPORT", "ORDER_WRITE"))
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/products/orders/*/status").hasAnyAuthority(perm("ORDER_UPDATE"))
+                        .requestMatchers(HttpMethod.POST, "/api/v1/products/orders/*/refund-retry").hasAnyAuthority(perm("ORDER_UPDATE"))
                         .requestMatchers(HttpMethod.POST, "/api/v1/products/orders").hasAuthority(UserTypes.MOBILE)
                         .requestMatchers("/api/v1/products/orders/**").authenticated() // own order is checked in the controller
                         .requestMatchers(HttpMethod.GET, "/api/v1/products/stats", "/api/v1/products/archived").hasAuthority(UserTypes.COMPANY)
@@ -354,6 +356,9 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.PATCH, "/api/admin/business-enquiries/**").hasAnyAuthority(perm("BUSINESS_ENQUIRY_UPDATE"))
                         .requestMatchers(HttpMethod.DELETE, "/api/admin/business-enquiries/**").hasAnyAuthority(perm("BUSINESS_ENQUIRY_DELETE"))
 
+                        // Jobs on the website: open positions only
+                        .requestMatchers(HttpMethod.GET, "/api/jobs/public").permitAll()
+
                         // Jobs (admin)
                         .requestMatchers(HttpMethod.GET, "/api/admin/jobs/**").hasAnyAuthority(perm("JOB_READ"))
                         .requestMatchers(HttpMethod.POST, "/api/admin/jobs/**").hasAnyAuthority(perm("JOB_WRITE"))
@@ -365,6 +370,9 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/admin/pilot-payouts/**").hasAuthority("PERMISSION_SERVICE_ENROLLMENT_UPDATE")
 
                         .requestMatchers(HttpMethod.POST, "/api/v1/admin/service-enrollments/*/refund-retry").hasAuthority("PERMISSION_SERVICE_ENROLLMENT_UPDATE")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/admin/service-enrollments/*/reschedule/**").hasAnyAuthority(perm("SERVICE_ENROLLMENT_READ", "ORDER_READ"))
+                        .requestMatchers(HttpMethod.POST, "/api/v1/admin/service-enrollments/*/reschedule/**").hasAnyAuthority(perm("SERVICE_ENROLLMENT_UPDATE", "ORDER_UPDATE"))
+                        .requestMatchers("/api/v1/service-enrollments/*/reschedule/**").hasAuthority(UserTypes.MOBILE)
                         .requestMatchers(HttpMethod.GET, "/api/v1/service-enrollments/*/cancel-preview").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/service-enrollments/*/cancel").permitAll()
 

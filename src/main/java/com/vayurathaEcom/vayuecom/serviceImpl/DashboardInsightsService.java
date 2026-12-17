@@ -154,6 +154,7 @@ public class DashboardInsightsService {
         List<CountItem> out = new ArrayList<>();
         if (orders) {
             out.add(count("ORDERS_TO_SHIP", "Order e where e.orderStatus in (PENDING, CONFIRMED, PROCESSING)" + notArchived("PRODUCT")));
+            out.add(count("FAILED_ORDER_REFUNDS", "Order e where e.refundStatus = 'FAILED'"));
             out.add(count("REPLACEMENTS", "OrderReplacement e where e.status = PENDING" + notArchived("REPLACEMENT")));
         }
         if (services) {

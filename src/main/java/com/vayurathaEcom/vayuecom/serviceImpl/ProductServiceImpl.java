@@ -56,6 +56,7 @@ public class ProductServiceImpl implements ProductService {
     private static final String FOLDER = "products";
     private final ProductCategoryService productCategoryService;
     private final PlatformTransactionManager transactionManager;
+    private final com.vayurathaEcom.vayuecom.service.products.OrderRefundService orderRefundService;
     private final com.vayurathaEcom.vayuecom.repository.ArchivedRecordRepository archivedRecordRepository;
 
 
@@ -651,17 +652,24 @@ public class ProductServiceImpl implements ProductService {
     @Override
     @Transactional
     public ApiResponseDto<?> updateOrderStatus(Long orderId, UpdateOrderStatusRequest request) {
-        Order order = orderRepo.findById(orderId).orElse(null);
+        Order order = orderRepo.findByIdForUpdate(orderId).orElse(null);
         if (order == null) {
             return error(404, "Order not found");
         }
         OrderStatus old = order.getOrderStatus();
+        if (com.vayurathaEcom.vayuecom.service.products.OrderRefundService.started(order)
+                && request.getOrderStatus() != OrderStatus.CANCELLED && request.getOrderStatus() != OrderStatus.REFUNDED) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,
+                    "The refund for this order has started, so it can't be opened again");
+        }
         order.setOrderStatus(request.getOrderStatus());
         orderRepo.save(order);
 
         // Admin cancelled the order: give the stock back (here and in Odoo)
         if (request.getOrderStatus() == OrderStatus.CANCELLED && old != OrderStatus.CANCELLED) {
             restoreStockForOrder(order);
+            // REFUNDED means staff already paid it back by hand: never pay twice
+            if (old != OrderStatus.REFUNDED) orderRefundService.onCancelled(order);
         }
 
         TrackingStatus trackingStatus = request.getTrackingStatus() != null
@@ -717,7 +725,7 @@ public class ProductServiceImpl implements ProductService {
     @Override
     @Transactional
     public ApiResponseDto<?> cancelOrder(Long orderId, Long userId, String reason) {
-        Order order = orderRepo.findById(orderId).orElse(null);
+        Order order = orderRepo.findByIdForUpdate(orderId).orElse(null);
 
         if (order == null) {
             return error(404, "Order not found");
@@ -730,7 +738,9 @@ public class ProductServiceImpl implements ProductService {
         if (order.getOrderStatus() == OrderStatus.SHIPPED
                 || order.getOrderStatus() == OrderStatus.OUT_FOR_DELIVERY
                 || order.getOrderStatus() == OrderStatus.DELIVERED
-                || order.getOrderStatus() == OrderStatus.CANCELLED) {
+                || order.getOrderStatus() == OrderStatus.CANCELLED
+                || order.getOrderStatus() == OrderStatus.RETURNED
+                || order.getOrderStatus() == OrderStatus.REFUNDED) {
             return error(400, "This order can no longer be cancelled");
         }
 
@@ -743,6 +753,7 @@ public class ProductServiceImpl implements ProductService {
         orderRepo.save(order);
 
         restoreStockForOrder(order);
+        orderRefundService.onCancelled(order);
 
         try {
             emailService.sendEmail(
@@ -1234,6 +1245,11 @@ public class ProductServiceImpl implements ProductService {
                         o.getSpecialInstructions())
                 .tracking(tracking)
                 .orderedAt(o.getOrderedAt())
+                .refundAmount(o.getRefundAmount())
+                .refundStatus(o.getRefundStatus())
+                .refundId(o.getRefundId())
+                .refundFailureReason(o.getRefundFailureReason())
+                .refundedAt(o.getRefundedAt())
                 .build();
     }
 

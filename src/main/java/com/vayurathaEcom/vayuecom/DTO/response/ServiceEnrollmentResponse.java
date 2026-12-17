@@ -56,4 +56,5 @@ public class ServiceEnrollmentResponse {
     private String refundId;
     private String refundFailureReason;
     private LocalDateTime refundedAt;
+    private Integer rescheduleCount;
 }

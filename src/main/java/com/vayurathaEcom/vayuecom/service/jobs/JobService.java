@@ -48,6 +48,31 @@ public class JobService {
                 .toList();
     }
 
+    /** Website job page: open jobs that still accept applications. */
+    @Transactional(readOnly = true)
+    public List<PublicJobResponse> listPublicJobs() {
+        LocalDate today = LocalDate.now();
+        return jobPostingRepository.findByStatusOrderByCreatedAtDesc(JobStatus.OPEN).stream()
+                .filter(job -> !Boolean.TRUE.equals(job.getArchived()))
+                .filter(job -> job.getCategory() == null || Boolean.TRUE.equals(job.getCategory().getActive()))
+                .filter(job -> job.getApplicationDeadline() == null || !today.isAfter(job.getApplicationDeadline()))
+                .map(job -> new PublicJobResponse(
+                        job.getId(),
+                        job.getTitle(),
+                        trimOrNull(job.getDepartment()),
+                        job.getLocation(),
+                        job.getWorkMode(),
+                        job.getEmploymentType(),
+                        job.getExperienceRequired(),
+                        job.getSalaryRange(),
+                        job.getDescription(),
+                        job.getRequirements(),
+                        job.getApplicationDeadline(),
+                        job.getCategory() != null ? job.getCategory().getName() : null
+                ))
+                .toList();
+    }
+
     @Transactional(readOnly = true)
     public List<JobPostingResponse> listAllJobsForAdmin() {
         return jobPostingRepository.findAllByOrderByCreatedAtDesc().stream()
@@ -85,7 +110,7 @@ public class JobService {
     public JobPostingResponse createJob(CreateJobRequest req, String postedBy) {
         JobPosting job = JobPosting.builder()
                 .title(req.title().trim())
-                .department(trimOrNull(req.department()))
+                .department(trimOrEmpty(req.department()))
                 .location(req.location().trim())
                 .workMode(req.workMode() != null && !req.workMode().isBlank() ? req.workMode().trim() : "On-site")
                 .employmentType(req.employmentType() != null ? req.employmentType() : EmploymentType.FULL_TIME)
@@ -99,6 +124,24 @@ public class JobService {
                 .category(findCategoryOrNull(req.categoryId()))
                 .build();
 
+        return toJobResponse(jobPostingRepository.save(job), null);
+    }
+
+    @Transactional
+    public JobPostingResponse updateJob(Long jobId, CreateJobRequest req) {
+        JobPosting job = jobPostingRepository.findById(jobId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Job not found"));
+        job.setTitle(req.title().trim());
+        job.setDepartment(trimOrEmpty(req.department()));
+        job.setLocation(req.location().trim());
+        if (trimOrNull(req.workMode()) != null) job.setWorkMode(req.workMode().trim());
+        if (req.employmentType() != null) job.setEmploymentType(req.employmentType());
+        job.setExperienceRequired(trimOrNull(req.experienceRequired()));
+        job.setSalaryRange(trimOrNull(req.salaryRange()));
+        job.setDescription(req.description().trim());
+        job.setRequirements(trimOrNull(req.requirements()));
+        job.setApplicationDeadline(req.applicationDeadline());
+        job.setCategory(findCategoryOrNull(req.categoryId()));
         return toJobResponse(jobPostingRepository.save(job), null);
     }
 
@@ -328,13 +371,18 @@ public class JobService {
         return t.isEmpty() ? null : t;
     }
 
+    /** The department column does not allow null, but the field is optional for admins. */
+    private String trimOrEmpty(String val) {
+        return val == null ? "" : val.trim();
+    }
+
     private JobPostingResponse toJobResponse(JobPosting job, Long currentUserId) {
         long count = jobApplicationRepository.countByJobId(job.getId());
         boolean applied = currentUserId != null && jobApplicationRepository.existsByJobIdAndUserId(job.getId(), currentUserId);
         return new JobPostingResponse(
                 job.getId(),
                 job.getTitle(),
-                job.getDepartment(),
+                trimOrNull(job.getDepartment()),
                 job.getLocation(),
                 job.getWorkMode(),
                 job.getEmploymentType(),

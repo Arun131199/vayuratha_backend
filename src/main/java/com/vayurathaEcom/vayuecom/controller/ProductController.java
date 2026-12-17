@@ -32,6 +32,7 @@ public class ProductController {
     private final ObjectMapper objectMapper;
     private final InvoiceService invoiceService;
     private final AccessGuard accessGuard;
+    private final com.vayurathaEcom.vayuecom.service.products.OrderRefundService orderRefundService;
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ApiResponseDto<?>> create(
@@ -185,6 +186,13 @@ public class ProductController {
             UpdateOrderStatusRequest request
     ) {
         return ResponseEntity.ok(productService.updateOrderStatus(orderId, request));
+    }
+
+    /** Staff: try a failed refund of a cancelled order again. */
+    @PostMapping("/orders/{orderId}/refund-retry")
+    public ResponseEntity<ApiResponseDto<?>> retryRefund(@PathVariable Long orderId) {
+        orderRefundService.retry(orderId);
+        return ResponseEntity.ok(productService.getOrderById(orderId));
     }
 
     // ── ORDER TRACKING ──

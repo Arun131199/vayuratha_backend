@@ -52,6 +52,8 @@ public class UserAddressServiceImpl implements UserAddressService {
                 .country(request.getCountry() != null
                         ? request.getCountry() : "India")
                 .landmark(request.getLandmark())
+                .latitude(request.getLatitude())
+                .longitude(request.getLongitude())
                 .isDefault(shouldBeDefault)
                 .build();
 
@@ -95,6 +97,8 @@ public class UserAddressServiceImpl implements UserAddressService {
                 request.getCountry() != null
                         ? request.getCountry() : "India");
         address.setLandmark(request.getLandmark());
+        address.setLatitude(request.getLatitude());
+        address.setLongitude(request.getLongitude());
         address.setDefault(request.isDefault());
 
         AddressEntity updated = repo.save(address);
@@ -238,6 +242,8 @@ public class UserAddressServiceImpl implements UserAddressService {
                 .postalCode(a.getPostalCode())
                 .country(a.getCountry())
                 .landmark(a.getLandmark())
+                .latitude(a.getLatitude())
+                .longitude(a.getLongitude())
                 .isDefault(a.isDefault())
                 .createdAt(a.getCreatedAt())
                 .build();

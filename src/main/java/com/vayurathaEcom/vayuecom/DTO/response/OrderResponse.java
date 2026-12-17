@@ -37,4 +37,9 @@ public class OrderResponse {
     private String specialInstructions;
     private List<TrackingResponse> tracking;
     private LocalDateTime orderedAt;
+    private BigDecimal refundAmount;
+    private String refundStatus;
+    private String refundId;
+    private String refundFailureReason;
+    private LocalDateTime refundedAt;
 }

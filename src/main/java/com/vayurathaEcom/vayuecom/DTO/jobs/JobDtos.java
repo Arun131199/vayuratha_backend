@@ -61,6 +61,23 @@ public class JobDtos {
     ) {
     }
 
+    /** For the website: no login needed, so no staff name or applicant count. */
+    public record PublicJobResponse(
+            Long id,
+            String title,
+            String department,
+            String location,
+            String workMode,
+            EmploymentType employmentType,
+            String experienceRequired,
+            String salaryRange,
+            String description,
+            String requirements,
+            LocalDate applicationDeadline,
+            String categoryName
+    ) {
+    }
+
     public record JobCategoryRequest(
             @NotBlank(message = "Category name is required") @Size(max = 120) String name,
             @Size(max = 300) String description,

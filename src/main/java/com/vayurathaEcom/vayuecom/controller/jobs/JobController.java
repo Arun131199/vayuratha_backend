@@ -33,6 +33,12 @@ public class JobController {
         return ok("Open jobs fetched", jobService.listOpenJobs(userId));
     }
 
+    /** Website job page (linked from ads), open without login. */
+    @GetMapping("/jobs/public")
+    public ResponseEntity<ApiResponseDto<List<PublicJobResponse>>> publicJobs() {
+        return ok("Open jobs fetched", jobService.listPublicJobs());
+    }
+
     @PostMapping(value = "/jobs/{jobId}/apply", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ApiResponseDto<JobApplicationResponse>> applyJob(
             @PathVariable Long jobId,
@@ -78,6 +84,15 @@ public class JobController {
                         .message("Job posted")
                         .data(jobService.createJob(req, currentUsername()))
                         .build());
+    }
+
+    /** Edits the job's details. Status, archive state and applicants are not touched. */
+    @PutMapping("/admin/jobs/{jobId}")
+    public ResponseEntity<ApiResponseDto<JobPostingResponse>> updateJob(
+            @PathVariable Long jobId,
+            @Valid @RequestBody CreateJobRequest req
+    ) {
+        return ok("Job updated", jobService.updateJob(jobId, req));
     }
 
     @PatchMapping("/admin/jobs/{jobId}/status")

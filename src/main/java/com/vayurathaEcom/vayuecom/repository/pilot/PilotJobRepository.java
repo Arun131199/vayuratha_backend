@@ -25,6 +25,11 @@ public interface PilotJobRepository extends JpaRepository<ServiceEnrollment, Lon
     List<ServiceEnrollment> findOpenJobs(@Param("serviceIds") Collection<Long> serviceIds,
                                          @Param("closed") Collection<EnrollmentStatus> closed);
 
+    /** Waits for a reschedule or cancel of this booking that is being saved right now. */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select e from ServiceEnrollment e where e.id = :id")
+    java.util.Optional<ServiceEnrollment> findByIdForUpdate(@Param("id") Long id);
+
     List<ServiceEnrollment> findByAssignedPilotIdOrderByCreatedAtDesc(Long pilotId);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)

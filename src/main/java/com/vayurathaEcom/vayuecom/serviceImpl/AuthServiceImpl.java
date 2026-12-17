@@ -52,7 +52,8 @@ public class AuthServiceImpl implements AuthService {
     private long refreshExpirationMs;
 
     private String createRefreshToken(Long userId) {
-        refreshTokenRepository.deleteByUserId(userId); // single-session: old refresh token invalidate
+        // each phone keeps its own session: only this user's expired ones are removed
+        refreshTokenRepository.deleteByUserIdAndExpiryDateBefore(userId, java.time.LocalDateTime.now());
 
         String token = java.util.UUID.randomUUID().toString();
         RefreshToken refreshToken = RefreshToken.builder()
@@ -279,7 +280,7 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     @Transactional
-    public ApiResponseDto<?> refreshToken(String refreshTokenValue) {
+    public ApiResponseDto<?> refreshToken(String refreshTokenValue, boolean keepSession) {
         RefreshToken stored = refreshTokenRepository.findByToken(refreshTokenValue).orElse(null);
 
         if (stored == null) {
@@ -313,7 +314,18 @@ public class AuthServiceImpl implements AuthService {
         }
 
         String newAccessToken = jwtUtils.generateToken(user.getEmail(), user.getId());
-        String newRefreshToken = createRefreshToken(user.getId());
+        String newRefreshToken;
+        if (keepSession) {
+            // Same token, longer life. If the reply is lost on a weak network the phone can simply ask again,
+            // so the user stays logged in until they log out.
+            stored.setExpiryDate(java.time.LocalDateTime.now().plusSeconds(refreshExpirationMs / 1000));
+            refreshTokenRepository.save(stored);
+            newRefreshToken = stored.getToken();
+        } else {
+            // App versions before keepSession never save the new token, so they must be sent to login as before
+            refreshTokenRepository.delete(stored);
+            newRefreshToken = createRefreshToken(user.getId());
+        }
 
         LoginResponseDTO response = LoginResponseDTO.builder()
                 .token(newAccessToken)
@@ -330,6 +342,19 @@ public class AuthServiceImpl implements AuthService {
                 .statusCode(200)
                 .message("Token refreshed successfully")
                 .data(response)
+                .build();
+    }
+
+    @Override
+    @Transactional
+    public ApiResponseDto<?> logout(String refreshTokenValue) {
+        if (refreshTokenValue != null && !refreshTokenValue.isBlank()) {
+            refreshTokenRepository.deleteByToken(refreshTokenValue);
+        }
+        return ApiResponseDto.builder()
+                .success(true)
+                .statusCode(200)
+                .message("Logged out")
                 .build();
     }
 

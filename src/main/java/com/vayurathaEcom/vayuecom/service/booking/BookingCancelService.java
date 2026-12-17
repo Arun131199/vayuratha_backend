@@ -250,9 +250,15 @@ public class BookingCancelService {
         return null;
     }
 
-    private BigDecimal fee(ServiceEnrollment e, String reasonCode) {
+    BigDecimal fee(ServiceEnrollment e, String reasonCode) {
+        if (reasonCode != null && e.getAssignedPilotId() != null && FEE_WAIVED.contains(reasonCode)) return BigDecimal.ZERO;
+        // Already due when the customer moved the date; a new date does not clear it
+        BigDecimal carried = e.getRescheduleCancelFee() == null ? BigDecimal.ZERO : e.getRescheduleCancelFee().min(paidAmount(e));
+        return pilotFee(e).max(carried);
+    }
+
+    private BigDecimal pilotFee(ServiceEnrollment e) {
         if (e.getAssignedPilotId() == null) return BigDecimal.ZERO;
-        if (reasonCode != null && FEE_WAIVED.contains(reasonCode)) return BigDecimal.ZERO;
         if (feeAfterAssign == null || feeAfterAssign.signum() <= 0) return BigDecimal.ZERO;
         LocalDateTime assignedAt = e.getPilotAssignedAt();
         if (assignedAt != null && Duration.between(assignedAt, LocalDateTime.now()).toMinutes() < freeWindowMinutes) {
@@ -268,6 +274,10 @@ public class BookingCancelService {
                 return "Free cancellation for a few more minutes. You'll get a full refund.";
             }
             return "Free cancellation. You'll get a full refund to your original payment method in 5–7 working days.";
+        }
+        if (e.getRescheduleCancelFee() != null && e.getRescheduleCancelFee().signum() > 0) {
+            return "A cancellation fee of ₹" + fee.setScale(0, RoundingMode.HALF_UP)
+                    + " applies because a pilot had already accepted this booking before you changed the date.";
         }
         return "A pilot is already on the way, so a cancellation fee of ₹" + fee.setScale(0, RoundingMode.HALF_UP)
                 + " applies. No fee if the pilot is late or asked you to cancel.";

@@ -69,6 +69,27 @@ public class PilotNotificationService {
         }
     }
 
+    public void customerBookingRescheduled(ServiceEnrollment e) {
+        toCustomer(e, "Booking date changed", "Your " + e.getServiceName() + " booking " + e.getServiceEnrollmentId()
+                + " is now on " + e.getBookingDate() + ", " + e.getSlotTime() + ". We will tell you when a pilot accepts it.");
+    }
+
+    /** JOB_CANCELLED without a job id: the pilot app stops location sharing and opens the home page. */
+    public void pilotJobRescheduled(Long pilotId, ServiceEnrollment e) {
+        if (pilotId == null) return;
+        pilotRepository.findById(pilotId).ifPresent(p -> {
+            try {
+                if (p.getPushToken() == null || p.getPushToken().isBlank()) return;
+                pushService.sendPushNotification(p.getPushToken(), "Job date changed",
+                        e.getServiceName() + " (" + e.getServiceEnrollmentId() + ") moved to " + e.getBookingDate() + ", "
+                                + e.getSlotTime() + ". It is no longer yours. If the new time suits you, accept it again.",
+                        Map.of("type", "JOB_CANCELLED"));
+            } catch (Exception ex) {
+                log.warn("Pilot reschedule push failed for booking {}: {}", e.getId(), ex.getMessage());
+            }
+        });
+    }
+
     public void pilotJobCancelled(ServiceEnrollment e) {
         if (e.getAssignedPilotId() == null) return;
         pilotRepository.findById(e.getAssignedPilotId()).ifPresent(p -> {

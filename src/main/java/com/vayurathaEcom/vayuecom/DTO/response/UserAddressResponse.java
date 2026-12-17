@@ -25,6 +25,8 @@ public class UserAddressResponse {
     private String postalCode;
     private String country;
     private String landmark;
+    private Double latitude;
+    private Double longitude;
     private boolean isDefault;
     private LocalDateTime createdAt;
 }

@@ -21,6 +21,16 @@ public interface OrderRepository extends JpaRepository<Order,Long>, JpaSpecifica
     Integer lockOrderNumber();
     boolean existsByPaymentId(String paymentId);
 
+    /** Holds the order until the transaction ends, so a cancel and a refund can never run twice together. */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("select o from Order o where o.id = :id")
+    Optional<Order> findByIdForUpdate(@org.springframework.data.repository.query.Param("id") Long id);
+
+    @org.springframework.data.jpa.repository.Query("""
+            select o.id from Order o where o.refundStatus = 'PENDING'
+            or (o.refundStatus = 'FAILED' and o.refundAttempts < :maxAttempts)""")
+    List<Long> findRefundsToSync(@org.springframework.data.repository.query.Param("maxAttempts") int maxAttempts);
+
     List<Order> findByOrderStatus(OrderStatus status);
     List<Order> findByUserIdOrderByOrderedAtDesc(Long userId);
 

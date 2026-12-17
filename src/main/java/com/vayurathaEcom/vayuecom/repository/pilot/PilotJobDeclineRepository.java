@@ -10,6 +10,10 @@ import java.util.Set;
 public interface PilotJobDeclineRepository extends JpaRepository<PilotJobDecline, Long> {
     boolean existsByPilotIdAndEnrollmentId(Long pilotId, Long enrollmentId);
 
+    @org.springframework.data.jpa.repository.Modifying
+    @Query("delete from PilotJobDecline d where d.enrollmentId = :enrollmentId")
+    void deleteByEnrollmentId(@Param("enrollmentId") Long enrollmentId);
+
     @Query("select d.enrollmentId from PilotJobDecline d where d.pilotId = :pilotId")
     Set<Long> findEnrollmentIdsByPilotId(@Param("pilotId") Long pilotId);
 }

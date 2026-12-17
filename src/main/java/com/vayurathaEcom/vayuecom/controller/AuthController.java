@@ -212,7 +212,13 @@ public class AuthController {
     @PostMapping("/refresh")
     public ResponseEntity<ApiResponseDto<?>> refresh(@RequestBody Map<String, String> body) {
         String refreshToken = body.get("refreshToken");
-        return toResponseEntity(authService.refreshToken(refreshToken));
+        return toResponseEntity(authService.refreshToken(refreshToken, Boolean.parseBoolean(body.get("keepSession"))));
+    }
+
+    /** Ends this phone's session only. The refresh token itself is the proof, so an expired login can still log out. */
+    @PostMapping("/logout")
+    public ResponseEntity<ApiResponseDto<?>> logout(@RequestBody Map<String, String> body) {
+        return toResponseEntity(authService.logout(body.get("refreshToken")));
     }
 
 }

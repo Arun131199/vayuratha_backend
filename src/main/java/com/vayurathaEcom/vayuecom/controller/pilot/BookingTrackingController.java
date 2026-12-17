@@ -20,6 +20,12 @@ public class BookingTrackingController {
 
     private final BookingTrackingService trackingService;
     private final JobReviewService reviewService;
+    private final com.vayurathaEcom.vayuecom.service.booking.BookingSlots bookingSlots;
+
+    @GetMapping("/slots")
+    public ResponseEntity<ApiResponseDto<java.util.List<String>>> slots() {
+        return ok("Booking times", bookingSlots.times());
+    }
 
     @GetMapping("/{id}/tracking")
     public ResponseEntity<ApiResponseDto<BookingTracking>> tracking(HttpServletRequest request, @PathVariable Long id) {

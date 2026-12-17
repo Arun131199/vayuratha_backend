@@ -8,7 +8,8 @@ public interface AuthService {
     ApiResponseDto<?> register(RegisterRequestDto registerRequestDto);
     ApiResponseDto<?> login(LoginRequestDto request);
     ResponseEntity<ApiResponseDto<?>> googleAuth(GoogleAuthRequestDto request);
-    ApiResponseDto<?> refreshToken(String refreshToken);
+    ApiResponseDto<?> refreshToken(String refreshToken, boolean keepSession);
+    ApiResponseDto<?> logout(String refreshToken);
     ApiResponseDto<?> updateProfile(UpdateProfileRequest request);
     ApiResponseDto<?> deleteAccount(Long userId);
     ApiResponseDto<?> resetPassword(ResetPasswordRequest request);

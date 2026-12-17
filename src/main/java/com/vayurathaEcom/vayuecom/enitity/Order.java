@@ -103,6 +103,27 @@ public class Order {
             columnDefinition = "TEXT")
     private String specialInstructions;
 
+    // ---- Refund of a cancelled order (empty for orders cancelled before automatic refunds) ----
+    /** What the customer really paid, taken from Razorpay. */
+    @Column(name = "refund_amount", precision = 10, scale = 2)
+    private BigDecimal refundAmount;
+
+    /** NOT_APPLICABLE, PENDING, PROCESSED, FAILED */
+    @Column(name = "refund_status", length = 20)
+    private String refundStatus;
+
+    @Column(name = "refund_id", length = 64)
+    private String refundId;
+
+    @Column(name = "refund_failure_reason", length = 500)
+    private String refundFailureReason;
+
+    @Column(name = "refund_attempts")
+    private Integer refundAttempts;
+
+    @Column(name = "refunded_at")
+    private LocalDateTime refundedAt;
+
     @CreationTimestamp
     @Column(name = "ordered_at", updatable = false)
     @ExportColumn(header = "Ordered At", order = 16)

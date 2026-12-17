@@ -60,6 +60,10 @@ public class AddressEntity {
 
     private String landmark;
 
+    /** Map pin; empty for addresses typed by hand or saved before this was added. */
+    private Double latitude;
+    private Double longitude;
+
     @Column(name = "is_default")
     @Builder.Default
     private boolean isDefault = false;

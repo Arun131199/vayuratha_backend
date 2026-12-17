@@ -46,6 +46,7 @@ public class ServiceEnrollmentMapper {
                 .refundId(entity.getRefundId())
                 .refundFailureReason(entity.getRefundFailureReason())
                 .refundedAt(entity.getRefundedAt())
+                .rescheduleCount(entity.getRescheduleCount())
 
                 .build();
     }

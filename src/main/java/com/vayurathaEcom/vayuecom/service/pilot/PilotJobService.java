@@ -40,6 +40,7 @@ public class PilotJobService {
             DateTimeFormatter.ISO_LOCAL_DATE,
             DateTimeFormatter.ofPattern("dd-MM-yyyy"),
             DateTimeFormatter.ofPattern("dd/MM/yyyy"),
+            DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH), // the customer app: 18 December 2026
             DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH),
             DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.ENGLISH),
             DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.ENGLISH));
@@ -155,6 +156,7 @@ public class PilotJobService {
 
     @Transactional
     public JobDetail arrived(Long pilotId, Long jobId) {
+        jobRepository.findByIdForUpdate(jobId);
         Pilot p = loadPilot(pilotId);
         ServiceEnrollment e = loadMyJob(pilotId, jobId);
         if (e.getPilotJobStatus() != PilotJobStatus.ASSIGNED) throw new ResponseStatusException(HttpStatus.CONFLICT, "Job is not in assigned state");
@@ -167,6 +169,7 @@ public class PilotJobService {
 
     @Transactional(noRollbackFor = ResponseStatusException.class)
     public JobDetail start(Long pilotId, Long jobId, String otp) {
+        jobRepository.findByIdForUpdate(jobId);
         Pilot p = loadPilot(pilotId);
         ServiceEnrollment e = loadMyJob(pilotId, jobId);
         if (e.getPilotJobStatus() != PilotJobStatus.ASSIGNED && e.getPilotJobStatus() != PilotJobStatus.ARRIVED) {
@@ -275,12 +278,12 @@ public class PilotJobService {
     private JobCard toCard(ServiceEnrollment e, Pilot p) {
         BigDecimal payout = e.getPilotPayout() != null ? e.getPilotPayout() : payoutFor(e);
         return new JobCard(e.getId(), e.getServiceEnrollmentId(), e.getServiceName(), e.getPackageName(),
-                e.getBookingDate(), e.getSlotTime(), areaPreview(e.getAddress()), distance(e, p), payout, e.getPilotJobStatus());
+                isoDate(e.getBookingDate()), e.getSlotTime(), areaPreview(e.getAddress()), distance(e, p), payout, e.getPilotJobStatus());
     }
 
     private JobDetail toDetail(ServiceEnrollment e, Pilot p) {
         return new JobDetail(e.getId(), e.getServiceEnrollmentId(), e.getServiceName(), e.getPackageName(),
-                e.getBookingDate(), e.getSlotTime(), e.getFullName(), e.getMobileNumber(), e.getAddress(),
+                isoDate(e.getBookingDate()), e.getSlotTime(), e.getFullName(), e.getMobileNumber(), e.getAddress(),
                 "N/A".equals(e.getAdditionalNotes()) ? null : e.getAdditionalNotes(),
                 e.getSiteLat(), e.getSiteLng(), distance(e, p), e.getPilotPayout(), e.getPilotJobStatus(),
                 e.getPilotAssignedAt(), e.getPilotArrivedAt(), e.getJobStartedAt(), e.getJobCompletedAt());
@@ -295,7 +298,13 @@ public class PilotJobService {
         return parts[parts.length - 2] + ", " + parts[parts.length - 1];
     }
 
-    static LocalDate parseDate(String raw) {
+    /** The pilot app sorts and labels jobs by yyyy-MM-dd; a date we cannot read is sent as it is. */
+    private static String isoDate(String raw) {
+        LocalDate d = parseDate(raw);
+        return d == null ? raw : d.toString();
+    }
+
+    public static LocalDate parseDate(String raw) {
         if (raw == null || raw.isBlank()) return null;
         String s = raw.trim();
         if (s.length() > 10 && s.charAt(4) == '-') s = s.substring(0, 10);
