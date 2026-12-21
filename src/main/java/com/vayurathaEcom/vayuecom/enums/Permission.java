@@ -62,6 +62,9 @@ public enum Permission {
     //web settings
     WEB_SETTINGS_READ, WEB_SETTINGS_WRITE, WEB_SETTINGS_UPDATE,WEB_SETTINGS_DELETE,
 
+    // Special events (customer app Events tab)
+    EVENT_READ, EVENT_WRITE, EVENT_UPDATE, EVENT_DELETE,
+
     // Dashboard
     DASHBOARD_VIEW,
 

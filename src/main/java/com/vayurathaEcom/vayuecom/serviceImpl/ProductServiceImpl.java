@@ -34,6 +34,12 @@ import java.util.Objects;
 @RequiredArgsConstructor
 public class ProductServiceImpl implements ProductService {
     private final ProductRepository productRepo;
+
+    @org.springframework.beans.factory.annotation.Value("${order.shipping.fee:40}")
+    private BigDecimal shippingFee;
+
+    @org.springframework.beans.factory.annotation.Value("${order.shipping.free-above:500}")
+    private BigDecimal shippingFreeAbove;
     private final ProductReviewRepository reviewRepo;
     private final OrderRepository orderRepo;
     private final OrderTrackingRepository trackingRepo;
@@ -51,6 +57,7 @@ public class ProductServiceImpl implements ProductService {
     private final OdooStockPushService odooStockPushService;
     private final com.vayurathaEcom.vayuecom.service.PaymentProofService paymentProofService;
     private final com.vayurathaEcom.vayuecom.service.mobiletest.ScoreCouponServiceImpl scoreCouponService;
+    private final com.vayurathaEcom.vayuecom.service.coupon.PromoCouponService promoCoupons;
     private final ProjectRepository projectRepo;
     private final OdooProductStatusService odooProductStatusService;
     private static final String FOLDER = "products";
@@ -472,22 +479,36 @@ public class ProductServiceImpl implements ProductService {
         String trackingDesc;
         TrackingStatus trackingStatus;
 
-        if (request.getPaymentType() ==PaymentType.CASH_ON_DELIVERY) {
-            paymentStatus = PaymentStatus.PENDING;
-            orderStatus = OrderStatus.CONFIRMED;
-            trackingDesc ="Order confirmed. " +"Pay on delivery ₹" + total;
-            trackingStatus =TrackingStatus.PAYMENT_CONFIRMED;
-        } else {
-            if (request.getPaymentId() == null ||request.getPaymentId().isBlank()) {
-                return error(400,"Payment ID is required for " +request.getPaymentType() +" payment");
+        // A coupon code staff added in the dashboard
+        com.vayurathaEcom.vayuecom.service.coupon.PromoCouponService.Quote promo = null;
+        if (promoCoupons.isPromoCode(request.getCouponCode())) {
+            try {
+                promo = promoCoupons.quote(request.getUserId(), request.getCouponCode(),
+                        com.vayurathaEcom.vayuecom.service.coupon.PromoCouponService.PRODUCT, total);
+            } catch (org.springframework.web.server.ResponseStatusException ex) {
+                return error(ex.getStatusCode().value(), ex.getReason() != null ? ex.getReason() : "Invalid coupon");
             }
-            paymentProofService.requirePaid(request.getPaymentId(),
-                    afterCoupon(total, request.getUserId(), request.getCouponCode()), "PRODUCT_");
-            paymentStatus = PaymentStatus.SUCCESS;
-            orderStatus = OrderStatus.CONFIRMED;
-            trackingDesc ="Payment received via " +request.getPaymentType().name().replace("_", " ") +". Order confirmed!";
-            trackingStatus =TrackingStatus.PAYMENT_CONFIRMED;
         }
+
+        // Delivery charge: added after the coupon (a coupon only lowers the price of the items).
+        // The app shows the same rule, so what the customer sees is what is charged and saved.
+        BigDecimal shippingFee = shippingFor(total);
+
+        // Products are paid online only: cash on delivery is switched off
+        if (request.getPaymentType() == null || request.getPaymentType() == PaymentType.CASH_ON_DELIVERY) {
+            return error(400, "Cash on delivery is not available. Please pay online");
+        }
+        if (request.getPaymentId() == null ||request.getPaymentId().isBlank()) {
+            return error(400,"Payment ID is required for " +request.getPaymentType() +" payment");
+        }
+        // the order keeps what was really charged: items after the coupon, plus delivery
+        total = (promo != null ? promo.finalAmount() : afterCoupon(total, request.getUserId(), request.getCouponCode()))
+                .add(shippingFee);
+        paymentProofService.requirePaid(request.getPaymentId(), total, "PRODUCT_");
+        paymentStatus = PaymentStatus.SUCCESS;
+        orderStatus = OrderStatus.CONFIRMED;
+        trackingDesc ="Payment received via " +request.getPaymentType().name().replace("_", " ") +". Order confirmed!";
+        trackingStatus =TrackingStatus.PAYMENT_CONFIRMED;
 
         // Stock, order and tracking are saved together: if any item has run out, nothing is saved
         BigDecimal orderTotal = total;
@@ -516,6 +537,7 @@ public class ProductServiceImpl implements ProductService {
                     .state(state)
                     .postalCode(postalCode)
                     .totalAmount(orderTotal)
+                    .shippingFee(shippingFee)
                     .paymentType(request.getPaymentType())
                     .paymentId(request.getPaymentId())
                     .paymentReference(
@@ -562,6 +584,9 @@ public class ProductServiceImpl implements ProductService {
                     "Please do not pay again. Contact support for a refund with payment ID " + request.getPaymentId());
         }
         String orderId = savedOrder.getOrderId();
+        if (promo != null) {
+            promoCoupons.recordUsed(promo, request.getUserId(), orderId, request.getPaymentId());
+        }
 
         // The order is saved now, so a slow or failed message can't affect it
         userRepository.findById(request.getUserId()).ifPresent(user -> {
@@ -771,6 +796,11 @@ public class ProductServiceImpl implements ProductService {
     }
 
     /** Same sum as the app's checkout page: the discount is rounded to a full rupee. */
+    /** Same rule as the app's cart: free delivery above the limit, else a flat fee. */
+    private BigDecimal shippingFor(BigDecimal itemsTotal) {
+        return itemsTotal.compareTo(shippingFreeAbove) > 0 ? BigDecimal.ZERO : shippingFee;
+    }
+
     private BigDecimal afterCoupon(BigDecimal total, Long userId, String couponCode) {
         if (couponCode == null || couponCode.isBlank()) return total;
         try {
@@ -1164,6 +1194,7 @@ public class ProductServiceImpl implements ProductService {
                 .isNewArrival(isNewArrival)
                 .arrivedAt(p.getArrivedAt())
                 .newArrivalUntil(p.getNewArrivalUntil())
+                .active(p.isActive())
                 .isWishlisted(wishlisted)
                 .isInCart(inCart)
                 .build();
@@ -1174,19 +1205,7 @@ public class ProductServiceImpl implements ProductService {
     }
 
     private ProductReviewResponse toReviewResponse(ProductReview r) {
-        return ProductReviewResponse.builder()
-                .id(r.getId())
-                .userId(r.getUserId())
-                .userName(r.getUserName())
-                .userEmail(r.getUserEmail())
-                .rating(r.getRating())
-                .review(r.getReview())
-                .imageUrl(r.getImageUrl())
-                .adminReply(r.getAdminReply())
-                .isVerified(r.isVerified())
-                .isVisible(r.isVisible())
-                .createdAt(r.getCreatedAt())
-                .build();
+        return com.vayurathaEcom.vayuecom.service.products.ProductReviewService.toResponse(r);
     }
 
     private OrderResponse toOrderResponse(Order o) {
@@ -1238,6 +1257,7 @@ public class ProductServiceImpl implements ProductService {
                 .postalCode(o.getPostalCode())
                 .items(items)
                 .totalAmount(o.getTotalAmount())
+                .shippingFee(o.getShippingFee())
                 .paymentId(o.getPaymentId())
                 .paymentStatus(o.getPaymentStatus())
                 .orderStatus(o.getOrderStatus())
@@ -1250,6 +1270,10 @@ public class ProductServiceImpl implements ProductService {
                 .refundId(o.getRefundId())
                 .refundFailureReason(o.getRefundFailureReason())
                 .refundedAt(o.getRefundedAt())
+                .courierName(o.getCourierName())
+                .trackingNumber(o.getTrackingNumber())
+                .trackingUrl(o.getTrackingUrl())
+                .shipmentUpdatedAt(o.getShipmentUpdatedAt())
                 .build();
     }
 

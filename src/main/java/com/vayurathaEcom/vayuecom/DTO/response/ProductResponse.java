@@ -31,6 +31,8 @@ public class ProductResponse {
     private List<String> highlights;
     private Map<String, String> specifications;
     private boolean isFeatured;
+    /** False: archived, customers can't see it. */
+    private boolean active;
     private Double averageRating;
     private Integer totalReviews;
     private Integer totalSold;

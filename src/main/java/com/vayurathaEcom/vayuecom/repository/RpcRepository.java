@@ -24,6 +24,17 @@ public interface RpcRepository extends JpaRepository<RpcEnroll,Long>, JpaSpecifi
     Optional<RpcEnroll> findByMobile(String mobile);
     boolean existsByEmail(String email);
     boolean existsByMobile(String mobile);
+    boolean existsByRpto_Id(Long rptoId);
+
+    // A customer's own paid bookings. Bookings from before user_id existed are found by the account email.
+    @Query("""
+        SELECT e
+        FROM RpcEnroll e
+        WHERE e.paymentStatus = :paid
+          AND (e.userId = :userId OR (e.userId IS NULL AND LOWER(e.email) = LOWER(:email)))
+        ORDER BY e.createdAt DESC
+    """)
+    List<RpcEnroll> findMyPaid(@Param("userId") Long userId, @Param("email") String email, @Param("paid") PaymentStatus paid);
     List<RpcEnroll> findTop10ByOrderByCreatedAtDesc();
     List<RpcEnroll> findByEnrollmentIdIn(List<String>  enrollmentIds);
     // Used when an admin adds a walk-in student: skip rejected/dropped records

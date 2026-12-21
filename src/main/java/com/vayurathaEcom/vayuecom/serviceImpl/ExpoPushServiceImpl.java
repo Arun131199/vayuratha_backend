@@ -1,7 +1,11 @@
 package com.vayurathaEcom.vayuecom.serviceImpl;
 
+import com.vayurathaEcom.vayuecom.repository.UserRepository;
 import com.vayurathaEcom.vayuecom.service.ExpoPushService;
+import jakarta.annotation.PostConstruct;
+import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -12,26 +16,64 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.client.RestTemplate;
 
-import java.util.HashMap;
-import java.util.Map;
+import java.util.*;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 
+/**
+ * Sends pushes through Expo. Expo first answers with a ticket ("I took it"), and only later with a
+ * receipt that says whether Google / Apple delivered it. Both are checked here, so a missing FCM key
+ * or an uninstalled app shows up in the log instead of failing silently.
+ */
 @Slf4j
 @Service
 public class ExpoPushServiceImpl implements ExpoPushService {
 
-    private static final String EXPO_PUSH_URL =
-            "https://exp.host/--/api/v2/push/send";
+    private static final int RECEIPT_BATCH = 300;
 
     private final RestTemplate restTemplate;
 
     @Value("${expo.push.access-token:}")
     private String accessToken;
 
+    @Value("${expo.push.base-url:https://exp.host/--/api/v2/push}")
+    private String baseUrl;
+
+    /** Expo asks to wait a little before reading receipts. */
+    @Value("${expo.push.receipt-delay-seconds:20}")
+    private long receiptDelaySeconds;
+
+    @Autowired(required = false)
+    private UserRepository userRepository;
+
+    private record PendingTicket(String ticketId, String pushToken, long sentAt) { }
+
+    private final Queue<PendingTicket> pendingTickets = new ConcurrentLinkedQueue<>();
+    private ScheduledExecutorService receiptChecker;
+
     public ExpoPushServiceImpl() {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(5000);
         factory.setReadTimeout(10000);
         restTemplate = new RestTemplate(factory);
+    }
+
+    @PostConstruct
+    void startReceiptChecker() {
+        long every = Math.max(1, Math.min(receiptDelaySeconds, 15));
+        receiptChecker = Executors.newSingleThreadScheduledExecutor(r -> {
+            Thread t = new Thread(r, "expo-receipts");
+            t.setDaemon(true);
+            return t;
+        });
+        receiptChecker.scheduleWithFixedDelay(this::checkReceipts, every, every, TimeUnit.SECONDS);
+    }
+
+    @PreDestroy
+    void stopReceiptChecker() {
+        if (receiptChecker != null) receiptChecker.shutdownNow();
     }
 
     @Override
@@ -59,6 +101,16 @@ public class ExpoPushServiceImpl implements ExpoPushService {
         }
     }
 
+    private HttpHeaders headers() {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        headers.set("Accept", "application/json");
+        if (accessToken != null && !accessToken.isBlank()) {
+            headers.setBearerAuth(accessToken);
+        }
+        return headers;
+    }
+
     private void sendNow(String pushToken, String title, String body, String imageUrl, Object data) {
         try {
             Map<String, Object> payload = new HashMap<>();
@@ -83,32 +135,92 @@ public class ExpoPushServiceImpl implements ExpoPushService {
                 }
             }
 
-            HttpHeaders headers = new HttpHeaders();
-            headers.setContentType(MediaType.APPLICATION_JSON);
-            headers.set("Accept", "application/json");
-            if (accessToken != null && !accessToken.isBlank()) {
-                headers.setBearerAuth(accessToken);
-            }
             Map<?, ?> response = restTemplate.postForObject(
-                    EXPO_PUSH_URL,
-                    new HttpEntity<>(payload, headers),
+                    baseUrl + "/send",
+                    new HttpEntity<>(payload, headers()),
                     Map.class
             );
             Object ticketObject = response == null ? null : response.get("data");
+            if (ticketObject instanceof List<?> list && !list.isEmpty()) {
+                ticketObject = list.get(0);
+            }
             if (!(ticketObject instanceof Map<?, ?> ticket)) {
                 log.error("Expo returned no push ticket; check credentials and configuration");
                 return;
             }
             if (!"ok".equals(ticket.get("status"))) {
-                Object details = ticket.get("details");
-                Object code = details instanceof Map<?, ?> detailMap ? detailMap.get("error") : "unknown";
-                log.error("Expo rejected push notification; error code: {}", code);
+                handleError("Expo rejected push notification", ticket, pushToken);
                 return;
             }
-            log.info("Expo accepted push ticket {} (device delivery not yet confirmed)", ticket.get("id"));
+            Object id = ticket.get("id");
+            if (id != null) {
+                pendingTickets.add(new PendingTicket(id.toString(), pushToken, System.currentTimeMillis()));
+            }
+            log.info("Expo accepted push ticket {}; delivery is checked in about {} s", id, receiptDelaySeconds);
         } catch (Exception error) {
             log.error("Expo push request failed ({}); verify connectivity and credentials",
                     error.getClass().getSimpleName());
+        }
+    }
+
+    /** Reads the receipts of tickets old enough, and logs every message Google / Apple did not deliver. */
+    void checkReceipts() {
+        try {
+            long readyBefore = System.currentTimeMillis() - receiptDelaySeconds * 1000;
+            List<PendingTicket> ready = new ArrayList<>();
+            for (Iterator<PendingTicket> it = pendingTickets.iterator(); it.hasNext() && ready.size() < RECEIPT_BATCH; ) {
+                PendingTicket ticket = it.next();
+                if (ticket.sentAt() <= readyBefore) {
+                    ready.add(ticket);
+                    it.remove();
+                }
+            }
+            if (ready.isEmpty()) return;
+
+            Map<String, String> tokenByTicket = new HashMap<>();
+            ready.forEach(t -> tokenByTicket.put(t.ticketId(), t.pushToken()));
+
+            Map<?, ?> response = restTemplate.postForObject(
+                    baseUrl + "/getReceipts",
+                    new HttpEntity<>(Map.of("ids", new ArrayList<>(tokenByTicket.keySet())), headers()),
+                    Map.class
+            );
+            Object receipts = response == null ? null : response.get("data");
+            if (!(receipts instanceof Map<?, ?> byId)) {
+                log.warn("Expo returned no push receipts for {} message(s)", ready.size());
+                return;
+            }
+            int delivered = 0;
+            for (Map.Entry<?, ?> entry : byId.entrySet()) {
+                if (!(entry.getValue() instanceof Map<?, ?> receipt)) continue;
+                if ("ok".equals(receipt.get("status"))) {
+                    delivered++;
+                } else {
+                    handleError("Push not delivered", receipt, tokenByTicket.get(String.valueOf(entry.getKey())));
+                }
+            }
+            log.info("Push receipts: {} of {} handed to Google / Apple", delivered, ready.size());
+        } catch (Exception error) {
+            log.warn("Could not read Expo push receipts ({})", error.getClass().getSimpleName());
+        }
+    }
+
+    private void handleError(String what, Map<?, ?> result, String pushToken) {
+        Object details = result.get("details");
+        Object code = details instanceof Map<?, ?> detailMap ? detailMap.get("error") : null;
+        String error = code == null ? "unknown" : code.toString();
+        switch (error) {
+            case "DeviceNotRegistered" -> {
+                int cleared = pushToken != null && userRepository != null ? userRepository.clearPushToken(pushToken) : 0;
+                log.warn("{}: the app was removed or logged out on that phone; token removed from {} user(s)", what, cleared);
+            }
+            // DeveloperError is what Expo gives when the FCM key it has is wrong or an old legacy server key
+            case "InvalidCredentials", "DeveloperError" -> log.error(
+                    "{}: {}. Google refused the FCM key saved in Expo. Upload the FCM V1 service account key in Expo (Credentials > Android).",
+                    what, error);
+            case "MessageTooBig" -> log.error("{}: the message is too big (over 4 KB)", what);
+            case "MessageRateExceeded" -> log.warn("{}: too many messages to one phone; send fewer", what);
+            default -> log.error("{}; error code: {}", what, error);
         }
     }
 }

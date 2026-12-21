@@ -5,6 +5,9 @@ import com.vayurathaEcom.vayuecom.DTO.request.RpcWalkInRequest;
 import com.vayurathaEcom.vayuecom.DTO.response.ApiResponseDto;
 import com.vayurathaEcom.vayuecom.enitity.RpcBatchSlot;
 import com.vayurathaEcom.vayuecom.enitity.RpcEnroll;
+import com.vayurathaEcom.vayuecom.enitity.RpcPayment;
+import com.vayurathaEcom.vayuecom.service.rpto.RptoService;
+import java.math.BigDecimal;
 import com.vayurathaEcom.vayuecom.enums.EnrollmentStatus;
 import com.vayurathaEcom.vayuecom.enums.PaymentStatus;
 import com.vayurathaEcom.vayuecom.enums.SlotStatus;
@@ -35,6 +38,7 @@ public class RpcWalkInServiceImpl implements RpcWalkInService {
 
     private final RpcRepository rpcRepository;
     private final RpcBatchSlotRepository slotRepository;
+    private final com.vayurathaEcom.vayuecom.repository.RpcPaymentRepository paymentRepository;
 
     @Override
     @Transactional
@@ -69,13 +73,19 @@ public class RpcWalkInServiceImpl implements RpcWalkInService {
             return error(409, "This batch is already full");
         }
 
+        boolean paid = payment == PaymentStatus.SUCCESS;
+        BigDecimal fee = slot.getRpto() != null ? slot.getRpto().getFee() : RptoService.DEFAULT_FEE;
+        BigDecimal collected = request.getAmountPaid() != null ? request.getAmountPaid() : fee;
+        if (paid && !validAmount(collected, fee)) {
+            return error(400, "Amount paid must be between ₹1 and the full fee of ₹" + fee.toBigInteger());
+        }
+
         int booked = slot.getBookedStudents() + 1;
         slot.setBookedStudents(booked);
         slot.setStatus(booked >= slot.getMaxStudents() ? SlotStatus.FULL : SlotStatus.AVAILABLE);
         slotRepository.save(slot);
 
         String enrollmentId = nextEnrollmentId();
-        boolean paid = payment == PaymentStatus.SUCCESS;
 
         RpcEnroll enrollment = RpcEnroll.builder()
                 .enrollmentId(enrollmentId)
@@ -92,10 +102,14 @@ public class RpcWalkInServiceImpl implements RpcWalkInService {
                 .paymentStatus(payment)
                 .status(paid ? EnrollmentStatus.ENROLLED : EnrollmentStatus.PAYMENT_PENDING)
                 .batchSlot(slot)
+                .rpto(slot.getRpto())
+                .totalFee(fee)
+                .amountPaid(paid ? collected : null)
                 .adminNotes(buildNote(paid, request.getPaymentNote()))
                 .build();
 
         rpcRepository.save(enrollment);
+        if (paid) recordOffline(enrollmentId, collected, request.getPaymentNote());
         log.info("Walk-in RPC student {} added to batch {}", enrollmentId, batchId);
 
         return success(201, "Student added to batch", enrollmentId);
@@ -114,17 +128,30 @@ public class RpcWalkInServiceImpl implements RpcWalkInService {
             return error(400, "Student is not in this batch");
         }
 
-        if (enrollment.getPaymentStatus() == PaymentStatus.SUCCESS) {
+        boolean alreadyPaid = enrollment.getPaymentStatus() == PaymentStatus.SUCCESS;
+        if (enrollment.getTotalFee() == null) {
+            enrollment.setTotalFee(current.getRpto() != null ? current.getRpto().getFee() : RptoService.DEFAULT_FEE);
+        }
+        BigDecimal due = alreadyPaid ? enrollment.getBalance() : enrollment.getTotalFee();
+        if (due.signum() <= 0) {
             return error(400, "Payment is already marked as paid");
         }
+        BigDecimal amount = request.getAmount() != null ? request.getAmount() : due;
+        if (!validAmount(amount, due)) {
+            return error(400, "Amount must be between ₹1 and the ₹" + due.toBigInteger() + " still due");
+        }
+        BigDecimal before = alreadyPaid && enrollment.getAmountPaid() != null ? enrollment.getAmountPaid() : BigDecimal.ZERO;
+        enrollment.setAmountPaid(before.add(amount));
+        recordOffline(enrollment.getEnrollmentId(), amount, request.getPaymentNote());
 
         enrollment.setPaymentStatus(PaymentStatus.SUCCESS);
-        enrollment.setStatus(EnrollmentStatus.ENROLLED);
+        // Collecting a balance must not change the status of a student who is already in, or done
+        if (!alreadyPaid) enrollment.setStatus(EnrollmentStatus.ENROLLED);
         // The seat is now permanent, so the unpaid-hold clean-up must never touch it
         enrollment.setSlotReservedAt(null);
 
         String note = request.getPaymentNote() == null ? "" : request.getPaymentNote().trim();
-        String entry = "Marked as paid by admin" + (note.isEmpty() ? "" : ": " + note);
+        String entry = "₹" + amount.toPlainString() + " marked as paid by admin" + (note.isEmpty() ? "" : ": " + note);
         String existing = enrollment.getAdminNotes();
         enrollment.setAdminNotes(existing == null || existing.isBlank()
                 ? entry
@@ -135,6 +162,17 @@ public class RpcWalkInServiceImpl implements RpcWalkInService {
     }
 
     // ---------- helpers ----------
+
+    private static boolean validAmount(BigDecimal amount, BigDecimal max) {
+        return amount.compareTo(BigDecimal.ONE) >= 0 && amount.compareTo(max) <= 0 && amount.stripTrailingZeros().scale() <= 2;
+    }
+
+    private void recordOffline(String enrollmentId, BigDecimal amount, String note) {
+        paymentRepository.save(RpcPayment.builder()
+                .enrollmentId(enrollmentId).type("OFFLINE").amount(amount).status(RpcPayment.PAID)
+                .note(note == null || note.isBlank() ? null : note.trim())
+                .paidAt(java.time.LocalDateTime.now(IST)).build());
+    }
 
     // Same RPC001 style as the mobile enrollment, but never reuses an id that already exists
     private String nextEnrollmentId() {

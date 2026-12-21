@@ -33,6 +33,9 @@ public class ProductController {
     private final InvoiceService invoiceService;
     private final AccessGuard accessGuard;
     private final com.vayurathaEcom.vayuecom.service.products.OrderRefundService orderRefundService;
+    private final com.vayurathaEcom.vayuecom.service.products.ProductReviewService reviewService;
+    private final com.vayurathaEcom.vayuecom.service.products.OrderShipmentService shipmentService;
+    private final com.vayurathaEcom.vayuecom.service.products.ProductPurgeService purgeService;
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ApiResponseDto<?>> create(
@@ -105,15 +108,28 @@ public class ProductController {
     addReview(
             @PathVariable Long productId,
             @RequestPart("data") String dataJson,
+            @RequestPart(value = "media", required = false)
+            List<MultipartFile> media,
             @RequestPart(value = "image", required = false)
             MultipartFile image)
     {
         ProductReviewRequest request = parse(dataJson, ProductReviewRequest.class);
-        request.setUserId(accessGuard.requireMobileUserId());
-        return ResponseEntity
-                .status(HttpStatus.CREATED)
-                .body(productService.addReview(
-                        productId, request, image));
+        Long userId = accessGuard.requireMobileUserId();
+        List<MultipartFile> files = new java.util.ArrayList<>();
+        if (media != null) files.addAll(media);
+        if (image != null) files.add(image); // older app versions send one photo as "image"
+        var review = reviewService.addReview(productId, userId, request, files);
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponseDto.builder().success(true).statusCode(201)
+                        .message("Review added successfully").data(review).build());
+    }
+
+    // ── CAN THIS CUSTOMER REVIEW? (only after a delivered order) ──
+    @GetMapping("/{productId}/reviews/eligibility")
+    public ResponseEntity<ApiResponseDto<?>> reviewEligibility(@PathVariable Long productId) {
+        Long userId = accessGuard.isMobileUser() ? accessGuard.mobileUserId() : null;
+        return ResponseEntity.ok(ApiResponseDto.builder().success(true).statusCode(200)
+                .message("Review eligibility").data(reviewService.eligibility(productId, userId)).build());
     }
 
     // ── ADMIN EDIT REVIEW ──
@@ -134,9 +150,9 @@ public class ProductController {
     public ResponseEntity<ApiResponseDto<?>>
     getReviews(
             @PathVariable Long productId) {
-        return ResponseEntity.ok(
-                productService.getProductReviews(
-                        productId));
+        var list = reviewService.visibleReviews(productId);
+        return ResponseEntity.ok(ApiResponseDto.builder().success(true).statusCode(200)
+                .message("Reviews: " + list.size()).data(list).build());
     }
 
     // ── DELETE REVIEW ──
@@ -202,6 +218,21 @@ public class ProductController {
         return ResponseEntity.ok(productService.getOrderTracking(orderId));
     }
 
+    // ── SHIPMENT: courier + tracking ID (staff) ──
+    @PutMapping("/orders/{orderId}/shipment")
+    public ResponseEntity<ApiResponseDto<?>> updateShipment(
+            @PathVariable Long orderId,
+            @RequestBody com.vayurathaEcom.vayuecom.service.products.OrderShipmentService.ShipmentRequest request) {
+        shipmentService.update(orderId, request);
+        return ResponseEntity.ok(productService.getOrderById(orderId));
+    }
+
+    @DeleteMapping("/orders/{orderId}/shipment")
+    public ResponseEntity<ApiResponseDto<?>> clearShipment(@PathVariable Long orderId) {
+        shipmentService.clear(orderId);
+        return ResponseEntity.ok(productService.getOrderById(orderId));
+    }
+
     // ── EXPORT BUYERS (Admin) ──
     @GetMapping("/orders/export/buyers")
     public ResponseEntity<byte[]> exportBuyers(@RequestParam ExportType exportType) {
@@ -242,6 +273,14 @@ public class ProductController {
     @GetMapping("/archived")
     public ResponseEntity<ApiResponseDto<?>> getArchived() {
         return ResponseEntity.ok(productService.getArchivedProducts());
+    }
+
+    /** Staff: delete an archived product for good. Needs PRODUCT_DELETE (DELETE /api/v1/products/** rule). */
+    @DeleteMapping("/{id}/permanent")
+    public ResponseEntity<ApiResponseDto<?>> deletePermanently(@PathVariable Long id) {
+        String name = purgeService.deleteForever(id);
+        return ResponseEntity.ok(ApiResponseDto.builder().success(true).statusCode(200)
+                .message("'" + name + "' deleted permanently").build());
     }
 
     @PatchMapping("/{id}/restore")

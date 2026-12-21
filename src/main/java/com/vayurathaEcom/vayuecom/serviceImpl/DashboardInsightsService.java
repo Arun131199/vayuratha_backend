@@ -126,16 +126,15 @@ public class DashboardInsightsService {
         if (allowed.contains("SERVICE_ENROLLMENT_READ")) sold.put("SERVICE", rows("""
                 select e.createdAt, e.amount from ServiceEnrollment e
                 where e.createdAt >= :from and e.createdAt < :to and e.paymentStatus = 'PAID' and e.cancelledAt is null""", from, to));
-        // The paid amount is not stored for courses and RPC, so today's price is used
+        // The paid amount is not stored for courses, so today's price is used
         if (allowed.contains("COURSE_ENROLLMENT_READ")) sold.put("COURSE", rows("""
                 select e.enrolledAt, e.course.coursePrice from CourseEnrollment e
                 where e.enrolledAt >= :from and e.enrolledAt < :to
                 and e.paymentStatus = SUCCESS and e.status not in (CANCELLED, DROPPED)""", from, to));
         if (allowed.contains("RPC_READ")) sold.put("RPC", rows("""
-                select e.createdAt, %d from RpcEnroll e
+                select e.createdAt, e.amountPaid from RpcEnroll e
                 where e.createdAt >= :from and e.createdAt < :to
-                and e.paymentStatus = SUCCESS and e.status not in (CANCELLED, DROPPED)"""
-                .formatted(RpcServiceImpl.RPC_AMOUNT_RUPEES), from, to));
+                and e.paymentStatus = SUCCESS and e.status not in (CANCELLED, DROPPED)""", from, to));
         return sold;
     }
 
@@ -208,7 +207,7 @@ public class DashboardInsightsService {
         Stream<BatchItem> rpcBatches = !rpc ? Stream.empty() : em.createQuery(
                         "select b from RpcBatchSlot b where b.batchDate >= :today order by b.batchDate", RpcBatchSlot.class)
                 .setParameter("today", today).setMaxResults(6).getResultStream()
-                .map(b -> new BatchItem(b.getId(), "RPC", "RPC batch", b.getBatchDate(), b.getBookedStudents(), b.getMaxStudents()));
+                .map(b -> new BatchItem(b.getId(), "RPC", b.getRpto() == null ? "RPC batch" : "RPC · " + b.getRpto().getName(), b.getBatchDate(), b.getBookedStudents(), b.getMaxStudents()));
         Stream<BatchItem> courseBatches = !courses ? Stream.empty() : em.createQuery(
                         "select b from CourseBatchSlot b join fetch b.course where b.startDate >= :today order by b.startDate", CourseBatchSlot.class)
                 .setParameter("today", today).setMaxResults(6).getResultStream()

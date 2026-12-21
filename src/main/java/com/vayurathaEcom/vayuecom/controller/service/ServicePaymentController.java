@@ -27,6 +27,8 @@ import java.util.Map;
 @SecurityRequirement(name = "bearerAuth")
 public class ServicePaymentController {
     private final ServicePackageRepository packageRepository;
+    private final com.vayurathaEcom.vayuecom.service.coupon.PromoCouponService promoCoupons;
+    private final com.vayurathaEcom.vayuecom.security.AccessGuard accessGuard;
 
     @Value("${razorpay.key-id}")
     private String razorpayKeyId;
@@ -36,8 +38,15 @@ public class ServicePaymentController {
 
     @PostMapping("/create-order")
     public ResponseEntity<ApiResponseDto<?>> createOrder(@RequestBody Map<String, Object> body) {
+        Long packageId;
         try {
-            Long packageId = Long.valueOf(String.valueOf(body.get("packageId")));
+            packageId = Long.valueOf(String.valueOf(body.get("packageId")).trim());
+        } catch (NumberFormatException e) {
+            return ResponseEntity.badRequest().body(
+                    ApiResponseDto.builder().success(false).statusCode(400).message("Please choose a package").build()
+            );
+        }
+        try {
             ServicePackage pkg = packageRepository.findById(packageId).orElse(null);
             if (pkg == null || !Boolean.TRUE.equals(pkg.getActive())) {
                 return ResponseEntity.badRequest().body(
@@ -46,6 +55,21 @@ public class ServicePaymentController {
             }
 
             BigDecimal baseFare = pkg.getPrice();
+            // A coupon lowers the service fare; GST is then worked out on the lower fare
+            Object rawCoupon = body.get("couponCode");
+            String couponCode = rawCoupon == null ? null : String.valueOf(rawCoupon).trim();
+            com.vayurathaEcom.vayuecom.service.coupon.PromoCouponService.Quote promo = null;
+            if (couponCode != null && !couponCode.isEmpty()) {
+                try {
+                    promo = promoCoupons.quote(accessGuard.mobileUserId(), couponCode,
+                            com.vayurathaEcom.vayuecom.service.coupon.PromoCouponService.SERVICE, baseFare);
+                } catch (org.springframework.web.server.ResponseStatusException ex) {
+                    int status = ex.getStatusCode().value();
+                    return ResponseEntity.status(status).body(ApiResponseDto.builder().success(false).statusCode(status)
+                            .message(ex.getReason() != null ? ex.getReason() : "Invalid coupon").build());
+                }
+                baseFare = promo.finalAmount();
+            }
             BigDecimal gst = baseFare.multiply(new BigDecimal("0.18")).setScale(0, RoundingMode.HALF_UP);
             BigDecimal totalInr = baseFare.add(gst);
             long amountPaise = totalInr.multiply(new BigDecimal("100")).longValue();
@@ -57,6 +81,9 @@ public class ServicePaymentController {
             options.put("receipt", "srv_pkg_" + packageId + "_" + System.currentTimeMillis());
 
             Order order = client.orders.create(options);
+            if (promo != null) {
+                promoCoupons.reserve(promo, accessGuard.mobileUserId(), null, order.get("id"));
+            }
 
             return ResponseEntity.ok(ApiResponseDto.builder()
                     .success(true)
@@ -67,13 +94,15 @@ public class ServicePaymentController {
                             "amount", amountPaise,
                             "currency", "INR",
                             "keyId", razorpayKeyId,
-                            "totalInr", totalInr
+                            "totalInr", totalInr,
+                            "discountInr", promo == null ? BigDecimal.ZERO : promo.discount()
                     ))
                     .build());
         } catch (Exception e) {
             log.error("Razorpay order creation failed", e);
-            return ResponseEntity.internalServerError().body(
-                    ApiResponseDto.builder().success(false).statusCode(500).message("We could not start the payment. Please try again").build()
+            // the payment gateway failed, not this server: 502
+            return ResponseEntity.status(502).body(
+                    ApiResponseDto.builder().success(false).statusCode(502).message("We could not start the payment. Please try again").build()
             );
         }
     }
@@ -97,6 +126,7 @@ public class ServicePaymentController {
                 );
             }
 
+            promoCoupons.markPaid(orderId, paymentId, null);
             return ResponseEntity.ok(ApiResponseDto.builder()
                     .success(true)
                     .statusCode(200)

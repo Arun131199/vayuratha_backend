@@ -24,6 +24,7 @@ import org.springframework.web.multipart.MultipartFile;
 public class ProjectController {
 
     private final ProjectService projectService;
+    private final com.vayurathaEcom.vayuecom.security.AccessGuard accessGuard;
 
     @PostMapping
     public ResponseEntity<ApiResponseDto<?>> create(@Valid @RequestBody ProjectRequestDTO dto) {
@@ -62,6 +63,8 @@ public class ProjectController {
 
     @PostMapping("/{id}/milestones")
     public ResponseEntity<ApiResponseDto<?>> addMilestone(@PathVariable Long id, @RequestBody ProjectMilestoneRequest request) {
+        // SecurityConfig has no rule for this path, so without this any logged-in customer could add one
+        accessGuard.requirePermission("PROJECT_WRITE", "PROJECT_UPDATE");
         return ResponseEntity.ok(projectService.addMilestone(id, request));
     }
 

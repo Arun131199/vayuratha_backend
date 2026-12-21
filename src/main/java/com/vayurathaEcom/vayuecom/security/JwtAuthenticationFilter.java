@@ -2,6 +2,7 @@ package com.vayurathaEcom.vayuecom.security;
 
 import com.vayurathaEcom.vayuecom.enitity.CompanyUser;
 import com.vayurathaEcom.vayuecom.repository.CompanyUserRepository;
+import com.vayurathaEcom.vayuecom.repository.UserRepository;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -24,10 +25,13 @@ import java.util.Set;
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final JwtUtils jwtUtils;
     private final CompanyUserRepository companyUserRepository;
+    private final UserRepository userRepository;
 
-    public JwtAuthenticationFilter(JwtUtils jwtUtils, CompanyUserRepository companyUserRepository) {
+    public JwtAuthenticationFilter(JwtUtils jwtUtils, CompanyUserRepository companyUserRepository,
+                                   UserRepository userRepository) {
         this.jwtUtils = jwtUtils;
         this.companyUserRepository = companyUserRepository;
+        this.userRepository = userRepository;
     }
 
     @Override
@@ -65,6 +69,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 authorities.add(new SimpleGrantedAuthority(UserTypes.PILOT));
                 authorities.add(new SimpleGrantedAuthority("ROLE_PILOT"));
             } else if ("MOBILE_USER".equals(userType)) {
+                // a deleted or blocked customer loses access at once, not when the token expires
+                if (!isActiveCustomer(jwtUtils.extractUserId(token))) {
+                    filterChain.doFilter(request, response);
+                    return;
+                }
                 authorities.add(new SimpleGrantedAuthority(UserTypes.MOBILE));
             }
 
@@ -75,6 +84,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         }
 
         filterChain.doFilter(request, response);
+    }
+
+    private boolean isActiveCustomer(Long userId) {
+        return userId != null && userRepository.findById(userId)
+                .map(user -> !Boolean.FALSE.equals(user.getActive()))
+                .orElse(false);
     }
 
     private boolean isActiveStaff(String email) {

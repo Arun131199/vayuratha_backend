@@ -124,6 +124,30 @@ public class RpcEnroll {
     )
     private String passportUrl;
 
+    /** Training centre the student picked. */
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "rpto_id")
+    private Rpto rpto;
+
+    /** App account that made this booking. Empty for walk-ins and older bookings. */
+    @Column(name = "user_id")
+    private Long userId;
+
+    /** Fee agreed for this student. A later fee change does not touch it once something is paid. */
+    @Column(name = "total_fee", precision = 12, scale = 2)
+    @ExportColumn(header = "Total Fee",order = 19)
+    private java.math.BigDecimal totalFee;
+
+    @Column(name = "amount_paid", precision = 12, scale = 2)
+    @ExportColumn(header = "Amount Paid",order = 20)
+    private java.math.BigDecimal amountPaid;
+
+    /** What a confirmed student still has to pay. Zero while nothing is paid. */
+    public java.math.BigDecimal getBalance() {
+        if (paymentStatus != PaymentStatus.SUCCESS || totalFee == null || amountPaid == null) return java.math.BigDecimal.ZERO;
+        return totalFee.subtract(amountPaid).max(java.math.BigDecimal.ZERO);
+    }
+
     @Column(name = "slot_reserved_at")
     private LocalDateTime slotReservedAt;
 

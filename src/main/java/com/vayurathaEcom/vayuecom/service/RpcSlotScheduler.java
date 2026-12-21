@@ -22,9 +22,11 @@ import java.time.LocalDate;
 public class RpcSlotScheduler {
 
     private final RpcBatchSlotRepository slotRepository;
+    private final com.vayurathaEcom.vayuecom.service.rpto.RptoService rptoService;
 
     @Scheduled(cron = "0 0 1 * * *")
     public void generateRpcSlots() {
+        var rpto = rptoService.resolve(null);
         LocalDate today = LocalDate.now();
         LocalDate endDate = today.plusMonths(3);
         LocalDate date = today;
@@ -38,9 +40,10 @@ public class RpcSlotScheduler {
             }
 
             if (batchDay != null) {
-                boolean exists = slotRepository.existsByBatchDateAndBatchDay(date, batchDay);
+                boolean exists = slotRepository.existsByRpto_IdAndBatchDate(rpto.getId(), date);
                 if (!exists) {
                     RpcBatchSlot slot = RpcBatchSlot.builder()
+                            .rpto(rpto)
                             .batchDate(date)
                             .batchDay(batchDay)
                             .maxStudents(5)

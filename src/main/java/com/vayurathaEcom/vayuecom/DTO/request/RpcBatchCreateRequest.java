@@ -9,6 +9,9 @@ import java.time.LocalDate;
 
 @Data
 public class RpcBatchCreateRequest {
+    // Null: the main RPTO
+    private Long rptoId;
+
 
     @NotNull(message = "Batch date is required")
     private LocalDate batchDate;

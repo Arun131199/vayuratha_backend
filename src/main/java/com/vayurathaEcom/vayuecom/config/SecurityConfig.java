@@ -72,6 +72,12 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/v1/products/orders/import").hasAnyAuthority(perm("ORDER_IMPORT", "ORDER_WRITE"))
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/products/orders/*/status").hasAnyAuthority(perm("ORDER_UPDATE"))
                         .requestMatchers(HttpMethod.POST, "/api/v1/products/orders/*/refund-retry").hasAnyAuthority(perm("ORDER_UPDATE"))
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/products/orders/*/shipment").hasAnyAuthority(perm("ORDER_UPDATE"))
+                        .requestMatchers(HttpMethod.DELETE, "/api/v1/products/orders/*/shipment").hasAnyAuthority(perm("ORDER_UPDATE"))
+                        .requestMatchers(HttpMethod.GET, "/api/v1/admin/product-reviews/**").hasAnyAuthority(perm("PRODUCT_READ"))
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/admin/product-reviews/*/reply").hasAnyAuthority(perm("PRODUCT_UPDATE"))
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/admin/product-reviews/*/visibility").hasAnyAuthority(perm("PRODUCT_UPDATE"))
+                        .requestMatchers(HttpMethod.DELETE, "/api/v1/admin/product-reviews/*").hasAnyAuthority(perm("PRODUCT_DELETE"))
                         .requestMatchers(HttpMethod.POST, "/api/v1/products/orders").hasAuthority(UserTypes.MOBILE)
                         .requestMatchers("/api/v1/products/orders/**").authenticated() // own order is checked in the controller
                         .requestMatchers(HttpMethod.GET, "/api/v1/products/stats", "/api/v1/products/archived").hasAuthority(UserTypes.COMPANY)
@@ -136,7 +142,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/v1/rpce-enroll/enroll").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/rpce-enroll/*/payment/create").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/rpce-enroll/payment/verify").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/rpce-enroll/slots").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/rpce-enroll/slots", "/api/v1/rpce-enroll/rptos").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/rpce-enroll/my").hasAuthority(UserTypes.MOBILE)
                         .requestMatchers(HttpMethod.POST, "/api/v1/rpce-enroll/*/slot").authenticated()
 
                         .requestMatchers(HttpMethod.POST, "/api/v1/rpce-enroll/search").hasAnyAuthority(perm("RPC_READ"))
@@ -375,6 +382,15 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/service-enrollments/*/reschedule/**").hasAuthority(UserTypes.MOBILE)
                         .requestMatchers(HttpMethod.GET, "/api/v1/service-enrollments/*/cancel-preview").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/service-enrollments/*/cancel").permitAll()
+
+                        // Special events: the app reads the tab switch and published events without login
+                        .requestMatchers(HttpMethod.GET, "/api/v1/app-config", "/api/v1/events/published").permitAll()
+                        .requestMatchers("/api/v1/events/bookings", "/api/v1/events/bookings/my").hasAuthority(UserTypes.MOBILE)
+                        .requestMatchers(HttpMethod.GET, "/api/v1/admin/events/**").hasAnyAuthority(perm("EVENT_READ"))
+                        .requestMatchers(HttpMethod.POST, "/api/v1/admin/events/**").hasAnyAuthority(perm("EVENT_WRITE"))
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/admin/events/**").hasAnyAuthority(perm("EVENT_UPDATE"))
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/admin/events/**").hasAnyAuthority(perm("EVENT_UPDATE"))
+                        .requestMatchers(HttpMethod.DELETE, "/api/v1/admin/events/**").hasAnyAuthority(perm("EVENT_DELETE"))
 
                         // Tasks (admin)
                         .requestMatchers(HttpMethod.GET, "/api/admin/tasks/**").hasAnyAuthority(perm("TASK_READ"))

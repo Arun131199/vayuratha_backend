@@ -25,7 +25,12 @@ public class OwnerInterceptor implements HandlerInterceptor {
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
         Object vars = request.getAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE);
         if (vars instanceof Map<?, ?> map && map.get("userId") instanceof String pathUserId) {
-            guard.requireSelfOrStaff(parse(pathUserId));
+            // staff may look at a customer's data, but only the customer may change it
+            if ("GET".equalsIgnoreCase(request.getMethod())) {
+                guard.requireSelfOrStaff(parse(pathUserId));
+            } else {
+                guard.requireSelf(parse(pathUserId));
+            }
         }
         String param = request.getParameter("userId");
         if (param != null && !param.isBlank() && guard.isMobileUser()) {

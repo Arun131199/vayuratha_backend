@@ -44,7 +44,7 @@ public class OrderReplacementController {
     public ResponseEntity<ApiResponseDto<?>> updateStatus(
             @PathVariable Long id,
             @RequestBody Map<String, String> body) {
-        ReplacementStatus status = ReplacementStatus.valueOf(body.get("status"));
+        ReplacementStatus status = com.vayurathaEcom.vayuecom.util.EnumParams.require(ReplacementStatus.class, body.get("status"), "status");
         String notes = body.get("adminNotes");
         return ResponseEntity.ok(replacementService.updateStatus(id, status, notes));
     }

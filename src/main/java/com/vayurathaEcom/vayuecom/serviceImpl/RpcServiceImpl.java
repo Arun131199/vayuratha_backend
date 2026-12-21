@@ -16,6 +16,9 @@ import com.vayurathaEcom.vayuecom.component.FileExportImportService;
 import com.vayurathaEcom.vayuecom.component.imports.GenericImporter;
 import com.vayurathaEcom.vayuecom.component.imports.ImportResult;
 import com.vayurathaEcom.vayuecom.enitity.RpcEnroll;
+import com.vayurathaEcom.vayuecom.enitity.RpcPayment;
+import com.vayurathaEcom.vayuecom.enitity.Rpto;
+import java.math.BigDecimal;
 import com.vayurathaEcom.vayuecom.enums.EnrollmentStatus;
 import com.vayurathaEcom.vayuecom.mapper.EnrollmentMapper;
 import com.vayurathaEcom.vayuecom.repository.RpcRepository;
@@ -61,6 +64,10 @@ public class RpcServiceImpl implements RpcService {
     private final RazorpayClient razorpayClient;
     private final RpcBatchService rpcBatchService;
     private final RpcBatchNamer rpcBatchNamer;
+    private final com.vayurathaEcom.vayuecom.service.rpto.RptoService rptoService;
+    private final com.vayurathaEcom.vayuecom.repository.RpcPaymentRepository paymentRepository;
+    private final com.vayurathaEcom.vayuecom.security.AccessGuard accessGuard;
+    private final com.vayurathaEcom.vayuecom.service.coupon.PromoCouponService promoCoupons;
     private final com.vayurathaEcom.vayuecom.repository.ArchivedRecordRepository archivedRecordRepository;
 
     @Value("${razorpay.key-secret:${RAZORPAY_KEY_SECRET:}}")
@@ -68,9 +75,6 @@ public class RpcServiceImpl implements RpcService {
 
     @Value("${razorpay.key-id:${RAZORPAY_KEY_ID:}}")
     private String razorpayKeyId;
-
-    static final long RPC_AMOUNT_RUPEES = 41300L;
-    private static final long RPC_AMOUNT_PAISE =RPC_AMOUNT_RUPEES * 100L;
 
     private static final String COMPANY = "VAYURATHA PRIVATE LIMITED";
     private static final String REPORT_TITLE = "RPC Enrollment Report";
@@ -475,6 +479,7 @@ public class RpcServiceImpl implements RpcService {
         String passportUrl = cloudinaryService.uploadDocument(passport, folder);
         RpcEnroll enrollment = RpcEnroll.builder()
                         .enrollmentId(enrollmentId)
+                        .userId(accessGuard.mobileUserId())
                         .username(request.getUsername())
                         .email(request.getEmail())
                         .mobile(request.getMobile())
@@ -499,42 +504,97 @@ public class RpcServiceImpl implements RpcService {
 
     @Override
     @Transactional
-    public ApiResponseDto<?> createPaymentOrder(String enrollmentId) {
+    public ApiResponseDto<?> createPaymentOrder(String enrollmentId, String option, String couponCode) {
         RpcEnroll enrollment = rpcRepository.findByEnrollmentIdForUpdate(enrollmentId).orElse(null);
         if (enrollment == null) {
             return error(404, "RPC enrollment not found");
         }
 
-        if (enrollment.getPaymentStatus() == PaymentStatus.SUCCESS) {
-            return error(400, "Payment is already completed");
+        String type = option == null ? "FULL" : option.trim().toUpperCase(java.util.Locale.ROOT);
+        boolean paid = enrollment.getPaymentStatus() == PaymentStatus.SUCCESS;
+        BigDecimal amount;
+        com.vayurathaEcom.vayuecom.service.coupon.PromoCouponService.Quote promo = null;
+
+        if ("BALANCE".equals(type)) {
+            if (!isMine(enrollment)) {
+                return error(404, "RPC enrollment not found");
+            }
+            amount = enrollment.getBalance();
+            if (amount.signum() <= 0) {
+                return error(400, "There is no balance to pay");
+            }
+        } else {
+            if (paid) {
+                return error(400, "Payment is already completed");
+            }
+            // The amount always comes from the RPTO, never from the app
+            Rpto rpto = enrollment.getRpto() != null ? enrollment.getRpto() : rptoService.resolve(null);
+            enrollment.setRpto(rpto);
+            BigDecimal fee = rpto.getFee();
+            if (couponCode != null && !couponCode.isBlank()) {
+                // The coupon cuts the whole fee; part payment then pays the first part of the lower fee
+                try {
+                    promo = promoCoupons.quote(enrollment.getUserId() != null ? enrollment.getUserId() : accessGuard.mobileUserId(),
+                            couponCode, com.vayurathaEcom.vayuecom.service.coupon.PromoCouponService.RPC, fee);
+                } catch (org.springframework.web.server.ResponseStatusException ex) {
+                    return error(ex.getStatusCode().value(), ex.getReason() != null ? ex.getReason() : "Invalid coupon");
+                }
+                fee = promo.finalAmount();
+            }
+            enrollment.setTotalFee(fee);
+            switch (type) {
+                case "FULL" -> amount = fee;
+                case "INITIAL" -> {
+                    if (rpto.getInitialAmount() == null) {
+                        return error(400, "This RPTO takes full payment only");
+                    }
+                    amount = rpto.getInitialAmount().min(fee);
+                }
+                default -> {
+                    return error(400, "Please choose a payment option");
+                }
+            }
         }
 
-
+        if (amount.signum() <= 0) {
+            return error(400, "There is nothing to pay");
+        }
         try {
+            long paise = amount.setScale(2, java.math.RoundingMode.HALF_UP).movePointRight(2).longValueExact();
             JSONObject options = new JSONObject();
-            options.put("amount", RPC_AMOUNT_PAISE);
+            options.put("amount", paise);
             options.put("currency", "INR");
             options.put("receipt", enrollmentId);
             Order order = razorpayClient.orders.create(options);
             String orderId = order.get("id");
-            enrollment.setRazorpayOrderId(orderId);
-            enrollment.setPaymentStatus(PaymentStatus.PENDING);
-            enrollment.setStatus(EnrollmentStatus.PAYMENT_PENDING);
-
-            // Student is about to pay: give the held seat a fresh time window
-            if (enrollment.getBatchSlot() != null && enrollment.getSlotReservedAt() != null) {
-                enrollment.setSlotReservedAt(java.time.LocalDateTime.now(java.time.ZoneId.of("Asia/Kolkata")));
+            paymentRepository.save(RpcPayment.builder()
+                    .enrollmentId(enrollmentId).type(type).amount(amount)
+                    .status(RpcPayment.CREATED).razorpayOrderId(orderId).build());
+            if (promo != null) {
+                promoCoupons.reserve(promo, enrollment.getUserId() != null ? enrollment.getUserId() : accessGuard.mobileUserId(),
+                        enrollmentId, orderId);
             }
 
-            rpcRepository.save(enrollment);
+            if (!paid) {
+                enrollment.setRazorpayOrderId(orderId);
+                enrollment.setPaymentStatus(PaymentStatus.PENDING);
+                enrollment.setStatus(EnrollmentStatus.PAYMENT_PENDING);
+
+                // Student is about to pay: give the held seat a fresh time window
+                if (enrollment.getBatchSlot() != null && enrollment.getSlotReservedAt() != null) {
+                    enrollment.setSlotReservedAt(nowIst());
+                }
+                rpcRepository.save(enrollment);
+            }
+
             RpcPaymentResponse response = RpcPaymentResponse.builder()
                     .enrollmentId(enrollmentId)
                     .razorpayOrderId(orderId)
                     .keyId(razorpayKeyId)
-                    .amount(RPC_AMOUNT_PAISE)
+                    .amount(paise)
                     .currency("INR")
-                    .paymentStatus(PaymentStatus.PENDING.name())
-                    .enrollmentStatus(EnrollmentStatus.PAYMENT_PENDING.name())
+                    .paymentStatus(enrollment.getPaymentStatus().name())
+                    .enrollmentStatus(enrollment.getStatus().name())
                     .build();
 
             return success(200, "Razorpay order created", response);
@@ -553,9 +613,7 @@ public class RpcServiceImpl implements RpcService {
             return error(404, "RPC enrollment not found");
         }
 
-        if (enrollment.getRazorpayOrderId() == null) {
-            return error(400, "Razorpay order not found");
-        }
+        boolean alreadyPaid = enrollment.getPaymentStatus() == PaymentStatus.SUCCESS;
 
         try {
             JSONObject attributes = new JSONObject();
@@ -565,33 +623,66 @@ public class RpcServiceImpl implements RpcService {
             boolean verified = Utils.verifyPaymentSignature(attributes, getRazorpayKeySecret());
             if (!verified) {
                 // a wrong signature from anyone must never undo a payment that already succeeded
-                if (enrollment.getPaymentStatus() != PaymentStatus.SUCCESS) {
+                if (!alreadyPaid) {
                     enrollment.setPaymentStatus(PaymentStatus.FAILED);
                     rpcRepository.save(enrollment);
                 }
                 return error(400, "Payment verification failed");
             }
 
-            if (!enrollment.getRazorpayOrderId().equals(request.getRazorpayOrderId())) {
+            RpcPayment payment = paymentRepository.findByRazorpayOrderId(request.getRazorpayOrderId()).orElse(null);
+            if (payment == null && !alreadyPaid && request.getRazorpayOrderId().equals(enrollment.getRazorpayOrderId())) {
+                // Order made just before this version went live, when the fee was fixed
+                payment = RpcPayment.builder()
+                        .enrollmentId(enrollment.getEnrollmentId()).type("FULL")
+                        .amount(com.vayurathaEcom.vayuecom.service.rpto.RptoService.DEFAULT_FEE)
+                        .status(RpcPayment.CREATED).razorpayOrderId(request.getRazorpayOrderId()).build();
+            }
+            if (payment == null || !payment.getEnrollmentId().equals(enrollment.getEnrollmentId())) {
                 return error(400, "Invalid Razorpay order");
             }
 
-            enrollment.setRazorpayOrderId(request.getRazorpayOrderId());
-            enrollment.setRazorpayPaymentId(request.getRazorpayPaymentId());
-            enrollment.setRazorpaySignature(request.getRazorpaySignature());
-            enrollment.setPaymentStatus(PaymentStatus.SUCCESS);
+            // The app may send the same payment twice: count it once
+            if (!RpcPayment.PAID.equals(payment.getStatus())) {
+                payment.setStatus(RpcPayment.PAID);
+                payment.setRazorpayPaymentId(request.getRazorpayPaymentId());
+                payment.setPaidAt(nowIst());
+                paymentRepository.save(payment);
 
+                BigDecimal before = alreadyPaid && enrollment.getAmountPaid() != null ? enrollment.getAmountPaid() : BigDecimal.ZERO;
+                enrollment.setAmountPaid(before.add(payment.getAmount()));
+                // First payment with a coupon: the lower fee is the fee, even if another unpaid order changed it
+                var coupon = promoCoupons.markPaid(request.getRazorpayOrderId(), request.getRazorpayPaymentId(),
+                        enrollment.getEnrollmentId());
+                if (!alreadyPaid && coupon.isPresent()) {
+                    enrollment.setTotalFee(coupon.get().getFinalAmount());
+                } else if (!alreadyPaid && enrollment.getRpto() != null && enrollment.getRpto().getFee() != null) {
+                    enrollment.setTotalFee(enrollment.getRpto().getFee());
+                }
+                if (enrollment.getTotalFee() == null) {
+                    enrollment.setTotalFee(payment.getAmount());
+                }
+
+                // The first payment confirms the seat. A balance payment changes the money only.
+                if (!alreadyPaid) {
+                    enrollment.setRazorpayOrderId(request.getRazorpayOrderId());
+                    enrollment.setRazorpayPaymentId(request.getRazorpayPaymentId());
+                    enrollment.setRazorpaySignature(request.getRazorpaySignature());
+                    enrollment.setPaymentStatus(PaymentStatus.SUCCESS);
+                    enrollment.setSlotReservedAt(null);
+                    enrollment.setStatus(enrollment.getBatchSlot() != null
+                            ? EnrollmentStatus.ENROLLED
+                            : EnrollmentStatus.PAYMENT_APPROVED);
+                }
+                rpcRepository.save(enrollment);
+            }
 
             boolean slotConfirmed = enrollment.getBatchSlot() != null;
-            enrollment.setSlotReservedAt(null);
-            enrollment.setStatus(slotConfirmed
-                    ? EnrollmentStatus.ENROLLED
-                    : EnrollmentStatus.PAYMENT_APPROVED);
-            rpcRepository.save(enrollment);
-
             RpcPaymentVerifyResponse data = RpcPaymentVerifyResponse.builder()
                     .enrollmentId(enrollment.getEnrollmentId())
                     .slotConfirmed(slotConfirmed)
+                    .amountPaid(enrollment.getAmountPaid())
+                    .balance(enrollment.getBalance())
                     .build();
 
             return success(
@@ -608,10 +699,41 @@ public class RpcServiceImpl implements RpcService {
     }
 
     @Override
-    public ApiResponseDto<?> getAvailableSlots() {
+    @Transactional(readOnly = true)
+    public ApiResponseDto<?> getMyBookings() {
+        List<RpcEnroll> mine = rpcRepository.findMyPaid(
+                accessGuard.requireMobileUserId(), accessGuard.mobileEmail(), PaymentStatus.SUCCESS);
+        java.util.Map<Long, String> names = rpcBatchNamer.namesFor(mine.stream()
+                .map(RpcEnroll::getBatchSlot).filter(java.util.Objects::nonNull).toList());
+        return success(200, "My RPC bookings", mine.stream().map(e -> {
+            RpcBatchSlot slot = e.getBatchSlot();
+            return new com.vayurathaEcom.vayuecom.DTO.rpto.RptoDtos.MyRpcBooking(
+                    e.getEnrollmentId(), e.getUsername(), e.getStatus().name(), e.getTotalFee(), e.getAmountPaid(), e.getBalance(),
+                    slot == null ? null : slot.getId(),
+                    slot == null ? null : names.get(slot.getId()),
+                    slot == null ? null : slot.getBatchDate(),
+                    e.getRpto() == null ? null : com.vayurathaEcom.vayuecom.service.rpto.RptoService.view(e.getRpto(), 0, null));
+        }).toList());
+    }
+
+    private boolean isMine(RpcEnroll enrollment) {
+        Long me = accessGuard.mobileUserId();
+        if (me == null) return false;
+        return enrollment.getUserId() != null
+                ? me.equals(enrollment.getUserId())
+                : enrollment.getEmail() != null && enrollment.getEmail().equalsIgnoreCase(accessGuard.mobileEmail());
+    }
+
+    private static java.time.LocalDateTime nowIst() {
+        return java.time.LocalDateTime.now(java.time.ZoneId.of("Asia/Kolkata"));
+    }
+
+    @Override
+    public ApiResponseDto<?> getAvailableSlots(Long rptoId) {
+        Rpto rpto = rptoService.resolve(rptoId);
         LocalDate today = LocalDate.now(java.time.ZoneId.of("Asia/Kolkata"));
-        List<RpcBatchSlot> slots = slotRepository.findByBatchDateGreaterThanEqualAndStatusOrderByBatchDateAsc(
-                today, SlotStatus.AVAILABLE
+        List<RpcBatchSlot> slots = slotRepository.findByRpto_IdAndBatchDateGreaterThanEqualAndStatusOrderByBatchDateAsc(
+                rpto.getId(), today, SlotStatus.AVAILABLE
         );
 
         java.util.Map<Long, String> names = rpcBatchNamer.namesFor(slots);

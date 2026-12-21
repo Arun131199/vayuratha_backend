@@ -25,6 +25,14 @@ public interface UserRepository extends JpaRepository<User,Long> {
             @org.springframework.data.repository.query.Param("userId") Long userId,
             @org.springframework.data.repository.query.Param("token") String token
     );
+    /** Forgets a push token Expo says no longer reaches a phone (app removed or logged out). */
+    @org.springframework.transaction.annotation.Transactional
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.data.jpa.repository.Query(
+            "update User u set u.pushToken = null where u.pushToken = :token"
+    )
+    int clearPushToken(@org.springframework.data.repository.query.Param("token") String token);
+
     Optional<User> findByReferralCodeIgnoreCase(String referralCode);
     boolean existsByReferralCode(String referralCode);
     long countByReferredBy_Id(Long userId);

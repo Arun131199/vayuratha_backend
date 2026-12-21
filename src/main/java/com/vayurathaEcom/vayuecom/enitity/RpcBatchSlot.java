@@ -14,7 +14,7 @@ import java.time.LocalDateTime;
         schema = "ecom",
         uniqueConstraints = {
                 @UniqueConstraint(
-                        columnNames = {"batch_date", "batch_day"}
+                        name = "uk_rpc_batch_slot_rpto_date", columnNames = {"rpto_id", "batch_date"}
                 )
         }
 )
@@ -28,6 +28,11 @@ public class RpcBatchSlot {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    /** Training centre of this batch. Null only until RptoMigration has run. */
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "rpto_id")
+    private Rpto rpto;
 
     @Column(name = "batch_date", nullable = false)
     private LocalDate batchDate;

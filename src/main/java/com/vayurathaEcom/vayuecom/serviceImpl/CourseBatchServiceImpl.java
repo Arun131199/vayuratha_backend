@@ -72,6 +72,7 @@ public class CourseBatchServiceImpl implements CourseBatchService {
     private final EmailService emailService;
     private final CourseService courseService;
     private final ScoreCouponServiceImpl scoreCouponService;
+    private final com.vayurathaEcom.vayuecom.service.coupon.PromoCouponService promoCoupons;
 
     @Value("${course.slot-hold-minutes:15}")
     private long holdMinutes;
@@ -531,7 +532,17 @@ public class CourseBatchServiceImpl implements CourseBatchService {
                 ? couponCode.trim()
                 : null;
 
-        if (normalizedCoupon != null && enrollment.getUserId() != null) {
+        com.vayurathaEcom.vayuecom.service.coupon.PromoCouponService.Quote promo = null;
+        if (normalizedCoupon != null && promoCoupons.isPromoCode(normalizedCoupon)) {
+            // A coupon code staff added in the dashboard
+            try {
+                promo = promoCoupons.quote(enrollment.getUserId(), normalizedCoupon,
+                        com.vayurathaEcom.vayuecom.service.coupon.PromoCouponService.COURSE, price);
+                payablePrice = promo.finalAmount();
+            } catch (org.springframework.web.server.ResponseStatusException ex) {
+                return error(ex.getStatusCode().value(), ex.getReason() != null ? ex.getReason() : "Invalid coupon");
+            }
+        } else if (normalizedCoupon != null && enrollment.getUserId() != null) {
             try {
                 var couponInfo = scoreCouponService.validate(enrollment.getUserId(), normalizedCoupon);
                 int discountPercent = couponInfo.discountPercent();
@@ -559,6 +570,9 @@ public class CourseBatchServiceImpl implements CourseBatchService {
             String orderId = order.get("id");
 
             enrollment.setRazorpayOrderId(orderId);
+            if (promo != null) {
+                promoCoupons.reserve(promo, enrollment.getUserId(), enrollmentId, orderId);
+            }
             enrollment.setPaymentStatus(PaymentStatus.PENDING);
             if (enrollment.getStatus() != EnrollmentStatus.ENROLLED) {
                 enrollment.setStatus(EnrollmentStatus.PAYMENT_PENDING);
@@ -626,8 +640,12 @@ public class CourseBatchServiceImpl implements CourseBatchService {
             return error(500, "Unable to verify payment");
         }
 
+        // A dashboard coupon on this order counts as used now
+        boolean promoUsed = promoCoupons.markPaid(request.getRazorpayOrderId(), request.getRazorpayPaymentId(),
+                enrollment.getEnrollmentId()).isPresent();
         String couponToConsume = request.getCouponCode();
-        if (couponToConsume != null && !couponToConsume.isBlank() && enrollment.getUserId() != null) {
+        if (!promoUsed && couponToConsume != null && !couponToConsume.isBlank() && enrollment.getUserId() != null
+                && !promoCoupons.isPromoCode(couponToConsume)) {
             try {
                 scoreCouponService.consume(enrollment.getUserId(), couponToConsume.trim());
             } catch (Exception ex) {

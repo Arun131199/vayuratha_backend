@@ -12,6 +12,9 @@ import java.util.List;
 
 @Data
 public class RpcBatchGenerateRequest {
+    // Null: the main RPTO
+    private Long rptoId;
+
 
     @NotNull(message = "Start date is required")
     private LocalDate startDate;

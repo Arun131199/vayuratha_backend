@@ -46,15 +46,18 @@ public class RpcBatchServiceImpl implements RpcBatchService {
     private final RpcBatchNamer batchNamer;
     private final RpcBatchSlotRepository slotRepository;
     private final RpcRepository rpcRepository;
+    private final com.vayurathaEcom.vayuecom.service.rpto.RptoService rptoService;
 
     @Value("${rpc.slot-hold-minutes:15}")
     private long holdMinutes;
 
     @Override
     @Transactional(readOnly = true)
-    public ApiResponseDto<?> getAllBatches() {
+    public ApiResponseDto<?> getAllBatches(Long rptoId) {
         LocalDate today = today();
-        List<RpcBatchSlot> all = slotRepository.findAllByOrderByBatchDateAsc();
+        List<RpcBatchSlot> all = rptoId == null
+                ? slotRepository.findAllByOrderByBatchDateAsc()
+                : slotRepository.findByRpto_IdOrderByBatchDateAsc(rptoId);
         Map<Long, String> names = batchNamer.namesFor(all);
 
         List<RpcBatchResponse> batches = all.stream()
@@ -101,6 +104,7 @@ public class RpcBatchServiceImpl implements RpcBatchService {
             return error(400, "Date range cannot be more than 1 year");
         }
 
+        var rpto = rptoService.resolve(request.getRptoId());
         List<BatchDay> selectedDays = request.getDays();
         int created = 0;
         int skipped = 0;
@@ -110,11 +114,12 @@ public class RpcBatchServiceImpl implements RpcBatchService {
         while (!date.isAfter(end)) {
             BatchDay batchDay = toBatchDay(date.getDayOfWeek());
 
-            if (batchDay != null && selectedDays.contains(batchDay)) {
-                if (slotRepository.existsByBatchDateAndBatchDay(date, batchDay)) {
+            if (selectedDays.contains(batchDay)) {
+                if (slotRepository.existsByRpto_IdAndBatchDate(rpto.getId(), date)) {
                     skipped++;
                 } else {
                     slotRepository.save(RpcBatchSlot.builder()
+                            .rpto(rpto)
                             .batchDate(date)
                             .batchDay(batchDay)
                             .maxStudents(request.getMaxStudents())
@@ -149,15 +154,13 @@ public class RpcBatchServiceImpl implements RpcBatchService {
         }
 
         BatchDay batchDay = toBatchDay(date.getDayOfWeek());
-        if (batchDay == null) {
-            return error(400, "RPC batches can only be created on Monday or Thursday");
-        }
-
-        if (slotRepository.existsByBatchDateAndBatchDay(date, batchDay)) {
-            return error(409, "A batch already exists on this date");
+        var rpto = rptoService.resolve(request.getRptoId());
+        if (slotRepository.existsByRpto_IdAndBatchDate(rpto.getId(), date)) {
+            return error(409, "This RPTO already has a batch on this date");
         }
 
         RpcBatchSlot slot = slotRepository.save(RpcBatchSlot.builder()
+                .rpto(rpto)
                 .batchDate(date)
                 .batchDay(batchDay)
                 .maxStudents(request.getMaxStudents())
@@ -323,6 +326,17 @@ public class RpcBatchServiceImpl implements RpcBatchService {
                     reserveResponse(enrollment, slotId, true));
         }
 
+        var wantedRpto = slotRepository.findById(slotId).map(RpcBatchSlot::getRpto).orElse(null);
+        if (wantedRpto != null) {
+            if (!paid && !wantedRpto.isActive()) {
+                return error(409, "This RPTO is not taking bookings now. Please choose another one.");
+            }
+            // The fee was paid for one RPTO, so the batch has to be there too
+            if (paid && enrollment.getRpto() != null && !enrollment.getRpto().getId().equals(wantedRpto.getId())) {
+                return error(400, "You have paid for " + enrollment.getRpto().getName() + ". Please choose a batch there.");
+            }
+        }
+
         SeatResult seat = moveToSlot(enrollment, slotId);
         if (!seat.ok) {
             return error(seat.status, seat.message);
@@ -437,6 +451,13 @@ public class RpcBatchServiceImpl implements RpcBatchService {
         slotRepository.save(target);
 
         enrollment.setBatchSlot(target);
+        if (target.getRpto() != null) {
+            enrollment.setRpto(target.getRpto());
+            // Nothing paid yet: the fee follows the RPTO
+            if (enrollment.getPaymentStatus() != PaymentStatus.SUCCESS) {
+                enrollment.setTotalFee(target.getRpto().getFee());
+            }
+        }
         return SeatResult.ok(target);
     }
 
@@ -471,11 +492,7 @@ public class RpcBatchServiceImpl implements RpcBatchService {
     }
 
     private BatchDay toBatchDay(DayOfWeek day) {
-        return switch (day) {
-            case MONDAY -> BatchDay.MONDAY;
-            case THURSDAY -> BatchDay.THURSDAY;
-            default -> null;
-        };
+        return BatchDay.valueOf(day.name());
     }
 
     private void refreshStatus(RpcBatchSlot slot) {
@@ -502,6 +519,8 @@ public class RpcBatchServiceImpl implements RpcBatchService {
     private RpcBatchResponse toResponse(RpcBatchSlot slot, LocalDate today, String batchName) {
         return RpcBatchResponse.builder()
                 .id(slot.getId())
+                .rptoId(slot.getRpto() != null ? slot.getRpto().getId() : null)
+                .rptoName(slot.getRpto() != null ? slot.getRpto().getName() : null)
                 .batchName(batchName)
                 .batchDate(slot.getBatchDate())
                 .batchDay(slot.getBatchDay().name())
@@ -521,6 +540,9 @@ public class RpcBatchServiceImpl implements RpcBatchService {
 
         return RpcBatchStudentResponse.builder()
                 .rpcEnrollId(e.getId())
+                .totalFee(e.getTotalFee())
+                .amountPaid(e.getAmountPaid())
+                .balance(e.getBalance())
                 .enrollmentId(e.getEnrollmentId())
                 .username(e.getUsername())
                 .email(e.getEmail())

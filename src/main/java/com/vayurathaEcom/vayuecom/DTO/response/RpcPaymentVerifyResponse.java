@@ -10,6 +10,8 @@ import lombok.*;
 public class RpcPaymentVerifyResponse {
 
     private String enrollmentId;
+    private java.math.BigDecimal amountPaid;
+    private java.math.BigDecimal balance;
 
     // false -> payment is done but the held seat had already expired,
     //          the student has to choose a batch again

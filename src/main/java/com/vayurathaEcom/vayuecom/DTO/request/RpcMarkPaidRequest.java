@@ -6,6 +6,9 @@ import lombok.Data;
 
 @Data
 public class RpcMarkPaidRequest {
+    // Rupees collected now. Null: everything that is still due
+    private java.math.BigDecimal amount;
+
 
     // Primary key (id) of the rpc_enrollment row
     @NotNull(message = "Student is required")

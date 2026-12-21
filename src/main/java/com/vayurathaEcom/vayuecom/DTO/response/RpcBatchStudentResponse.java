@@ -10,6 +10,9 @@ import lombok.*;
 public class RpcBatchStudentResponse {
 
     private Long rpcEnrollId;
+    private java.math.BigDecimal totalFee;
+    private java.math.BigDecimal amountPaid;
+    private java.math.BigDecimal balance;
 
     private String enrollmentId;
 

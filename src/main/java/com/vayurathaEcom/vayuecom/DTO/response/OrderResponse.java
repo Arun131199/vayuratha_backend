@@ -29,6 +29,7 @@ public class OrderResponse {
     private String postalCode;
     private List<OrderItemResponse> items;
     private BigDecimal totalAmount;
+    private BigDecimal shippingFee;
     private String paymentId;
     private PaymentType paymentType;
     private String paymentReference;
@@ -42,4 +43,8 @@ public class OrderResponse {
     private String refundId;
     private String refundFailureReason;
     private LocalDateTime refundedAt;
+    private String courierName;
+    private String trackingNumber;
+    private String trackingUrl;
+    private LocalDateTime shipmentUpdatedAt;
 }

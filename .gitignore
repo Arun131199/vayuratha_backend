@@ -31,3 +31,6 @@ build/
 
 ### VS Code ###
 .vscode/
+
+# Secrets: never commit. Each machine/server keeps its own copy.
+.env

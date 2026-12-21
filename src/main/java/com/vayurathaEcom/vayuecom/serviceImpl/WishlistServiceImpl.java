@@ -29,6 +29,7 @@ public class WishlistServiceImpl implements WishlistService {
     private final ProductRepository productRepository;
     private final ServiceRepository serviceRepository;
     private final CoursesRepository coursesRepository;
+    private final com.vayurathaEcom.vayuecom.repository.services.ServicePackageRepository packageRepository;
 
     @Override
     @Transactional
@@ -183,6 +184,7 @@ public class WishlistServiceImpl implements WishlistService {
                         .itemName(service.getServiceName())
                         .description(service.getAboutService())
                         .image(service.getServiceImage())
+                        .price(startingPrice(service))
                         .category(service.getCategory())
                         .highlights(service.getUseCases());
             }
@@ -208,6 +210,15 @@ public class WishlistServiceImpl implements WishlistService {
         return builder.build();
     }
 
+
+    /** "From" price of a service: its cheapest active package, else its base price. */
+    private java.math.BigDecimal startingPrice(ServiceEntity service) {
+        return packageRepository.findByService_IdAndActiveTrueOrderByDisplayOrderAscIdAsc(service.getId()).stream()
+                .map(com.vayurathaEcom.vayuecom.enitity.services.ServicePackage::getPrice)
+                .filter(java.util.Objects::nonNull)
+                .min(java.math.BigDecimal::compareTo)
+                .orElse(service.getBasePrice());
+    }
 
     private String getItemName(WishlistItemType itemType, Long itemId) {
         return switch (itemType) {

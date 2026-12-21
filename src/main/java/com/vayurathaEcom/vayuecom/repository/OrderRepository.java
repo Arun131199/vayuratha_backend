@@ -34,4 +34,13 @@ public interface OrderRepository extends JpaRepository<Order,Long>, JpaSpecifica
     List<Order> findByOrderStatus(OrderStatus status);
     List<Order> findByUserIdOrderByOrderedAtDesc(Long userId);
 
+    /** The customer's orders with this product in the given status, newest first. */
+    @org.springframework.data.jpa.repository.Query("""
+            select distinct o.id, o.orderedAt from Order o join o.items i
+            where o.userId = :userId and i.product.id = :productId and o.orderStatus = :status
+            order by o.orderedAt desc""")
+    List<Object[]> findOrdersWithProduct(@org.springframework.data.repository.query.Param("userId") Long userId,
+                                         @org.springframework.data.repository.query.Param("productId") Long productId,
+                                         @org.springframework.data.repository.query.Param("status") OrderStatus status);
+
 }

@@ -31,6 +31,7 @@ import java.nio.charset.StandardCharsets;
 public class RpcController {
     private final RpcService service;
     private final FileExportImportService fileService;
+    private final com.vayurathaEcom.vayuecom.service.rpto.RptoService rptoService;
 
 
     @PostMapping(
@@ -57,8 +58,10 @@ public class RpcController {
     }
 
     @PostMapping("/{enrollmentId}/payment/create")
-    public ResponseEntity<ApiResponseDto<?>> createPaymentOrder(@PathVariable String enrollmentId) {
-        ApiResponseDto<?> response = service.createPaymentOrder(enrollmentId);
+    public ResponseEntity<ApiResponseDto<?>> createPaymentOrder(@PathVariable String enrollmentId,
+                                                                @RequestParam(defaultValue = "FULL") String option,
+                                                                @RequestParam(required = false) String couponCode) {
+        ApiResponseDto<?> response = service.createPaymentOrder(enrollmentId, option, couponCode);
         return ResponseEntity
                 .status(response.getStatusCode())
                 .body(response);
@@ -71,8 +74,20 @@ public class RpcController {
     }
 
     @GetMapping("/slots")
-    public ResponseEntity<ApiResponseDto<?>> getAvailableSlots() {
-        ApiResponseDto<?> response = service.getAvailableSlots();
+    public ResponseEntity<ApiResponseDto<?>> getAvailableSlots(@RequestParam(required = false) Long rptoId) {
+        ApiResponseDto<?> response = service.getAvailableSlots(rptoId);
+        return ResponseEntity.status(response.getStatusCode()).body(response);
+    }
+
+    @GetMapping("/rptos")
+    public ResponseEntity<ApiResponseDto<?>> getRptos() {
+        return ResponseEntity.ok(ApiResponseDto.builder().success(true).statusCode(200)
+                .message("RPTOs").data(rptoService.activeRptos()).build());
+    }
+
+    @GetMapping("/my")
+    public ResponseEntity<ApiResponseDto<?>> getMyBookings() {
+        ApiResponseDto<?> response = service.getMyBookings();
         return ResponseEntity.status(response.getStatusCode()).body(response);
     }
 

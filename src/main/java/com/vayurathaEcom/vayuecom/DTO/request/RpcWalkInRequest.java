@@ -14,6 +14,9 @@ import lombok.Data;
  */
 @Data
 public class RpcWalkInRequest {
+    // Rupees collected now, when paid. Null: the full fee
+    private java.math.BigDecimal amountPaid;
+
 
     @NotBlank(message = "Name is required")
     @Size(max = 100, message = "Name is too long")

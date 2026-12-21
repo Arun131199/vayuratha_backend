@@ -21,8 +21,8 @@ public class RpcBatchController {
     private final RpcBatchService service;
 
     @GetMapping
-    public ResponseEntity<ApiResponseDto<?>> getAllBatches() {
-        ApiResponseDto<?> res = service.getAllBatches();
+    public ResponseEntity<ApiResponseDto<?>> getAllBatches(@RequestParam(required = false) Long rptoId) {
+        ApiResponseDto<?> res = service.getAllBatches(rptoId);
         return ResponseEntity.status(res.getStatusCode()).body(res);
     }
 

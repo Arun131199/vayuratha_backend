@@ -16,6 +16,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Map;
 
@@ -51,14 +52,20 @@ public class AdminNotificationController {
 
     @PostMapping("/broadcast")
     public ResponseEntity<ApiResponseDto<?>> broadcast(@Valid @RequestBody BroadcastRequest request) {
-        broadcastService.sendToAllActiveUsers(
+        int recipients = broadcastService.broadcastOffer(
                 request.title().trim(),
                 request.body().trim(),
                 request.imageUrl(),
                 request.targetScreen(),
-                Map.of("type", "PROMO_OFFER")
+                Map.of("type", "PROMO_OFFER"),
+                currentAdmin()
         );
-        return respond("Offer broadcast queued", null);
+        if (recipients == 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "No user has notifications turned on in the app yet, so nobody can get this offer.");
+        }
+        String message = "Offer sent to " + recipients + " user(s)";
+        return respond(message, Map.of("success", true, "message", message, "totalUsers", recipients));
     }
 
     @GetMapping("/history")

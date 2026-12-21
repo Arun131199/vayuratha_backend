@@ -152,9 +152,15 @@ public class TestimonialServiceImpl implements TestimonialService {
                     .message("Imported " + importedCount + " new review(s) from Google")
                     .data(testimonialRepository.findAll())
                     .build();
+        } catch (org.springframework.web.client.HttpClientErrorException.Forbidden e) {
+            log.error("Google refused the review import: {}", e.getMessage());
+            return ApiResponseDto.builder().success(false).statusCode(502)
+                    .message("Google refused the request. Check that the Places API (New) is turned on for the Google API key")
+                    .build();
         } catch (Exception e) {
             log.error("Failed to import Google reviews: {}", e.getMessage());
-            return ApiResponseDto.builder().success(false).statusCode(500).message("Failed to import reviews from Google").build();
+            // Google failed, not this server: 502
+            return ApiResponseDto.builder().success(false).statusCode(502).message("Could not get reviews from Google. Please try again").build();
         }
     }
 }

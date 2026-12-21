@@ -24,9 +24,16 @@ public interface RpcService {
     ApiResponseDto<?> addRemark(Long id, AddRemarkRequest request, String currentUserEmail);
     ApiResponseDto<?> getRemarks(Long id);
     ApiResponseDto<?> getMyAssignedLeads(String currentUserEmail);
-    ApiResponseDto<?> createPaymentOrder(String enrollmentId);
+    /** option: FULL (default), INITIAL or BALANCE. */
+    ApiResponseDto<?> createPaymentOrder(String enrollmentId, String option, String couponCode);
+
+    default ApiResponseDto<?> createPaymentOrder(String enrollmentId, String option) {
+        return createPaymentOrder(enrollmentId, option, null);
+    }
+    ApiResponseDto<?> getMyBookings();
     ApiResponseDto<?> verifyPayment(RpcPaymentVerifyRequest request);
-    ApiResponseDto<?> getAvailableSlots();
+    /** Null: the main RPTO, for app versions from before RPTOs. */
+    ApiResponseDto<?> getAvailableSlots(Long rptoId);
     ApiResponseDto<?> selectSlot(String enrollmentId,RpcSlotSelectionRequest request);
 }
 

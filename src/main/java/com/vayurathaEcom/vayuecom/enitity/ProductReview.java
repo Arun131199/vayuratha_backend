@@ -54,6 +54,20 @@ public class ProductReview {
     @Column(name = "image_url")
     private String imageUrl;
 
+    /** Photos and videos added with the review, in the order the customer picked them. */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "product_review_media", schema = "ecom", joinColumns = @JoinColumn(name = "review_id"))
+    @OrderColumn(name = "position")
+    @Builder.Default
+    private java.util.List<ReviewMedia> media = new java.util.ArrayList<>();
+
+    /** The delivered order that proves this customer bought the product. */
+    @Column(name = "order_id")
+    private Long orderId;
+
+    @Column(name = "admin_replied_at")
+    private LocalDateTime adminRepliedAt;
+
     @Column(name = "is_visible")
     @Builder.Default
     private boolean isVisible = true;

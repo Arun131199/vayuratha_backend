@@ -11,7 +11,7 @@ import java.util.List;
 public interface RpcBatchService {
 
     // ----- admin dashboard -----
-    ApiResponseDto<?> getAllBatches();
+    ApiResponseDto<?> getAllBatches(Long rptoId);
     ApiResponseDto<?> getBatchDetail(Long id);
     ApiResponseDto<?> generateBatches(RpcBatchGenerateRequest request);
     ApiResponseDto<?> createBatch(RpcBatchCreateRequest request);

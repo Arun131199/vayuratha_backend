@@ -24,4 +24,11 @@ public class ProductReviewResponse {
     private boolean isVerified;
     private boolean isVisible;
     private LocalDateTime createdAt;
+    private Long productId;
+    private String productName;
+    private String productImage;
+    /** Photos and videos, each {url, mediaType}. Old reviews show their single photo here too. */
+    private java.util.List<com.vayurathaEcom.vayuecom.enitity.ReviewMedia> media;
+    private Long orderId;
+    private LocalDateTime adminRepliedAt;
 }

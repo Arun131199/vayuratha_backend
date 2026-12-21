@@ -58,6 +58,7 @@ public class ServiceEnrollServiceImpl implements ServiceEnrollService {
     private final UserRepository userRepository;
     private final PilotNotificationService pilotNotificationService;
     private final com.vayurathaEcom.vayuecom.service.PaymentProofService paymentProofService;
+    private final com.vayurathaEcom.vayuecom.service.coupon.PromoCouponService promoCoupons;
 
     private static final Set<String> ALLOWED_SORT = Set.of("createdAt", "updatedAt", "fullName", "serviceName", "status");
 
@@ -117,6 +118,13 @@ public class ServiceEnrollServiceImpl implements ServiceEnrollService {
         BigDecimal baseFare = selectedPackage.getPrice() != null
                 ? selectedPackage.getPrice()
                 : BigDecimal.ZERO;
+        // Paid with a coupon: the fare is the lower one the payment was made for
+        var coupon = dto.getPaymentReference() == null ? java.util.Optional.<com.vayurathaEcom.vayuecom.enitity.coupon.CouponRedemption>empty()
+                : promoCoupons.usedForPayment(dto.getPaymentReference().trim())
+                        .filter(r -> com.vayurathaEcom.vayuecom.service.coupon.PromoCouponService.SERVICE.equals(r.getTarget()));
+        if (coupon.isPresent()) {
+            baseFare = coupon.get().getFinalAmount();
+        }
         BigDecimal gstAmount = baseFare
                 .multiply(new BigDecimal("0.18"))
                 .setScale(0, RoundingMode.HALF_UP);
@@ -151,6 +159,7 @@ public class ServiceEnrollServiceImpl implements ServiceEnrollService {
                 .build();
 
         ServiceEnrollment saved = repository.save(enrollment);
+        coupon.ifPresent(r -> promoCoupons.attachReference(r.getId(), saved.getServiceEnrollmentId()));
         pilotNotificationService.pilotsNewJob(saved);
 
         try {

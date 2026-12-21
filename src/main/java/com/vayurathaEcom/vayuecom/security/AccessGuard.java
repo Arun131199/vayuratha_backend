@@ -55,6 +55,22 @@ public class AccessGuard {
         return id;
     }
 
+    /** Staff with one of these permissions, or a full admin role. */
+    public void requirePermission(String... permissions) {
+        if (has("ROLE_ADMIN") || has("ROLE_SUPER_ADMIN")) return;
+        for (String p : permissions) {
+            if (has("PERMISSION_" + p)) return;
+        }
+        throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You do not have permission to do this. Please contact your admin");
+    }
+
+    /** Only the customer themselves: used for changes to a customer's own cart, wishlist and addresses. */
+    public void requireSelf(Long userId) {
+        if (userId == null || !userId.equals(mobileUserId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You can only change your own account details");
+        }
+    }
+
     public void requireSelfOrStaff(Long userId) {
         if (isStaff()) return;
         if (userId == null || !userId.equals(mobileUserId())) {

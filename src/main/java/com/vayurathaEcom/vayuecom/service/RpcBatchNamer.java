@@ -38,10 +38,11 @@ public class RpcBatchNamer {
 
             String label = month.getMonth().getDisplayName(TextStyle.NARROW_STANDALONE, Locale.ENGLISH);
 
-            int number = 1;
+            // Each RPTO numbers its own batches
+            Map<Long, Integer> numbers = new HashMap<>();
             for (RpcBatchSlot slot : inMonth) {
-                names.put(slot.getId(), label + number);
-                number++;
+                Long rptoId = slot.getRpto() != null ? slot.getRpto().getId() : 0L;
+                names.put(slot.getId(), label + numbers.merge(rptoId, 1, Integer::sum));
             }
         }
         return names;

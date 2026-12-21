@@ -1,7 +1,6 @@
 package com.vayurathaEcom.vayuecom.repository;
 
 import com.vayurathaEcom.vayuecom.enitity.RpcBatchSlot;
-import com.vayurathaEcom.vayuecom.enums.BatchDay;
 import com.vayurathaEcom.vayuecom.enums.SlotStatus;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.*;
@@ -16,10 +15,14 @@ import java.util.Optional;
 public interface RpcBatchSlotRepository
         extends JpaRepository<RpcBatchSlot, Long> {
 
-    boolean existsByBatchDateAndBatchDay(
-            LocalDate batchDate,
-            BatchDay batchDay
-    );
+    boolean existsByRpto_IdAndBatchDate(Long rptoId, LocalDate batchDate);
+
+    boolean existsByRpto_Id(Long rptoId);
+
+    List<RpcBatchSlot> findByRpto_IdOrderByBatchDateAsc(Long rptoId);
+
+    List<RpcBatchSlot> findByRpto_IdAndBatchDateGreaterThanEqualAndStatusOrderByBatchDateAsc(
+            Long rptoId, LocalDate date, SlotStatus status);
 
     List<RpcBatchSlot>
     findByBatchDateGreaterThanEqualAndStatusOrderByBatchDateAsc(

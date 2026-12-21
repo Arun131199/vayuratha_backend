@@ -236,7 +236,8 @@ public class CourseController {
             @PathVariable Long id,
             @RequestBody java.util.Map<String, String> body) {
         com.vayurathaEcom.vayuecom.enums.EnrollmentStatus status =
-                com.vayurathaEcom.vayuecom.enums.EnrollmentStatus.valueOf(body.get("status"));
+                com.vayurathaEcom.vayuecom.util.EnumParams.require(
+                        com.vayurathaEcom.vayuecom.enums.EnrollmentStatus.class, body.get("status"), "status");
         String remarks = body.get("remarks");
         return ResponseEntity.ok(courseService.updateEnrollmentStatus(id, status, remarks));
     }

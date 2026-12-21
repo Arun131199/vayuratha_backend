@@ -11,6 +11,8 @@ import java.time.LocalDate;
 @Builder
 public class RpcBatchResponse {
     private Long id;
+    private Long rptoId;
+    private String rptoName;
     private String batchName;
     private LocalDate batchDate;
     private String batchDay;

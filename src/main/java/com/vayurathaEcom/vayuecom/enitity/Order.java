@@ -99,6 +99,10 @@ public class Order {
     private OrderStatus orderStatus =
             OrderStatus.PENDING;
 
+    /** Delivery charge included in totalAmount (0 when shipping was free). */
+    @Column(name = "shipping_fee", precision = 10, scale = 2)
+    private BigDecimal shippingFee;
+
     @Column(name = "special_instructions",
             columnDefinition = "TEXT")
     private String specialInstructions;
@@ -123,6 +127,20 @@ public class Order {
 
     @Column(name = "refunded_at")
     private LocalDateTime refundedAt;
+
+    // ---- Courier shipment, added by staff on the dashboard and shown in the app's Track Order ----
+    @Column(name = "courier_name", length = 100)
+    private String courierName;
+
+    @Column(name = "tracking_number", length = 100)
+    private String trackingNumber;
+
+    /** The courier's tracking page, if any. */
+    @Column(name = "tracking_url", length = 500)
+    private String trackingUrl;
+
+    @Column(name = "shipment_updated_at")
+    private LocalDateTime shipmentUpdatedAt;
 
     @CreationTimestamp
     @Column(name = "ordered_at", updatable = false)

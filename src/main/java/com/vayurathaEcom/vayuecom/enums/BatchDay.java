@@ -2,5 +2,10 @@ package com.vayurathaEcom.vayuecom.enums;
 
 public enum BatchDay {
     MONDAY,
-    THURSDAY
+    TUESDAY,
+    WEDNESDAY,
+    THURSDAY,
+    FRIDAY,
+    SATURDAY,
+    SUNDAY
 }

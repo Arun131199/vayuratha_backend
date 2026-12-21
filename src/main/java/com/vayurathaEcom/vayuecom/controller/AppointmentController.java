@@ -45,7 +45,7 @@ public class AppointmentController {
     public ResponseEntity<ApiResponseDto<?>> updateStatus(
             @PathVariable Long id,
             @RequestBody Map<String, String> body) {
-        AppointmentStatus status = AppointmentStatus.valueOf(body.get("status"));
+        AppointmentStatus status = com.vayurathaEcom.vayuecom.util.EnumParams.require(AppointmentStatus.class, body.get("status"), "status");
         String remarks = body.get("remarks");
         return ResponseEntity.ok(appointmentService.updateStatus(id, status, remarks));
     }
