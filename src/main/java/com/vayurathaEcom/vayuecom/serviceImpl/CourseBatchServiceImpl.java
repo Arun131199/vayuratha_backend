@@ -533,7 +533,8 @@ public class CourseBatchServiceImpl implements CourseBatchService {
                 : null;
 
         com.vayurathaEcom.vayuecom.service.coupon.PromoCouponService.Quote promo = null;
-        if (normalizedCoupon != null && promoCoupons.isPromoCode(normalizedCoupon)) {
+        if (normalizedCoupon != null && promoCoupons.usesPromo(enrollment.getUserId(), normalizedCoupon,
+                com.vayurathaEcom.vayuecom.service.coupon.PromoCouponService.COURSE)) {
             // A coupon code staff added in the dashboard
             try {
                 promo = promoCoupons.quote(enrollment.getUserId(), normalizedCoupon,
@@ -644,8 +645,8 @@ public class CourseBatchServiceImpl implements CourseBatchService {
         boolean promoUsed = promoCoupons.markPaid(request.getRazorpayOrderId(), request.getRazorpayPaymentId(),
                 enrollment.getEnrollmentId()).isPresent();
         String couponToConsume = request.getCouponCode();
-        if (!promoUsed && couponToConsume != null && !couponToConsume.isBlank() && enrollment.getUserId() != null
-                && !promoCoupons.isPromoCode(couponToConsume)) {
+        // no dashboard coupon was reserved on this order, so the code was the customer's test reward
+        if (!promoUsed && couponToConsume != null && !couponToConsume.isBlank() && enrollment.getUserId() != null) {
             try {
                 scoreCouponService.consume(enrollment.getUserId(), couponToConsume.trim());
             } catch (Exception ex) {

@@ -481,7 +481,8 @@ public class ProductServiceImpl implements ProductService {
 
         // A coupon code staff added in the dashboard
         com.vayurathaEcom.vayuecom.service.coupon.PromoCouponService.Quote promo = null;
-        if (promoCoupons.isPromoCode(request.getCouponCode())) {
+        if (promoCoupons.usesPromo(request.getUserId(), request.getCouponCode(),
+                com.vayurathaEcom.vayuecom.service.coupon.PromoCouponService.PRODUCT)) {
             try {
                 promo = promoCoupons.quote(request.getUserId(), request.getCouponCode(),
                         com.vayurathaEcom.vayuecom.service.coupon.PromoCouponService.PRODUCT, total);

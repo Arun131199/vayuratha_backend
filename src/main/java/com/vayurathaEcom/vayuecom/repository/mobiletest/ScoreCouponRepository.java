@@ -14,6 +14,8 @@ public interface ScoreCouponRepository extends JpaRepository<ScoreCoupon, Long> 
 
     Optional<ScoreCoupon> findByCode(String code);
 
+    boolean existsByCodeIgnoreCase(String code);
+
     boolean existsByCode(String code);
 
     List<ScoreCoupon> findByUserIdOrderByIdDesc(Long userId);

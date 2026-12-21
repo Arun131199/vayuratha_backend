@@ -61,6 +61,23 @@ public class PromoCouponService {
     }
 
     /**
+     * Should this code be read as the dashboard coupon? A dashboard coupon may share its code with a
+     * mobile-test reward (e.g. VAYURATHA50). Then a customer who holds that reward, unused and valid,
+     * gets the reward on a course or product; everyone else (and every RPC / service booking) gets
+     * the dashboard coupon.
+     */
+    public boolean usesPromo(Long userId, String code, String target) {
+        if (!isPromoCode(code)) return false;
+        String what = normaliseTarget(target);
+        if ((COURSE.equals(what) || PRODUCT.equals(what)) && holdsTestReward(userId, code)) return false;
+        return true;
+    }
+
+    private boolean holdsTestReward(Long userId, String code) {
+        return userId != null && scoreCoupons.holdsValid(userId, code.trim());
+    }
+
+    /**
      * Checks the coupon for this user and price, and returns the price after it. Throws with a message the user can read.
      * Not @Transactional on purpose: a refused coupon must not mark the caller's payment transaction as failed.
      */
@@ -102,7 +119,7 @@ public class PromoCouponService {
         String code = request.code() == null ? "" : request.code().trim();
         String what = normaliseTarget(request.target());
         BigDecimal amount = request.amount() == null ? BigDecimal.ZERO : request.amount();
-        if (!isPromoCode(code) && (COURSE.equals(what) || PRODUCT.equals(what))) {
+        if (!usesPromo(userId, code, what) && (COURSE.equals(what) || PRODUCT.equals(what))) {
             var info = scoreCoupons.validate(userId, code);
             BigDecimal discount = amount.multiply(BigDecimal.valueOf(info.discountPercent()))
                     .divide(BigDecimal.valueOf(100), 0, RoundingMode.HALF_UP).min(amount);
@@ -317,9 +334,7 @@ public class PromoCouponService {
         if (!code.matches("[A-Z0-9_-]{3,40}")) {
             throw bad(HttpStatus.BAD_REQUEST, "Code must be 3 to 40 letters or numbers (no spaces)");
         }
-        if (code.matches("VAYURATHA\\d+")) {
-            throw bad(HttpStatus.BAD_REQUEST, "Codes like VAYURATHA25 are kept for mobile-test coupons. Please pick another code.");
-        }
+        // A code may match a mobile-test reward (e.g. VAYURATHA50): see usesPromo for which one a customer gets
         String title = req.title() == null ? "" : req.title().trim();
         if (title.isEmpty() || title.length() > 120) throw bad(HttpStatus.BAD_REQUEST, "Please give a title (up to 120 letters)");
         String type = req.discountType() == null ? "" : req.discountType().trim().toUpperCase(Locale.ROOT);

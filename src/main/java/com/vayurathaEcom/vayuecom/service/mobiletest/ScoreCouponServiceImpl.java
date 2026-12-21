@@ -114,6 +114,21 @@ public class ScoreCouponServiceImpl {
                 .toList();
     }
 
+    /**
+     * Does this customer hold this code, unused and not expired? Never throws: a throw from a
+     * transactional method would mark the caller's transaction rollback-only.
+     */
+    public boolean holdsValid(Long userId, String code) {
+        if (userId == null || code == null || code.isBlank()) return false;
+        String normalized = normalize(code);
+        Instant now = Instant.now();
+        return coupons.findByUserIdOrderByIdDesc(userId).stream()
+                .filter(x -> normalize(x.getCode()).equals(normalized))
+                .findFirst()
+                .map(c -> !Boolean.TRUE.equals(c.getUsed()) && c.getExpiresAt().isAfter(now))
+                .orElse(false);
+    }
+
     @Transactional(readOnly = true)
     public CouponInfo validate(Long userId, String code) {
         String normalized = normalize(code);
@@ -225,6 +240,17 @@ public class ScoreCouponServiceImpl {
                     );
                 })
                 .toList();
+    }
+
+    /**
+     * A code the mobile test gives out (one per score tier, e.g. Vayuratha25), or one already given to someone.
+     * A dashboard coupon with the same code would take its place at checkout, so it is not allowed.
+     */
+    public boolean isTestRewardCode(String code) {
+        if (code == null || code.isBlank()) return false;
+        String c = code.trim();
+        boolean tierCode = tiers.stream().anyMatch(t -> buildFixedCode(t[1]).equalsIgnoreCase(c));
+        return tierCode || coupons.existsByCodeIgnoreCase(c);
     }
 
     private String buildFixedCode(int discountPercent) {
