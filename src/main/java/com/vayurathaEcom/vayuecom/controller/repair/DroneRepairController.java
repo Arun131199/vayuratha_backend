@@ -64,10 +64,10 @@ public class DroneRepairController {
             @RequestParam(defaultValue = "false") boolean all
     ) {
         CompanyUser currentCompanyUser = optionalCurrentCompanyUser();
-        boolean isSuperAdmin = isSuperAdminRole(currentCompanyUser);
+        boolean canSeeAll = canSeeAllLeads(currentCompanyUser);
         return ok(
                 "Repair requests fetched",
-                droneRepairService.listRepairRequestsForCompanyUser(currentCompanyUser, all || isSuperAdmin)
+                droneRepairService.listRepairRequestsForCompanyUser(currentCompanyUser, canSeeAll)
         );
     }
 
@@ -103,13 +103,18 @@ public class DroneRepairController {
         return companyUserRepository.findByEmail(auth.getName()).orElse(null);
     }
 
-    private boolean isSuperAdminRole(CompanyUser user) {
+    /**
+     * Admins, and staff given the "view all leads" permission, see every enquiry; others see the ones
+     * assigned to them. (The old ?all=true no longer widens the list: it let anyone see everything.)
+     */
+    private boolean canSeeAllLeads(CompanyUser user) {
         if (user == null) return true;
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth == null) return false;
         return auth.getAuthorities().stream()
                 .anyMatch(a -> "ROLE_ADMIN".equalsIgnoreCase(a.getAuthority())
-                        || "ROLE_SUPER_ADMIN".equalsIgnoreCase(a.getAuthority()));
+                        || "ROLE_SUPER_ADMIN".equalsIgnoreCase(a.getAuthority())
+                        || "PERMISSION_LEADS_VIEW".equals(a.getAuthority()));
     }
 
     private <T> ResponseEntity<ApiResponseDto<T>> ok(String message, T data) {

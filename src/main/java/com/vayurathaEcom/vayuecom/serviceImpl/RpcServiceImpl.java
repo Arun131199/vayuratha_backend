@@ -115,8 +115,9 @@ public class RpcServiceImpl implements RpcService {
 
     @Override
     public ApiResponseDto<?> getAllEnrollments() {
+        // newest first, like the dashboard notifications, so a new enquiry is on the first page
         List<RpcEnroll> rpcEnrolls=repository.findAll().stream()
-                .sorted(java.util.Comparator.comparing(RpcEnroll::getId))
+                .sorted(java.util.Comparator.comparing(RpcEnroll::getId).reversed())
                 .toList();
 
         if(rpcEnrolls.isEmpty()){

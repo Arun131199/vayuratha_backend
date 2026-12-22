@@ -59,6 +59,9 @@ public enum Permission {
     // coupons
     COUPONS_READ, COUPONS_WRITE, COUPONS_UPDATE, COUPONS_DELETE,
 
+    // Leads: see every enquiry/booking, not only the ones assigned to you (admins always can)
+    LEADS_VIEW,
+
     //web settings
     WEB_SETTINGS_READ, WEB_SETTINGS_WRITE, WEB_SETTINGS_UPDATE,WEB_SETTINGS_DELETE,
 

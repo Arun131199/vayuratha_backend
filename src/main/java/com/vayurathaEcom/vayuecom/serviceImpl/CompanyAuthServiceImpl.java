@@ -483,7 +483,7 @@ public class CompanyAuthServiceImpl implements CompanyAuthService {
 
         for (Permission perm : effectivePermissions) {
             String[] parts = perm.name().split("_");
-            String action = parts[parts.length - 1]; // last segment: READ, WRITE, UPDATE, DELETE, IMPORT, EXPORT
+            String action = parts[parts.length - 1]; // last segment: READ, WRITE, UPDATE, DELETE, IMPORT, EXPORT, VIEW, SEND
             String module = perm.name().substring(0, perm.name().length() - action.length() - 1); // everything before last _ACTION
 
             CompanyUserResponseDto.ModulePermissionDto dto = moduleMap.computeIfAbsent(module, m ->
@@ -491,18 +491,24 @@ public class CompanyAuthServiceImpl implements CompanyAuthService {
                             .module(m)
                             .canCreate(false)
                             .canRead(false)
+                            .canUpdate(false)
                             .canDelete(false)
                             .canImport(false)
                             .canExport(false)
+                            .canView(false)
+                            .canSend(false)
                             .build());
 
             switch (action) {
                 case "WRITE" -> dto.setCanCreate(true);
                 case "READ" -> dto.setCanRead(true);
-                case "UPDATE" -> dto.setCanCreate(true);
+                // UPDATE used to be folded into canCreate, so the edit form lost it on save
+                case "UPDATE" -> dto.setCanUpdate(true);
                 case "DELETE" -> dto.setCanDelete(true);
                 case "IMPORT" -> dto.setCanImport(true);
                 case "EXPORT" -> dto.setCanExport(true);
+                case "VIEW" -> dto.setCanView(true);
+                case "SEND" -> dto.setCanSend(true);
             }
         }
         return moduleMap;

@@ -32,8 +32,12 @@ public class CompanyUserResponseDto {
         private String module;
         private boolean canCreate;
         private boolean canRead;
+        private boolean canUpdate;
         private boolean canDelete;
         private boolean canImport;
         private boolean canExport;
+        // modules with a single action: DASHBOARD_VIEW, LEADS_VIEW, NOTIFICATION_SEND
+        private boolean canView;
+        private boolean canSend;
     }
 }
