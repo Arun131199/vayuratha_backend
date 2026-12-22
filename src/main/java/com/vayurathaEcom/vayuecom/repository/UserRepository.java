@@ -38,4 +38,7 @@ public interface UserRepository extends JpaRepository<User,Long> {
     long countByReferredBy_Id(Long userId);
     List<User> findByReferredBy_Id(Long userId);
     Optional<User> findByEmailIgnoreCase(String email);
+
+    @org.springframework.data.jpa.repository.Query("select u.Id from User u where u.pushToken = :token")
+    java.util.List<Long> findIdsByPushToken(@org.springframework.data.repository.query.Param("token") String token);
 }

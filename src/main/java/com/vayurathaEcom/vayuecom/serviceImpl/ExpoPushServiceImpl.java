@@ -219,13 +219,22 @@ public class ExpoPushServiceImpl implements ExpoPushService {
                 int cleared = pushToken != null && userRepository != null ? userRepository.clearPushToken(pushToken) : 0;
                 log.warn("{}: the app was removed or logged out on that phone; token removed from {} user(s)", what, cleared);
             }
-            // DeveloperError is what Expo gives when the FCM key it has is wrong or an old legacy server key
-            case "InvalidCredentials", "DeveloperError" -> log.error(
+            // Google did not accept this phone's token. If other phones get the same message, the key in Expo is fine.
+            case "DeveloperError" -> log.error(
+                    "{}: DeveloperError for user id(s) {}. If other phones got this push, this phone has an old app build: "
+                            + "install the latest build and open it once while logged in. If every phone fails, check the FCM V1 key in Expo.",
+                    what, userIdsOf(pushToken));
+            case "InvalidCredentials" -> log.error(
                     "{}: {}. Google refused the FCM key saved in Expo. Upload the FCM V1 service account key in Expo (Credentials > Android).",
                     what, error);
             case "MessageTooBig" -> log.error("{}: the message is too big (over 4 KB)", what);
             case "MessageRateExceeded" -> log.warn("{}: too many messages to one phone; send fewer", what);
             default -> log.error("{}; error code: {}", what, error);
         }
+    }
+
+    /** Who a failed push was for, so the log names the phone to fix. The token itself is never logged. */
+    private List<Long> userIdsOf(String pushToken) {
+        return pushToken != null && userRepository != null ? userRepository.findIdsByPushToken(pushToken) : List.of();
     }
 }
