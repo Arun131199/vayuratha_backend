@@ -79,6 +79,19 @@ public class EmailTemplates {
                 SIGNATURE;
     }
 
+    /** Sent as soon as someone applies for a job from the app. */
+    public static String jobApplicationReceived(String applicantName, String jobTitle) {
+        return "Hi " + applicantName + ",\n\n" +
+                "Thank you for applying for the " + jobTitle + " role at Vayuratha! 🎉\n\n" +
+                "We have received your application. Our team will review it and assist you with the next steps.\n\n" +
+                "Our hiring process has 3 steps:\n" +
+                "  1. Online interview\n" +
+                "  2. Test in the Vayuratha app (opens once you clear the online interview)\n" +
+                "  3. In-person interview\n\n" +
+                "You can follow your progress anytime under Jobs > My Applications in the app." +
+                SIGNATURE;
+    }
+
     public static String jobShortlistedInterview(
             String applicantName,
             String jobTitle,
@@ -118,5 +131,38 @@ public class EmailTemplates {
                 .append(SIGNATURE);
 
         return stringBuilder.toString();
+    }
+
+    /** Sent from the dashboard after all 3 hiring steps are cleared. */
+    public static String jobSelected(
+            String applicantName,
+            String jobTitle,
+            String joiningDate,
+            String reportingTime,
+            String location,
+            String details,
+            String extraNotes
+    ) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("Hi ").append(applicantName).append(",\n\n")
+                .append("Congratulations! 🎉 You have cleared all 3 steps (online interview, test and in-person interview) ")
+                .append("and we are happy to tell you that you are selected for the role of ").append(jobTitle).append(".\n\n")
+                .append("Joining details:\n")
+                .append("  Role          : ").append(jobTitle).append("\n")
+                .append("  Joining date  : ").append(joiningDate).append("\n")
+                .append("  Reporting time: ").append(reportingTime).append("\n");
+        if (location != null && !location.isBlank()) {
+            sb.append("  Location      : ").append(location).append("\n");
+        }
+        if (details != null && !details.isBlank()) {
+            sb.append("\n").append(details.trim()).append("\n");
+        }
+        if (extraNotes != null && !extraNotes.isBlank()) {
+            sb.append("\nPlease note:\n").append(extraNotes.trim()).append("\n");
+        }
+        sb.append("\nPlease reply to this email to confirm that you will join, or if you have any questions.")
+                .append("\n\nWelcome to the team!")
+                .append(SIGNATURE);
+        return sb.toString();
     }
 }

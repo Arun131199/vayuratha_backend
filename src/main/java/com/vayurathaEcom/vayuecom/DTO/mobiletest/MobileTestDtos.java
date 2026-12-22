@@ -22,7 +22,9 @@ public final class MobileTestDtos {
             @DecimalMin("0.0") BigDecimal price,
             Instant startTime,
             Instant endTime,
-            Boolean isDefaultForNewUsers
+            Boolean isDefaultForNewUsers,
+            // true: step 2 of job applications (free, not shown as the paid test)
+            Boolean jobTest
     ) {
     }
 
@@ -41,7 +43,8 @@ public final class MobileTestDtos {
             Instant endTime,
             String status,
             Boolean isDefaultForNewUsers,
-            Instant createdAt
+            Instant createdAt,
+            Boolean jobTest
     ) {
     }
 

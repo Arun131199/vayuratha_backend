@@ -72,6 +72,10 @@ public class JobPosting {
     @Builder.Default
     private Boolean archived = false;
 
+    /** The test candidates take in the app as step 2 (a test marked "job test"); null = none yet. */
+    @Column(name = "job_test_id")
+    private Long jobTestId;
+
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
 

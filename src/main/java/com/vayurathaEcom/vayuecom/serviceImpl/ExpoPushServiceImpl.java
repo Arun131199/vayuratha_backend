@@ -209,6 +209,11 @@ public class ExpoPushServiceImpl implements ExpoPushService {
         Object details = result.get("details");
         Object code = details instanceof Map<?, ?> detailMap ? detailMap.get("error") : null;
         String error = code == null ? "unknown" : code.toString();
+        // Expo's own words, e.g. "Failed to authenticate with the FCM server" or a SenderId mismatch
+        Object message = result.get("message");
+        if (message != null && !"DeviceNotRegistered".equals(error)) {
+            log.warn("{}: Expo says: {}", what, message);
+        }
         switch (error) {
             case "DeviceNotRegistered" -> {
                 int cleared = pushToken != null && userRepository != null ? userRepository.clearPushToken(pushToken) : 0;

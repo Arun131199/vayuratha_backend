@@ -25,7 +25,9 @@ public class JobDtos {
             @NotBlank String description,
             String requirements,
             LocalDate applicationDeadline,
-            Long categoryId
+            Long categoryId,
+            // step 2 test (a test marked "job test"); null = no test
+            Long jobTestId
     ) {
     }
 
@@ -57,7 +59,9 @@ public class JobDtos {
             long applicantCount,
             boolean alreadyApplied,
             Long categoryId,
-            String categoryName
+            String categoryName,
+            Long jobTestId,
+            String jobTestTitle
     ) {
     }
 
@@ -116,12 +120,52 @@ public class JobDtos {
             String resumeViewUrl,
             long resumeSizeBytes,
             ApplicationStatus status,
-            LocalDateTime appliedAt
+            LocalDateTime appliedAt,
+            // ---- hiring steps ----
+            com.vayurathaEcom.vayuecom.enums.jobs.StageResult onlineInterview,
+            com.vayurathaEcom.vayuecom.enums.jobs.StageResult test,
+            com.vayurathaEcom.vayuecom.enums.jobs.StageResult inPerson,
+            /** 1 = online interview, 2 = test, 3 = in-person interview, 4 = hired; 0 = not selected */
+            int currentStep,
+            /** the job has a test and the candidate can start or continue it now */
+            boolean testAvailable,
+            /** NOT_STARTED | IN_PROGRESS | SUBMITTED */
+            String testStatus,
+            Integer testScore,
+            Integer testTotal,
+            Double testPercentage,
+            java.time.Instant testSubmittedAt,
+            LocalDateTime interviewMailSentAt,
+            LocalDateTime selectionMailSentAt
+    ) {
+    }
+
+    /** Dashboard: pass or fail one step. stage = ONLINE_INTERVIEW | TEST | IN_PERSON, result = PASSED | FAILED | PENDING */
+    public record UpdateStageRequest(
+            @jakarta.validation.constraints.NotBlank String stage,
+            @jakarta.validation.constraints.NotBlank String result
+    ) {
+    }
+
+    /** Tests that can be linked to a job (marked "job test" in the Tests module). */
+    public record JobTestOption(
+            Long id,
+            String title,
+            Integer questionCount,
+            long uploadedQuestions,
+            Integer durationMinutes
+    ) {
+    }
+
+    public record JobTestSubmitted(
+            Long applicationId,
+            String message
     ) {
     }
 
     public record SendInterviewMailRequest(
-            @jakarta.validation.constraints.NotBlank String templateType, // SHORTLIST_INTERVIEW | TECHNICAL_ROUND | HR_INTERVIEW
+            @jakarta.validation.constraints.NotBlank String templateType, // SHORTLIST_INTERVIEW | TECHNICAL_ROUND | HR_INTERVIEW | SELECTED
+            // for SELECTED these are the joining date, reporting time, work location and joining details
             @jakarta.validation.constraints.NotNull java.time.LocalDate interviewDate,
             @jakarta.validation.constraints.NotBlank String interviewTime,
             String interviewMode,

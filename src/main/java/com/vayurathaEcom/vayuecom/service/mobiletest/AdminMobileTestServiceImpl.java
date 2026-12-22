@@ -61,8 +61,10 @@ public class AdminMobileTestServiceImpl {
                 .startTime(r.startTime())
                 .endTime(r.endTime())
                 .status(ExamStatus.DRAFT)
-                .isDefaultForNewUsers(r.isDefaultForNewUsers() == null || r.isDefaultForNewUsers())
+                .isDefaultForNewUsers(!Boolean.TRUE.equals(r.jobTest())
+                        && (r.isDefaultForNewUsers() == null || r.isDefaultForNewUsers()))
                 .isArchived(false)
+                .jobTest(Boolean.TRUE.equals(r.jobTest()))
                 .build();
         return toResponse(tests.save(t));
     }
@@ -97,6 +99,13 @@ public class AdminMobileTestServiceImpl {
         t.setEndTime(r.endTime());
         if (r.isDefaultForNewUsers() != null) {
             t.setIsDefaultForNewUsers(r.isDefaultForNewUsers());
+        }
+        if (r.jobTest() != null) {
+            t.setJobTest(r.jobTest());
+        }
+        // a job test is never offered to app users as the paid test
+        if (Boolean.TRUE.equals(t.getJobTest())) {
+            t.setIsDefaultForNewUsers(false);
         }
         return toResponse(t);
     }
@@ -314,7 +323,7 @@ public class AdminMobileTestServiceImpl {
                 t.getId(), t.getTitle(), t.getCategory(), t.getQuestionCount(),
                 questions.countByTestId(t.getId()), t.getDurationMinutes(), effectivePrice(t),
                 t.getStartTime(), t.getEndTime(), t.getStatus().name(),
-                t.getIsDefaultForNewUsers(), t.getCreatedAt());
+                t.getIsDefaultForNewUsers(), t.getCreatedAt(), Boolean.TRUE.equals(t.getJobTest()));
     }
 
     private BigDecimal effectivePrice(MobileTest t) {

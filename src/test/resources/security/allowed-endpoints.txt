@@ -50,6 +50,8 @@ guest POST /api/v1/rpce-enroll/payment/verify
 guest POST /api/v1/rpce-enroll/{enrollmentId}/payment/create
 
 # ---- customer
+customer POST /api/jobs/applications/{applicationId}/test/start
+customer POST /api/jobs/applications/{applicationId}/test/submit
 customer GET /api/auth/me
 customer GET /api/business-enquiries/my
 customer GET /api/jobs

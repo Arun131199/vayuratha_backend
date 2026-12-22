@@ -24,6 +24,7 @@ public interface MobileTestRepository extends JpaRepository<MobileTest, Long> {
             where t.status = :status
               and t.isArchived = false
               and t.isDefaultForNewUsers = true
+              and (t.jobTest is null or t.jobTest = false)
               and (t.startTime is null or t.startTime <= :now)
               and (t.endTime is null or t.endTime >= :now)
             order by t.createdAt desc

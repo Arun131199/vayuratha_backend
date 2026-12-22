@@ -82,6 +82,26 @@ public class JobApplication {
 
     private LocalDateTime interviewerMailSendAt;
 
+    // ---- Hiring steps: online interview -> test in the app -> in-person interview (null = pending) ----
+    @Enumerated(EnumType.STRING)
+    @Column(name = "online_interview_result", length = 10)
+    private com.vayurathaEcom.vayuecom.enums.jobs.StageResult onlineInterviewResult;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "test_result", length = 10)
+    private com.vayurathaEcom.vayuecom.enums.jobs.StageResult testResult;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "in_person_result", length = 10)
+    private com.vayurathaEcom.vayuecom.enums.jobs.StageResult inPersonResult;
+
+    @Column(name = "stage_updated_at")
+    private LocalDateTime stageUpdatedAt;
+
+    /** when the "you are selected" mail was last sent from the dashboard */
+    @Column(name = "selection_mail_sent_at")
+    private LocalDateTime selectionMailSentAt;
+
     @PrePersist
     protected void onCreate() {
         this.appliedAt = LocalDateTime.now();

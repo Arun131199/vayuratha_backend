@@ -52,6 +52,11 @@ public class MobileTest {
     @Column(nullable = false)
     private Boolean isArchived = false;
 
+    /** Used as step 2 of job applications: free, never shown as the paid test. null = false (older tests) */
+    @Builder.Default
+    @Column(name = "job_test")
+    private Boolean jobTest = false;
+
     public enum ExamStatus {
         DRAFT, LIVE, CLOSED
     }

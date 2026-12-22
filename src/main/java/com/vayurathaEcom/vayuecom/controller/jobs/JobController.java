@@ -26,6 +26,8 @@ import java.util.List;
 public class JobController {
     private final JobService jobService;
     private final UserRepository userRepository;
+    private final com.vayurathaEcom.vayuecom.service.jobs.JobTestService jobTestService;
+    private final com.vayurathaEcom.vayuecom.security.AccessGuard accessGuard;
 
     @GetMapping("/jobs")
     public ResponseEntity<ApiResponseDto<List<JobPostingResponse>>> openJobs() {
@@ -69,7 +71,39 @@ public class JobController {
         return ok("My job applications fetched", jobService.listMyApplications(userId));
     }
 
+    // --- Step 2: the job test, taken in the app (customer token only, and only their own application) ---
+
+    @PostMapping("/jobs/applications/{applicationId}/test/start")
+    public ResponseEntity<ApiResponseDto<com.vayurathaEcom.vayuecom.DTO.mobiletest.MobileTestDtos.StartAttemptResponse>> startJobTest(
+            @PathVariable Long applicationId) {
+        return ok("Test started", jobTestService.start(accessGuard.requireMobileUserId(), applicationId));
+    }
+
+    @PostMapping("/jobs/applications/{applicationId}/test/submit")
+    public ResponseEntity<ApiResponseDto<JobTestSubmitted>> submitJobTest(
+            @PathVariable Long applicationId,
+            @RequestBody(required = false) com.vayurathaEcom.vayuecom.DTO.mobiletest.MobileTestDtos.SubmitRequest req) {
+        // who is asking is checked before the body: a missing answer list just counts as no answers
+        Long userId = accessGuard.requireMobileUserId();
+        JobTestSubmitted done = jobTestService.submit(userId, applicationId, req);
+        return ok(done.message(), done);
+    }
+
     // --- ADMIN ENDPOINTS ---
+
+    /** Tests marked "job test" in the Tests module, for the job form. */
+    @GetMapping("/admin/jobs/tests")
+    public ResponseEntity<ApiResponseDto<List<JobTestOption>>> jobTests() {
+        return ok("Job tests fetched", jobService.listJobTests());
+    }
+
+    /** Pass or fail one hiring step: online interview, test, in-person interview. */
+    @PatchMapping("/admin/jobs/applications/{applicationId}/stage")
+    public ResponseEntity<ApiResponseDto<JobApplicationResponse>> updateStage(
+            @PathVariable Long applicationId,
+            @Valid @RequestBody UpdateStageRequest req) {
+        return ok("Hiring step updated", jobService.updateStage(applicationId, req));
+    }
     @GetMapping("/admin/jobs")
     public ResponseEntity<ApiResponseDto<List<JobPostingResponse>>> allJobs() {
         return ok("All jobs fetched", jobService.listAllJobsForAdmin());

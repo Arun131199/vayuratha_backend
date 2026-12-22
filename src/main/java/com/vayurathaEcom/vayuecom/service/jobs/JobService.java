@@ -1,9 +1,18 @@
 package com.vayurathaEcom.vayuecom.service.jobs;
 
+import com.vayurathaEcom.vayuecom.enums.jobs.InterviewEmailTemplate;
+
 import com.vayurathaEcom.vayuecom.DTO.jobs.JobDtos.*;
 import com.vayurathaEcom.vayuecom.enitity.jobs.JobApplication;
 import com.vayurathaEcom.vayuecom.enitity.jobs.JobCategory;
 import com.vayurathaEcom.vayuecom.enitity.jobs.JobPosting;
+import com.vayurathaEcom.vayuecom.enitity.jobs.JobTestAttempt;
+import com.vayurathaEcom.vayuecom.enitity.MobileTest;
+import com.vayurathaEcom.vayuecom.enums.jobs.HiringStage;
+import com.vayurathaEcom.vayuecom.enums.jobs.StageResult;
+import com.vayurathaEcom.vayuecom.repository.jobs.JobTestAttemptRepository;
+import com.vayurathaEcom.vayuecom.repository.mobiletest.MobileTestQuestionRepository;
+import com.vayurathaEcom.vayuecom.repository.mobiletest.MobileTestRepository;
 import com.vayurathaEcom.vayuecom.enums.jobs.ApplicationStatus;
 import com.vayurathaEcom.vayuecom.enums.jobs.EmploymentType;
 import com.vayurathaEcom.vayuecom.enums.jobs.JobStatus;
@@ -38,6 +47,9 @@ public class JobService {
     private final JobApplicationRepository jobApplicationRepository;
     private final GcsResumeStorageService gcsResumeStorageService;
     private final EmailService emailService;
+    private final JobTestAttemptRepository jobTestAttempts;
+    private final MobileTestRepository mobileTests;
+    private final MobileTestQuestionRepository mobileTestQuestions;
 
     @Transactional(readOnly = true)
     public List<JobPostingResponse> listOpenJobs(Long currentUserId) {
@@ -122,6 +134,7 @@ public class JobService {
                 .status(JobStatus.OPEN)
                 .postedBy(postedBy)
                 .category(findCategoryOrNull(req.categoryId()))
+                .jobTestId(validJobTestIdOrNull(req.jobTestId()))
                 .build();
 
         return toJobResponse(jobPostingRepository.save(job), null);
@@ -142,6 +155,7 @@ public class JobService {
         job.setRequirements(trimOrNull(req.requirements()));
         job.setApplicationDeadline(req.applicationDeadline());
         job.setCategory(findCategoryOrNull(req.categoryId()));
+        job.setJobTestId(validJobTestIdOrNull(req.jobTestId()));
         return toJobResponse(jobPostingRepository.save(job), null);
     }
 
@@ -241,7 +255,8 @@ public class JobService {
                         .build()
         );
 
-        return toApplicationResponse(saved, job.getTitle());
+        sendApplicationReceivedMail(saved, job.getTitle());
+        return toApplicationResponse(saved, job, null);
     }
 
     private JobApplication.Gender parseGender(String genderRaw) {
@@ -259,19 +274,23 @@ public class JobService {
     public List<JobApplicationResponse> listApplicationsForJob(Long jobId) {
         JobPosting job = jobPostingRepository.findById(jobId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Job not found"));
-        return jobApplicationRepository.findByJobIdOrderByAppliedAtDesc(jobId).stream()
-                .map(app -> toApplicationResponse(app, job.getTitle()))
+        List<JobApplication> apps = jobApplicationRepository.findByJobIdOrderByAppliedAtDesc(jobId);
+        Map<Long, JobTestAttempt> attempts = attemptsFor(apps);
+        return apps.stream()
+                .map(app -> toApplicationResponse(app, job, attempts.get(app.getId())))
                 .toList();
     }
 
     @Transactional(readOnly = true)
     public List<JobApplicationResponse> listMyApplications(Long userId) {
-        Map<Long, String> jobTitleMap = new HashMap<>();
+        Map<Long, JobPosting> jobs = new HashMap<>();
         for (JobPosting p : jobPostingRepository.findAll()) {
-            jobTitleMap.put(p.getId(), p.getTitle());
+            jobs.put(p.getId(), p);
         }
-        return jobApplicationRepository.findByUserIdOrderByAppliedAtDesc(userId).stream()
-                .map(app -> toApplicationResponse(app, jobTitleMap.getOrDefault(app.getJobId(), "Job")))
+        List<JobApplication> apps = jobApplicationRepository.findByUserIdOrderByAppliedAtDesc(userId);
+        Map<Long, JobTestAttempt> attempts = attemptsFor(apps);
+        return apps.stream()
+                .map(app -> toApplicationResponse(app, jobs.get(app.getJobId()), attempts.get(app.getId())))
                 .toList();
     }
 
@@ -280,10 +299,9 @@ public class JobService {
         JobApplication app = jobApplicationRepository.findById(applicationId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Application not found"));
         app.setStatus(status);
-        String jobTitle = jobPostingRepository.findById(app.getJobId())
-                .map(JobPosting::getTitle)
-                .orElse("Job");
-        return toApplicationResponse(jobApplicationRepository.save(app), jobTitle);
+        JobApplication saved = jobApplicationRepository.save(app);
+        return toApplicationResponse(saved, jobPostingRepository.findById(app.getJobId()).orElse(null),
+                jobTestAttempts.findByApplicationId(saved.getId()).orElse(null));
     }
 
     @Transactional
@@ -299,7 +317,19 @@ public class JobService {
                 .map(JobPosting::getTitle)
                 .orElse("Open Position");
 
-        app.setStatus(ApplicationStatus.SHORTLISTED);
+        InterviewEmailTemplate template = parseEnum(InterviewEmailTemplate.class, req.templateType(), "mail type");
+        if (template == InterviewEmailTemplate.SELECTED) {
+            return sendSelectionMail(app, jobTitle, req);
+        }
+        if (app.getStatus() == ApplicationStatus.HIRED || app.getStatus() == ApplicationStatus.REJECTED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "This applicant is already " + app.getStatus().name().toLowerCase() + ". Interview mails are for applicants still in the steps.");
+        }
+
+        // an interview mail moves a new applicant forward, never an applicant back
+        if (app.getStatus() == ApplicationStatus.APPLIED) {
+            app.setStatus(ApplicationStatus.SHORTLISTED);
+        }
         app.setInterviewDate(req.interviewDate());
         app.setInterviewTime(req.interviewTime().trim());
         app.setInterviewMode(trimOrNull(req.interviewMode()));
@@ -327,7 +357,30 @@ public class JobService {
 
         emailService.sendEmail(saved.getApplicantEmail(), subject, body);
 
-        return toApplicationResponse(saved, jobTitle);
+        return toApplicationResponse(saved, jobPostingRepository.findById(saved.getJobId()).orElse(null),
+                jobTestAttempts.findByApplicationId(saved.getId()).orElse(null));
+    }
+
+    /** "You are selected" mail, only after the in-person interview (step 3) is passed. Status stays HIRED. */
+    private JobApplicationResponse sendSelectionMail(JobApplication app, String jobTitle, SendInterviewMailRequest req) {
+        if (app.getInPersonResult() != StageResult.PASSED || app.getStatus() != ApplicationStatus.HIRED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Send the selection mail after the applicant passes all 3 steps");
+        }
+        String body = EmailTemplates.jobSelected(
+                app.getApplicantName(),
+                jobTitle,
+                req.interviewDate().toString(),
+                req.interviewTime().trim(),
+                trimOrNull(req.interviewMode()),
+                trimOrNull(req.interviewDetails()),
+                req.extraNotes()
+        );
+        emailService.sendEmail(app.getApplicantEmail(), "Congratulations! You are selected for " + jobTitle + " — Vayuratha", body);
+        app.setSelectionMailSentAt(LocalDateTime.now());
+        JobApplication saved = jobApplicationRepository.save(app);
+        return toApplicationResponse(saved, jobPostingRepository.findById(saved.getJobId()).orElse(null),
+                jobTestAttempts.findByApplicationId(saved.getId()).orElse(null));
     }
 
     private void validatePdfResume(MultipartFile file) {
@@ -397,15 +450,32 @@ public class JobService {
                 count,
                 applied,
                 job.getCategory() != null ? job.getCategory().getId() : null,
-                job.getCategory() != null ? job.getCategory().getName() : null
+                job.getCategory() != null ? job.getCategory().getName() : null,
+                job.getJobTestId(),
+                job.getJobTestId() == null ? null : mobileTests.findById(job.getJobTestId()).map(MobileTest::getTitle).orElse(null)
         );
     }
 
-    private JobApplicationResponse toApplicationResponse(JobApplication app, String jobTitle) {
+    private JobApplicationResponse toApplicationResponse(JobApplication app, JobPosting job, JobTestAttempt attempt) {
+        StageResult online = orPending(app.getOnlineInterviewResult());
+        StageResult test = orPending(app.getTestResult());
+        StageResult inPerson = orPending(app.getInPersonResult());
+        int step;
+        if (online == StageResult.FAILED || test == StageResult.FAILED || inPerson == StageResult.FAILED) step = 0;
+        else if (online != StageResult.PASSED) step = 1;
+        else if (test != StageResult.PASSED) step = 2;
+        else if (inPerson != StageResult.PASSED) step = 3;
+        else step = 4;
+
+        String testStatus = attempt == null ? "NOT_STARTED" : attempt.getStatus().name();
+        boolean testAvailable = step == 2
+                && job != null && job.getJobTestId() != null
+                && (attempt == null || attempt.getStatus() == JobTestAttempt.Status.IN_PROGRESS);
+
         return new JobApplicationResponse(
                 app.getId(),
                 app.getJobId(),
-                jobTitle,
+                job != null ? job.getTitle() : "Job",
                 app.getUserId(),
                 app.getApplicantName(),
                 app.getApplicantEmail(),
@@ -417,7 +487,130 @@ public class JobService {
                 gcsResumeStorageService.generateSignedViewUrl(app.getResumeObjectName()),
                 app.getResumeSizeBytes(),
                 app.getStatus(),
-                app.getAppliedAt()
+                app.getAppliedAt(),
+                online,
+                test,
+                inPerson,
+                step,
+                testAvailable,
+                testStatus,
+                attempt != null ? attempt.getScore() : null,
+                attempt != null ? attempt.getTotalQuestions() : null,
+                attempt != null ? attempt.getPercentage() : null,
+                attempt != null ? attempt.getSubmittedAt() : null,
+                app.getInterviewerMailSendAt(),
+                app.getSelectionMailSentAt()
         );
+    }
+
+    private static StageResult orPending(StageResult r) {
+        return r == null ? StageResult.PENDING : r;
+    }
+
+    private Map<Long, JobTestAttempt> attemptsFor(List<JobApplication> apps) {
+        if (apps.isEmpty()) return Map.of();
+        Map<Long, JobTestAttempt> map = new HashMap<>();
+        for (JobTestAttempt a : jobTestAttempts.findByApplicationIdIn(apps.stream().map(JobApplication::getId).toList())) {
+            map.put(a.getApplicationId(), a);
+        }
+        return map;
+    }
+
+    private Long validJobTestIdOrNull(Long testId) {
+        if (testId == null) return null;
+        MobileTest t = mobileTests.findById(testId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "The selected test was not found"));
+        if (!Boolean.TRUE.equals(t.getJobTest()) || Boolean.TRUE.equals(t.getIsArchived())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Pick a test marked \"Job test\" in the Tests module");
+        }
+        return testId;
+    }
+
+    /** Tests the dashboard can link to a job. */
+    @Transactional(readOnly = true)
+    public List<JobTestOption> listJobTests() {
+        return mobileTests.findAll().stream()
+                .filter(t -> Boolean.TRUE.equals(t.getJobTest()) && !Boolean.TRUE.equals(t.getIsArchived()))
+                .sorted(Comparator.comparing(MobileTest::getId).reversed())
+                .map(t -> new JobTestOption(t.getId(), t.getTitle(), t.getQuestionCount(),
+                        mobileTestQuestions.countByTestId(t.getId()), t.getDurationMinutes()))
+                .toList();
+    }
+
+    /**
+     * Dashboard: pass or fail one step. Steps go in order, so a step can be decided only once the one
+     * before it is passed. The overall status follows: a fail rejects, the online interview shortlists,
+     * the in-person interview hires.
+     */
+    @Transactional
+    public JobApplicationResponse updateStage(Long applicationId, UpdateStageRequest req) {
+        JobApplication app = jobApplicationRepository.findById(applicationId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Application not found"));
+        HiringStage stage = parseEnum(HiringStage.class, req.stage(), "stage");
+        StageResult result = parseEnum(StageResult.class, req.result(), "result");
+
+        StageResult online = orPending(app.getOnlineInterviewResult());
+        StageResult test = orPending(app.getTestResult());
+        switch (stage) {
+            case ONLINE_INTERVIEW -> {
+                if (result != StageResult.PASSED) {
+                    // un-passing the first step closes the later ones again
+                    app.setTestResult(null);
+                    app.setInPersonResult(null);
+                }
+                app.setOnlineInterviewResult(result);
+            }
+            case TEST -> {
+                if (online != StageResult.PASSED) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT, "Pass the online interview first");
+                }
+                if (result != StageResult.PASSED) app.setInPersonResult(null);
+                app.setTestResult(result);
+            }
+            case IN_PERSON -> {
+                if (online != StageResult.PASSED || test != StageResult.PASSED) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT, "Pass the online interview and the test first");
+                }
+                app.setInPersonResult(result);
+            }
+        }
+
+        StageResult o = orPending(app.getOnlineInterviewResult());
+        StageResult t = orPending(app.getTestResult());
+        StageResult p = orPending(app.getInPersonResult());
+        if (o == StageResult.FAILED || t == StageResult.FAILED || p == StageResult.FAILED) {
+            app.setStatus(ApplicationStatus.REJECTED);
+        } else if (p == StageResult.PASSED) {
+            app.setStatus(ApplicationStatus.HIRED);
+        } else if (o == StageResult.PASSED) {
+            app.setStatus(ApplicationStatus.SHORTLISTED);
+        } else {
+            app.setStatus(ApplicationStatus.APPLIED);
+        }
+        app.setStageUpdatedAt(LocalDateTime.now());
+        JobApplication saved = jobApplicationRepository.save(app);
+        return toApplicationResponse(saved, jobPostingRepository.findById(saved.getJobId()).orElse(null),
+                jobTestAttempts.findByApplicationId(saved.getId()).orElse(null));
+    }
+
+    private static <E extends Enum<E>> E parseEnum(Class<E> type, String raw, String field) {
+        try {
+            return Enum.valueOf(type, raw == null ? "" : raw.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid " + field + ": " + raw);
+        }
+    }
+
+    /** "We got your application" mail; a mail failure never stops the application. */
+    private void sendApplicationReceivedMail(JobApplication app, String jobTitle) {
+        try {
+            emailService.sendEmail(app.getApplicantEmail(),
+                    "Application received: " + jobTitle + " — Vayuratha",
+                    EmailTemplates.jobApplicationReceived(app.getApplicantName(), jobTitle));
+        } catch (Exception e) {
+            org.slf4j.LoggerFactory.getLogger(JobService.class)
+                    .warn("Could not send application mail for application {}: {}", app.getId(), e.getMessage());
+        }
     }
 }

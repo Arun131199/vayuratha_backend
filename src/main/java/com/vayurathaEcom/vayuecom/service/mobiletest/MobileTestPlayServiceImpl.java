@@ -243,6 +243,7 @@ public class MobileTestPlayServiceImpl {
         Instant now = Instant.now();
         boolean live = t.getStatus() == ExamStatus.LIVE
                 && !Boolean.TRUE.equals(t.getIsArchived())
+                && !Boolean.TRUE.equals(t.getJobTest()) // job tests are taken from the job application only
                 && (t.getStartTime() == null || !now.isBefore(t.getStartTime()))
                 && (t.getEndTime() == null || !now.isAfter(t.getEndTime()));
         if (!live) {
