@@ -33,6 +33,10 @@ public class ExpoPushServiceImpl implements ExpoPushService {
 
     private static final int RECEIPT_BATCH = 300;
 
+    /** Orders and bookings say "V-One"; everything else gets the short ting. */
+    private static final java.util.Set<String> BOOKING_TYPES = java.util.Set.of(
+            "ORDER", "ORDER_STATUS", "BOOKING_UPDATE", "APPOINTMENT_STATUS", "COURSE_STATUS");
+
     private final RestTemplate restTemplate;
 
     @Value("${expo.push.access-token:}")
@@ -117,9 +121,16 @@ public class ExpoPushServiceImpl implements ExpoPushService {
             payload.put("to", pushToken);
             payload.put("title", title);
             payload.put("body", body);
-            payload.put("sound", "default");
             payload.put("priority", "high");
-            payload.put("channelId", "default");
+            if (hasVoneSounds(pushToken)) {
+                boolean booking = data instanceof Map<?, ?> d && BOOKING_TYPES.contains(String.valueOf(d.get("type")));
+                // the channel sets the sound on Android, "sound" sets it on iOS; same names as in the app
+                payload.put("channelId", booking ? "vone_booking_v1" : "vone_general_v1");
+                payload.put("sound", booking ? "v_one_female.wav" : "vone_ting.wav");
+            } else {
+                payload.put("channelId", "default");
+                payload.put("sound", "default");
+            }
             if (data != null) {
                 payload.put("data", data);
             }
@@ -160,6 +171,16 @@ public class ExpoPushServiceImpl implements ExpoPushService {
         } catch (Exception error) {
             log.error("Expo push request failed ({}); verify connectivity and credentials",
                     error.getClass().getSimpleName());
+        }
+    }
+
+    /** Older apps don't have the sound channels and may not show a push sent to them, so they keep "default". */
+    private boolean hasVoneSounds(String pushToken) {
+        try {
+            return userRepository != null && userRepository.existsByPushTokenAndPushSoundsTrue(pushToken);
+        } catch (Exception e) {
+            log.warn("Could not check the notification sound ({}); using the default", e.getClass().getSimpleName());
+            return false;
         }
     }
 

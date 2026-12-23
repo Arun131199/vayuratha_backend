@@ -50,6 +50,10 @@ public class User{
     @Column(name = "push_token")
     private String pushToken;
 
+    /** true when the installed app has the V-One notification sounds; null or false = older app */
+    @Column(name = "push_sounds")
+    private Boolean pushSounds;
+
     @Column(name = "is_active")
     private Boolean active=true;
 

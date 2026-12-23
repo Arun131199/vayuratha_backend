@@ -19,12 +19,17 @@ public interface UserRepository extends JpaRepository<User,Long> {
     @org.springframework.transaction.annotation.Transactional
     @org.springframework.data.jpa.repository.Modifying
     @org.springframework.data.jpa.repository.Query(
-            "update User u set u.pushToken = :token where u.Id = :userId"
+            "update User u set u.pushToken = :token, u.pushSounds = :sounds where u.Id = :userId"
     )
     void updatePushToken(
             @org.springframework.data.repository.query.Param("userId") Long userId,
-            @org.springframework.data.repository.query.Param("token") String token
+            @org.springframework.data.repository.query.Param("token") String token,
+            @org.springframework.data.repository.query.Param("sounds") Boolean sounds
     );
+
+    /** Does the phone with this token have the app version with the V-One sounds? */
+    boolean existsByPushTokenAndPushSoundsTrue(String pushToken);
+
     /** Forgets a push token Expo says no longer reaches a phone (app removed or logged out). */
     @org.springframework.transaction.annotation.Transactional
     @org.springframework.data.jpa.repository.Modifying

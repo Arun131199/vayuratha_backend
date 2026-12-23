@@ -21,6 +21,7 @@ import static com.vayurathaEcom.vayuecom.controller.pilot.PilotController.ok;
 public class PilotAppController {
 
     private final CurrentPilot currentPilot;
+    private final com.vayurathaEcom.vayuecom.service.pilot.PilotAccountService accountService;
     private final PilotAppService appService;
     private final PilotJobService jobService;
     private final JobReviewService reviewService;
@@ -34,6 +35,12 @@ public class PilotAppController {
     @GetMapping("/me")
     public ResponseEntity<ApiResponseDto<PilotMe>> me(HttpServletRequest r) {
         return ok("Profile", appService.me(currentPilot.id(r)));
+    }
+
+    @DeleteMapping("/me")
+    public ResponseEntity<ApiResponseDto<String>> deleteAccount(HttpServletRequest r) {
+        accountService.delete(currentPilot.id(r));
+        return ok("Account deleted", "ok");
     }
 
     @PatchMapping("/me/profile")

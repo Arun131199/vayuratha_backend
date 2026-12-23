@@ -10,4 +10,6 @@ import java.util.Optional;
 public interface PilotOtpRepository extends JpaRepository<PilotOtp, Long> {
     Optional<PilotOtp> findTopByMobileAndPurposeOrderByCreatedAtDesc(String mobile, PilotOtpPurpose purpose);
     long countByMobileAndCreatedAtAfter(String mobile, LocalDateTime after);
+
+    void deleteByMobile(String mobile);
 }

@@ -60,6 +60,9 @@ public class SecurityConfig {
                                 "/error"
                         ).permitAll();
 
+                        // Page linked from the Play Console for account deletion
+                        auth.requestMatchers(HttpMethod.GET, "/delete-account").permitAll();
+
                         // ---- Rules are read top to bottom and the first match wins: keep specific paths above wildcards ----
                         auth.requestMatchers(HttpMethod.GET, "/api/auth/users", "/api/auth/users/**").hasAnyAuthority(perm("USER_READ"));
                         auth.requestMatchers("/api/auth/**").hasAuthority(UserTypes.MOBILE);

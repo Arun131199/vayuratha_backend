@@ -118,7 +118,8 @@ public class AuthController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid Expo push token");
         }
 
-        userRepository.updatePushToken(owner.getId(), (String) rawToken);
+        userRepository.updatePushToken(owner.getId(), (String) rawToken,
+                rawToken != null && Boolean.TRUE.equals(body.get("sounds")));
         return ResponseEntity.ok(
                 ApiResponseDto.builder()
                         .success(true)
