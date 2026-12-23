@@ -23,6 +23,11 @@ public interface PilotRepository extends JpaRepository<Pilot, Long> {
     @Query("select distinct p from Pilot p left join fetch p.specialities where p.id = :id")
     Optional<Pilot> findWithSpecialitiesById(@Param("id") Long id);
 
+    /** One at a time per pilot, so two quick taps cannot accept two jobs for the same slot. */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select p from Pilot p where p.id = :id")
+    Optional<Pilot> findByIdForUpdate(@Param("id") Long id);
+
     @Query("select distinct p from Pilot p left join fetch p.specialities where p.status = :status")
     List<Pilot> findAllWithSpecialitiesByStatus(@Param("status") PilotStatus status);
 

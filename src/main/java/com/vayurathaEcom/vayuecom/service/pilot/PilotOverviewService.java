@@ -1,5 +1,6 @@
 package com.vayurathaEcom.vayuecom.service.pilot;
 
+import com.vayurathaEcom.vayuecom.DTO.pilot.PilotAppDtos.AdminCancelItem;
 import com.vayurathaEcom.vayuecom.DTO.pilot.PilotAppDtos.AdminJobItem;
 import com.vayurathaEcom.vayuecom.DTO.pilot.PilotAppDtos.AdminReviewItem;
 import com.vayurathaEcom.vayuecom.DTO.pilot.PilotAppDtos.PilotOverview;
@@ -9,6 +10,7 @@ import com.vayurathaEcom.vayuecom.enitity.services.ServiceEnrollment;
 import com.vayurathaEcom.vayuecom.enums.pilots.PilotJobStatus;
 import com.vayurathaEcom.vayuecom.enums.pilots.ReviewerRole;
 import com.vayurathaEcom.vayuecom.repository.pilot.JobReviewRepository;
+import com.vayurathaEcom.vayuecom.repository.pilot.PilotJobCancellationRepository;
 import com.vayurathaEcom.vayuecom.repository.pilot.PilotJobRepository;
 import com.vayurathaEcom.vayuecom.repository.pilot.PilotRepository;
 import lombok.RequiredArgsConstructor;
@@ -34,6 +36,8 @@ public class PilotOverviewService {
     private final PilotRepository pilotRepository;
     private final PilotJobRepository jobRepository;
     private final JobReviewRepository reviewRepository;
+    private final PilotJobCancellationRepository cancellationRepository;
+    private final com.vayurathaEcom.vayuecom.repository.pilot.PilotBonusRepository bonusRepository;
 
     @Transactional(readOnly = true)
     public PilotOverview overview(Long pilotId) {
@@ -63,6 +67,8 @@ public class PilotOverviewService {
                 .sorted(Comparator.comparing((ServiceEnrollment e) -> Optional.ofNullable(e.getJobCompletedAt()).orElse(LocalDateTime.MIN)).reversed())
                 .toList();
         long cancelled = jobs.stream().filter(e -> e.getPilotJobStatus() == PilotJobStatus.CANCELLED).count();
+        BigDecimal bonuses = bonusRepository.findByPilotIdOrderByEarnedAtDesc(pilotId).stream()
+                .map(com.vayurathaEcom.vayuecom.enitity.pilot.PilotBonus::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal earnings = completed.stream().map(ServiceEnrollment::getPilotPayout)
                 .filter(Objects::nonNull).reduce(BigDecimal.ZERO, BigDecimal::add);
 
@@ -78,9 +84,12 @@ public class PilotOverviewService {
                 upcoming,
                 completed.stream().limit(RECENT_LIMIT).map(PilotOverviewService::toJob).toList(),
                 completed.size(), cancelled, jobs.size(),
-                earnings,
+                earnings.add(bonuses),
                 p.getRating(), p.getRatingCount(),
-                received, given);
+                received, given,
+                cancellationRepository.findByPilotIdOrderByCreatedAtDesc(pilotId).stream()
+                        .map(c -> new AdminCancelItem(c.getId(), c.getBookingCode(), c.getServiceName(),
+                                c.getBookingDate(), c.getSlotTime(), c.getReason(), c.getCreatedAt())).toList());
     }
 
     private static AdminJobItem toJob(ServiceEnrollment e) {

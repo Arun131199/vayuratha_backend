@@ -2,9 +2,11 @@ package com.vayurathaEcom.vayuecom.service.pilot;
 
 import com.vayurathaEcom.vayuecom.DTO.pilot.PilotPayoutDtos.*;
 import com.vayurathaEcom.vayuecom.enitity.pilot.Pilot;
+import com.vayurathaEcom.vayuecom.enitity.pilot.PilotBonus;
 import com.vayurathaEcom.vayuecom.enitity.pilot.PilotPayout;
 import com.vayurathaEcom.vayuecom.enitity.pilot.PilotPayoutAccount;
 import com.vayurathaEcom.vayuecom.enitity.services.ServiceEnrollment;
+import com.vayurathaEcom.vayuecom.repository.pilot.PilotBonusRepository;
 import com.vayurathaEcom.vayuecom.repository.pilot.PilotPayoutAccountRepository;
 import com.vayurathaEcom.vayuecom.repository.pilot.PilotPayoutJobRepository;
 import com.vayurathaEcom.vayuecom.repository.pilot.PilotPayoutRepository;
@@ -42,6 +44,7 @@ public class PilotPayoutService {
     private final PilotPayoutRepository payoutRepository;
     private final PilotPayoutJobRepository jobRepository;
     private final PilotRepository pilotRepository;
+    private final PilotBonusRepository bonusRepository;
     private final RazorpayXClient razorpayX;
     private final ExpoPushService pushService;
     private final TransactionTemplate tx;
@@ -50,6 +53,7 @@ public class PilotPayoutService {
                               PilotPayoutRepository payoutRepository,
                               PilotPayoutJobRepository jobRepository,
                               PilotRepository pilotRepository,
+                              PilotBonusRepository bonusRepository,
                               RazorpayXClient razorpayX,
                               ExpoPushService pushService,
                               PlatformTransactionManager transactionManager) {
@@ -57,6 +61,7 @@ public class PilotPayoutService {
         this.payoutRepository = payoutRepository;
         this.jobRepository = jobRepository;
         this.pilotRepository = pilotRepository;
+        this.bonusRepository = bonusRepository;
         this.razorpayX = razorpayX;
         this.pushService = pushService;
         this.tx = new TransactionTemplate(transactionManager);
@@ -69,7 +74,7 @@ public class PilotPayoutService {
         List<PilotPayout> payouts = payoutRepository.findByPilotIdOrderByCreatedAtDesc(pilotId);
         return new PayoutSummary(
                 account,
-                sumJobs(unpaid),
+                sumJobs(unpaid).add(sumBonuses(bonusRepository.findByPilotIdAndPayoutIdIsNullAndEarnedAtBefore(pilotId, LocalDateTime.now().plusYears(1)))),
                 unpaid.size(),
                 sumPayouts(payouts, PilotPayout.Status.PROCESSING),
                 sumPayouts(payouts, PilotPayout.Status.PAID),
@@ -175,6 +180,10 @@ public class PilotPayoutService {
     public AdminPayoutBoard board(PilotPayout.Status status) {
         Map<Long, Object[]> unpaid = new HashMap<>();
         for (Object[] row : jobRepository.unpaidByPilot()) unpaid.put((Long) row[0], row);
+        for (Object[] b : bonusRepository.unpaidByPilot()) {
+            unpaid.merge((Long) b[0], new Object[]{b[0], b[1], 0L},
+                    (jobs, bonus) -> new Object[]{jobs[0], ((BigDecimal) jobs[1]).add((BigDecimal) bonus[1]), jobs[2]});
+        }
 
         List<PilotPayout> payouts = status == null
                 ? payoutRepository.findTop200ByOrderByCreatedAtDesc()
@@ -267,7 +276,12 @@ public class PilotPayoutService {
     private record Created(PilotPayout payout, String skipReason) {}
 
     private synchronized PayoutRunResult run(LocalDateTime cutoff, String runType, Long onlyPilotId) {
-        List<Long> pilotIds = onlyPilotId != null ? List.of(onlyPilotId) : jobRepository.findPilotsWithUnpaid(cutoff);
+        Set<Long> pilotIds = new LinkedHashSet<>();
+        if (onlyPilotId != null) pilotIds.add(onlyPilotId);
+        else {
+            pilotIds.addAll(jobRepository.findPilotsWithUnpaid(cutoff));
+            pilotIds.addAll(bonusRepository.findPilotsWithUnpaid(cutoff));
+        }
         int paid = 0, skipped = 0, failed = 0;
         BigDecimal total = BigDecimal.ZERO;
         List<String> messages = new ArrayList<>();
@@ -314,8 +328,9 @@ public class PilotPayoutService {
         }
 
         List<ServiceEnrollment> jobs = jobRepository.findUnpaid(pilotId, cutoff);
-        BigDecimal amount = sumJobs(jobs);
-        if (jobs.isEmpty() || amount.compareTo(MIN_PAYOUT) < 0) return new Created(null, null);
+        List<PilotBonus> bonuses = bonusRepository.findByPilotIdAndPayoutIdIsNullAndEarnedAtBefore(pilotId, cutoff);
+        BigDecimal amount = sumJobs(jobs).add(sumBonuses(bonuses));
+        if (amount.compareTo(MIN_PAYOUT) < 0) return new Created(null, null);
 
         PilotPayout payout = payoutRepository.save(PilotPayout.builder()
                 .pilotId(pilotId)
@@ -330,6 +345,8 @@ public class PilotPayoutService {
                 .build());
         jobs.forEach(j -> j.setPilotPayoutId(payout.getId()));
         jobRepository.saveAll(jobs);
+        bonuses.forEach(b -> b.setPayoutId(payout.getId()));
+        bonusRepository.saveAll(bonuses);
         return new Created(payout, null);
     }
 
@@ -371,7 +388,7 @@ public class PilotPayoutService {
                 p.setUpdatedAt(LocalDateTime.now());
                 payoutRepository.save(p);
                 pilotRepository.findById(p.getPilotId()).ifPresent(pilot -> toPilot(pilot, "Payout sent 💸",
-                        inr(p.getAmount()) + " for " + p.getJobCount() + " job" + (p.getJobCount() == 1 ? "" : "s")
+                        inr(p.getAmount()) + (p.getJobCount() == 0 ? "" : " for " + p.getJobCount() + " job" + (p.getJobCount() == 1 ? "" : "s"))
                                 + " has been sent to " + p.getDestination() + ".", p.getId()));
                 return p;
             }
@@ -395,6 +412,7 @@ public class PilotPayoutService {
         p.setUpdatedAt(LocalDateTime.now());
         payoutRepository.save(p);
         jobRepository.release(p.getId());
+        bonusRepository.release(p.getId());
         pilotRepository.findById(p.getPilotId()).ifPresent(pilot -> toPilot(pilot, "Payout could not be sent",
                 inr(p.getAmount()) + " could not be sent to " + p.getDestination()
                         + ". Please check your payout details. We will retry in the next payout.", p.getId()));
@@ -461,6 +479,10 @@ public class PilotPayoutService {
     private static BigDecimal sumJobs(List<ServiceEnrollment> jobs) {
         return money(jobs.stream().map(ServiceEnrollment::getPilotPayout).filter(Objects::nonNull)
                 .reduce(BigDecimal.ZERO, BigDecimal::add));
+    }
+
+    private static BigDecimal sumBonuses(List<PilotBonus> bonuses) {
+        return money(bonuses.stream().map(PilotBonus::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add));
     }
 
     private static BigDecimal sumPayouts(List<PilotPayout> list, PilotPayout.Status status) {

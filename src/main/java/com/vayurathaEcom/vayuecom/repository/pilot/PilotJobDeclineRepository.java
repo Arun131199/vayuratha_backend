@@ -18,6 +18,9 @@ public interface PilotJobDeclineRepository extends JpaRepository<PilotJobDecline
     @Query("delete from PilotJobDecline d where d.pilotId = :pilotId")
     void deleteByPilotId(@Param("pilotId") Long pilotId);
 
+    @Query("select d.pilotId from PilotJobDecline d where d.enrollmentId = :enrollmentId")
+    Set<Long> findPilotIdsByEnrollmentId(@Param("enrollmentId") Long enrollmentId);
+
     @Query("select d.enrollmentId from PilotJobDecline d where d.pilotId = :pilotId")
     Set<Long> findEnrollmentIdsByPilotId(@Param("pilotId") Long pilotId);
 }

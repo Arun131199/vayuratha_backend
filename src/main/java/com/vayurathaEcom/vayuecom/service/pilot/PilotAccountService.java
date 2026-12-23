@@ -39,6 +39,10 @@ public class PilotAccountService {
     private final PilotDocumentRepository documentRepository;
     private final PilotOtpRepository otpRepository;
     private final PilotJobDeclineRepository declineRepository;
+    private final PilotJobCancellationRepository cancellationRepository;
+    private final PilotDayOffRepository dayOffRepository;
+    private final PilotAppErrorRepository appErrorRepository;
+    private final PilotBonusRepository bonusRepository;
     private final PilotJobRepository jobRepository;
     private final PilotPayoutJobRepository payoutJobRepository;
     private final PilotPayoutRepository payoutRepository;
@@ -59,6 +63,7 @@ public class PilotAccountService {
         }
         List<PilotPayout> payouts = payoutRepository.findByPilotIdOrderByCreatedAtDesc(pilotId);
         if (!payoutJobRepository.findUnpaid(pilotId, LocalDateTime.now().plusYears(1)).isEmpty()
+                || !bonusRepository.findByPilotIdAndPayoutIdIsNullAndEarnedAtBefore(pilotId, LocalDateTime.now().plusYears(1)).isEmpty()
                 || payouts.stream().anyMatch(p -> p.getStatus() == PilotPayout.Status.PROCESSING)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "You still have earnings to be paid. Delete your account after the payout, or contact support");
@@ -85,6 +90,9 @@ public class PilotAccountService {
         documentRepository.deleteAll(documents);
         payoutAccountRepository.findByPilotId(pilotId).ifPresent(payoutAccountRepository::delete);
         declineRepository.deleteByPilotId(pilotId);
+        cancellationRepository.deleteByPilotId(pilotId);
+        dayOffRepository.deleteByPilotId(pilotId);
+        appErrorRepository.deleteByPilotId(pilotId);
         otpRepository.deleteByMobile(pilot.getMobile());
         pilotRepository.delete(pilot);
         log.info("Pilot {} deleted their account", pilotId);

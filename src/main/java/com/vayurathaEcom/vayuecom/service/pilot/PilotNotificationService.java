@@ -7,6 +7,9 @@ import com.vayurathaEcom.vayuecom.enums.pilots.PilotKycStatus;
 import com.vayurathaEcom.vayuecom.enums.pilots.PilotStatus;
 import com.vayurathaEcom.vayuecom.enums.pilots.PilotTrainingStatus;
 import com.vayurathaEcom.vayuecom.repository.UserRepository;
+import com.vayurathaEcom.vayuecom.repository.pilot.PilotDayOffRepository;
+import com.vayurathaEcom.vayuecom.repository.pilot.PilotJobDeclineRepository;
+import com.vayurathaEcom.vayuecom.repository.pilot.PilotJobRepository;
 import com.vayurathaEcom.vayuecom.repository.pilot.PilotRepository;
 import com.vayurathaEcom.vayuecom.service.ExpoPushService;
 import lombok.RequiredArgsConstructor;
@@ -15,6 +18,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 @Slf4j
 @Service
@@ -27,11 +31,32 @@ public class PilotNotificationService {
     private final ExpoPushService pushService;
     private final UserRepository userRepository;
     private final PilotRepository pilotRepository;
+    private final PilotJobRepository jobRepository;
+    private final PilotJobDeclineRepository declineRepository;
+    private final PilotDayOffRepository dayOffRepository;
 
 
     public void customerPilotAssigned(ServiceEnrollment e) {
         toCustomer(e, "Pilot assigned 🚁",
                 e.getAssignedPilotName() + " has picked your " + e.getServiceName() + " booking. You can track them in the app.");
+    }
+
+    /** The pilot gave the job back; the booking is still valid. */
+    public void customerPilotCancelled(ServiceEnrollment e) {
+        toCustomer(e, "Finding you another pilot", "Your pilot can't make it for your " + e.getServiceName()
+                + " booking. Your booking is safe and we are looking for another pilot.");
+    }
+
+    public void pilotJobReminder(ServiceEnrollment e, boolean soon) {
+        pilotRepository.findById(e.getAssignedPilotId()).ifPresent(p -> {
+            if (p.getPushToken() == null || p.getPushToken().isBlank()) return;
+            String area = PilotJobService.areaPreview(e.getAddress());
+            String what = e.getServiceName() + (area == null ? "" : " • " + area);
+            pushService.sendPushNotification(p.getPushToken(),
+                    soon ? "Your job is at " + e.getSlotTime() + " today ⏰" : "Job tomorrow at " + e.getSlotTime() + " 🚁",
+                    what + (soon ? ". Start your trip in time." : ". Charge your batteries and check your drone tonight."),
+                    Map.of("type", "JOB_REMINDER", "jobId", e.getId()));
+        });
     }
 
     public void customerPilotArrived(ServiceEnrollment e) {
@@ -127,12 +152,16 @@ public class PilotNotificationService {
                     + (e.getBookingDate() == null ? "" : e.getBookingDate() + " ")
                     + (e.getSlotTime() == null ? "" : e.getSlotTime())
                     + ". Tap to view and accept.";
+            Set<Long> saidNo = declineRepository.findPilotIdsByEnrollmentId(e.getId());
+            Set<Long> busy = PilotJobService.pilotsBusyAt(e, jobRepository.findByPilotJobStatusIn(PilotJobService.ACTIVE));
+            Set<Long> onLeave = dayOffRepository.findPilotIdsByDay(PilotJobService.parseDate(e.getBookingDate()));
             int sent = 0;
             for (Pilot p : pilotRepository.findAllWithSpecialitiesByStatus(PilotStatus.APPROVED)) {
                 if (sent >= MAX_NEW_JOB_PUSHES) break;
                 if (p.getPushToken() == null || p.getPushToken().isBlank()) continue;
                 if (p.getSpecialities().stream().noneMatch(s -> Objects.equals(s.getId(), e.getServiceId()))) continue;
-                if (!withinReach(e, p)) continue;
+                if (!withinReach(e, p) || saidNo.contains(p.getId()) || busy.contains(p.getId())) continue;
+                if (onLeave.contains(p.getId()) || !PilotAvailabilityService.inHours(p, e)) continue;
                 pushService.sendPushNotification(p.getPushToken(), title, body.trim(),
                         Map.of("type", "NEW_JOB", "jobId", e.getId()));
                 sent++;

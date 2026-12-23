@@ -226,6 +226,8 @@ pilot POST /api/v1/pilot-auth/verify-otp
 pilot POST /api/v1/pilots/me/documents/{type}
 pilot POST /api/v1/pilots/me/email
 pilot POST /api/v1/pilots/me/jobs/{id}/location
+pilot POST /api/v1/pilots/me/jobs/{id}/photos/{stage}
+pilot DELETE /api/v1/pilots/me/jobs/{id}/photos/{photoId}
 pilot POST /api/v1/pilots/me/jobs/{id}/review
 pilot POST /api/v1/products/orders/{orderId}/invoice/email
 pilot POST /api/v1/products/replacements/{orderId}

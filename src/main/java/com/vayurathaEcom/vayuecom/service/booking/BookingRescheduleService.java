@@ -458,7 +458,8 @@ public class BookingRescheduleService {
                 .createdAt(LocalDateTime.now()).build();
     }
 
-    private static LocalDateTime slotStart(ServiceEnrollment e) {
+    /** Start of the booking in Indian time, or null when the date or slot cannot be read. */
+    public static LocalDateTime slotStart(ServiceEnrollment e) {
         try {
             return at(e.getBookingDate(), e.getSlotTime());
         } catch (RuntimeException ex) {

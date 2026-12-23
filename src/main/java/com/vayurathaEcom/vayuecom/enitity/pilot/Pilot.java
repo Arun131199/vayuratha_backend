@@ -136,6 +136,10 @@ public class Pilot {
 
     private LocalDateTime locationUpdatedAt;
 
+    /** Daily working hours in Indian time; both empty means any time. */
+    private java.time.LocalTime workFrom;
+    private java.time.LocalTime workTo;
+
     @ManyToMany(fetch = FetchType.LAZY)
     @JoinTable(
             name = "pilot_specialities",

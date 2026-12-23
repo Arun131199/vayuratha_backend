@@ -2,15 +2,21 @@ package com.vayurathaEcom.vayuecom.service.pilot;
 
 import com.vayurathaEcom.vayuecom.DTO.pilot.PilotAppDtos.*;
 import com.vayurathaEcom.vayuecom.enitity.pilot.Pilot;
+import com.vayurathaEcom.vayuecom.enitity.pilot.PilotJobCancellation;
 import com.vayurathaEcom.vayuecom.enitity.pilot.PilotJobDecline;
 import com.vayurathaEcom.vayuecom.enitity.services.ServiceEnrollment;
 import com.vayurathaEcom.vayuecom.enitity.services.ServiceEntity;
 import com.vayurathaEcom.vayuecom.enums.EnrollmentStatus;
+import com.vayurathaEcom.vayuecom.enums.pilots.JobPhotoStage;
 import com.vayurathaEcom.vayuecom.enums.pilots.PilotJobStatus;
 import com.vayurathaEcom.vayuecom.enums.pilots.PilotStatus;
+import com.vayurathaEcom.vayuecom.repository.pilot.PilotBonusRepository;
+import com.vayurathaEcom.vayuecom.repository.pilot.PilotDayOffRepository;
+import com.vayurathaEcom.vayuecom.repository.pilot.PilotJobCancellationRepository;
 import com.vayurathaEcom.vayuecom.repository.pilot.PilotJobDeclineRepository;
 import com.vayurathaEcom.vayuecom.repository.pilot.PilotJobRepository;
 import com.vayurathaEcom.vayuecom.repository.pilot.PilotRepository;
+import com.vayurathaEcom.vayuecom.service.booking.BookingRescheduleService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -27,6 +33,7 @@ import java.time.*;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.TemporalAdjusters;
 import java.util.*;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -34,6 +41,22 @@ import java.util.*;
 public class PilotJobService {
     private static final List<EnrollmentStatus> CLOSED =
             List.of(EnrollmentStatus.REJECTED, EnrollmentStatus.DROPPED, EnrollmentStatus.COMPLETED, EnrollmentStatus.CANCELLED);
+    static final Set<PilotJobStatus> ACTIVE =
+            EnumSet.of(PilotJobStatus.ASSIGNED, PilotJobStatus.ARRIVED, PilotJobStatus.IN_PROGRESS);
+    /** Two jobs must start at least this far apart. The app's own slots are 2.5 hours apart or more. */
+    private static final Duration JOB_GAP = Duration.ofHours(2);
+    private static final ZoneId IST = ZoneId.of("Asia/Kolkata");
+    /** Must match the reasons listed in the pilot app (CancelJobSheet). */
+    private static final Map<String, String> CANCEL_REASONS = Map.of(
+            "UNWELL", "Not feeling well",
+            "DRONE_ISSUE", "Drone or battery problem",
+            "TOO_FAR", "Too far to reach in time",
+            "WEATHER", "Bad weather",
+            "EMERGENCY", "Personal emergency",
+            "OTHER", "Other");
+    /** Must match the items in the pilot app (job screen). */
+    private static final Set<String> CHECKLIST = Set.of("BATTERY", "PROPELLER", "WEATHER", "AIRSPACE");
+    private static final int ARRIVED_WITHIN_METRES = 500;
     private static final int MAX_OTP_ATTEMPTS = 5;
     private static final BigDecimal GST_FACTOR = new BigDecimal("1.18");
     private static final List<DateTimeFormatter> DATE_FORMATS = List.of(
@@ -48,6 +71,11 @@ public class PilotJobService {
     private final PilotRepository pilotRepository;
     private final PilotJobRepository jobRepository;
     private final PilotJobDeclineRepository declineRepository;
+    private final PilotJobCancellationRepository cancellationRepository;
+    private final PilotDayOffRepository dayOffRepository;
+    private final PilotJobPhotoService photoService;
+    private final PilotBonusService bonusService;
+    private final PilotBonusRepository bonusRepository;
     private final PilotNotificationService notificationService;
 
     @Value("${pilot.payout-percent:80}")
@@ -66,7 +94,7 @@ public class PilotJobService {
                 .count();
         BigDecimal todayEarnings = sumPayout(mine.stream()
                 .filter(e -> e.getPilotJobStatus() == PilotJobStatus.COMPLETED && e.getJobCompletedAt() != null
-                        && e.getJobCompletedAt().toLocalDate().equals(today)).toList());
+                        && e.getJobCompletedAt().toLocalDate().equals(today)).toList()).add(bonusSince(pilotId, today));
 
         JobCard next = mine.stream()
                 .filter(e -> isActive(e.getPilotJobStatus()))
@@ -111,12 +139,19 @@ public class PilotJobService {
         LocalDate weekStart = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
         LocalDate monthStart = today.withDayOfMonth(1);
         return new Earnings(
-                sumPayout(done.stream().filter(e -> !e.getJobCompletedAt().toLocalDate().isBefore(today)).toList()),
-                sumPayout(done.stream().filter(e -> !e.getJobCompletedAt().toLocalDate().isBefore(weekStart)).toList()),
-                sumPayout(done.stream().filter(e -> !e.getJobCompletedAt().toLocalDate().isBefore(monthStart)).toList()),
-                sumPayout(done),
+                sumPayout(done.stream().filter(e -> !e.getJobCompletedAt().toLocalDate().isBefore(today)).toList()).add(bonusSince(pilotId, today)),
+                sumPayout(done.stream().filter(e -> !e.getJobCompletedAt().toLocalDate().isBefore(weekStart)).toList()).add(bonusSince(pilotId, weekStart)),
+                sumPayout(done.stream().filter(e -> !e.getJobCompletedAt().toLocalDate().isBefore(monthStart)).toList()).add(bonusSince(pilotId, monthStart)),
+                sumPayout(done).add(bonusSince(pilotId, LocalDate.MIN)),
                 done.size(),
-                done.stream().limit(30).map(e -> toCard(e, p)).toList());
+                done.stream().limit(30).map(e -> toCard(e, p)).toList(),
+                bonusService.view(pilotId));
+    }
+
+    private BigDecimal bonusSince(Long pilotId, LocalDate day) {
+        return bonusRepository.findByPilotIdOrderByEarnedAtDesc(pilotId).stream()
+                .filter(b -> !b.getEarnedAt().toLocalDate().isBefore(day))
+                .map(com.vayurathaEcom.vayuecom.enitity.pilot.PilotBonus::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
     @Transactional(readOnly = true)
@@ -128,6 +163,7 @@ public class PilotJobService {
 
     @Transactional
     public JobDetail accept(Long pilotId, Long jobId) {
+        pilotRepository.findByIdForUpdate(pilotId);
         Pilot p = loadPilot(pilotId);
         requireApproved(p);
         if (!Boolean.TRUE.equals(p.getOnline())) throw new ResponseStatusException(HttpStatus.CONFLICT, "Go online to accept jobs");
@@ -135,6 +171,13 @@ public class PilotJobService {
         ServiceEnrollment e = jobRepository.findById(jobId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Job not found"));
         if (!isOpenFor(e, p)) throw new ResponseStatusException(HttpStatus.CONFLICT, "This job is no longer available");
+        if (dayOffRepository.findDays(pilotId).contains(parseDate(e.getBookingDate())) || !PilotAvailabilityService.inHours(p, e)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This job is on your leave day or outside your working hours");
+        }
+        activeJobs(pilotId).stream().filter(mine -> clash(mine, e)).findFirst().ifPresent(mine -> {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "You already have a job (" + mine.getServiceEnrollmentId()
+                    + ") on " + mine.getBookingDate() + " at " + mine.getSlotTime() + ", too close to this one");
+        });
 
         int updated = jobRepository.claim(jobId, pilotId, p.getFullName(), p.getMobile(),
                 PilotJobStatus.ASSIGNED, LocalDateTime.now(), payoutFor(e));
@@ -154,12 +197,96 @@ public class PilotJobService {
         }
     }
 
+    /** The pilot gives an accepted job back before it starts. The booking opens to the other pilots again. */
     @Transactional
-    public JobDetail arrived(Long pilotId, Long jobId) {
+    public void cancelByPilot(Long pilotId, Long jobId, CancelJobRequest req) {
+        loadPilot(pilotId);
+        jobRepository.findByIdForUpdate(jobId);
+        ServiceEnrollment e = loadMyJob(pilotId, jobId);
+        String code = req == null || req.reason() == null ? "" : req.reason().trim().toUpperCase(Locale.ENGLISH);
+        String label = CANCEL_REASONS.get(code);
+        if (label == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Please select a reason for cancelling");
+        String comment = req.comment() == null ? "" : req.comment().trim();
+        if (code.equals("OTHER") && comment.length() < 5) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Please tell us why you are cancelling");
+        }
+        if (comment.length() > 400) comment = comment.substring(0, 400);
+
+        if (e.getPilotJobStatus() == PilotJobStatus.IN_PROGRESS) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This job has already started. Call support if you cannot finish it");
+        }
+        if (e.getPilotJobStatus() != PilotJobStatus.ASSIGNED && e.getPilotJobStatus() != PilotJobStatus.ARRIVED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This job can no longer be cancelled");
+        }
+
+        cancellationRepository.save(PilotJobCancellation.builder().pilotId(pilotId).enrollmentId(jobId)
+                .bookingCode(e.getServiceEnrollmentId()).serviceName(e.getServiceName())
+                .bookingDate(e.getBookingDate()).slotTime(e.getSlotTime())
+                .reason(comment.isEmpty() ? label : label + ": " + comment).build());
+        photoService.removeAll(pilotId, jobId);
+        decline(pilotId, jobId); // do not offer it to the same pilot again
+
+        e.setAssignedPilotId(null);
+        e.setAssignedPilotName(null);
+        e.setAssignedPilotPhone(null);
+        e.setPilotJobStatus(null);
+        e.setPilotPayout(null);
+        e.setPilotAssignedAt(null);
+        e.setPilotArrivedAt(null);
+        e.setPilotLat(null);
+        e.setPilotLng(null);
+        e.setPilotCurrentArea(null);
+        e.setPilotLocationUpdatedAt(null);
+        e.setStartOtpAttempts(0);
+        jobRepository.save(e);
+        log.info("Pilot {} cancelled job {} ({})", pilotId, e.getServiceEnrollmentId(), code);
+
+        notificationService.customerPilotCancelled(e);
+        LocalDateTime start = BookingRescheduleService.slotStart(e);
+        if (start == null || start.isAfter(LocalDateTime.now(IST))) notificationService.pilotsNewJob(e);
+    }
+
+    private List<ServiceEnrollment> activeJobs(Long pilotId) {
+        return jobRepository.findByAssignedPilotIdOrderByCreatedAtDesc(pilotId).stream()
+                .filter(e -> isActive(e.getPilotJobStatus())).toList();
+    }
+
+    /** One pilot cannot do both: they start less than {@link #JOB_GAP} apart. */
+    static boolean clash(ServiceEnrollment a, ServiceEnrollment b) {
+        LocalDateTime x = BookingRescheduleService.slotStart(a);
+        LocalDateTime y = BookingRescheduleService.slotStart(b);
+        if (x != null && y != null) return Duration.between(x, y).abs().compareTo(JOB_GAP) < 0;
+        LocalDate day = parseDate(a.getBookingDate()); // a slot typed by hand: compare it as text
+        return day != null && day.equals(parseDate(b.getBookingDate())) && a.getSlotTime() != null
+                && b.getSlotTime() != null && a.getSlotTime().trim().equalsIgnoreCase(b.getSlotTime().trim());
+    }
+
+    static Set<Long> pilotsBusyAt(ServiceEnrollment job, List<ServiceEnrollment> active) {
+        return active.stream().filter(a -> a.getAssignedPilotId() != null && clash(a, job))
+                .map(ServiceEnrollment::getAssignedPilotId).collect(Collectors.toSet());
+    }
+
+    @Transactional
+    public JobDetail arrived(Long pilotId, Long jobId, ArrivedRequest req, boolean needsProof) {
         jobRepository.findByIdForUpdate(jobId);
         Pilot p = loadPilot(pilotId);
         ServiceEnrollment e = loadMyJob(pilotId, jobId);
         if (e.getPilotJobStatus() != PilotJobStatus.ASSIGNED) throw new ResponseStatusException(HttpStatus.CONFLICT, "Job is not in assigned state");
+        Double lat = req == null ? null : req.lat(), lng = req == null ? null : req.lng();
+        boolean located = lat != null && lng != null && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
+        String reason = req == null || req.reason() == null ? "" : req.reason().trim();
+        if (reason.length() > 400) reason = reason.substring(0, 400);
+        Integer metres = located && e.getSiteLat() != null && e.getSiteLng() != null
+                ? (int) Math.round(PilotService.distanceKm(lat, lng, e.getSiteLat(), e.getSiteLng()) * 1000) : null;
+        if (needsProof && reason.length() < 5 && e.getSiteLat() != null && e.getSiteLng() != null) {
+            // 422 tells the app to ask for the reason
+            if (metres == null) throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "We could not check your location. Tell us how you know you are at the site");
+            if (metres > ARRIVED_WITHIN_METRES) throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "You are about " + distanceText(metres) + " from the site. Tell us why you are marking arrived");
+        }
+        e.setPilotArrivalDistanceM(metres);
+        e.setPilotArrivalNote(reason.isEmpty() ? null : reason);
         e.setPilotJobStatus(PilotJobStatus.ARRIVED);
         e.setPilotArrivedAt(LocalDateTime.now());
         ServiceEnrollment saved = jobRepository.save(e);
@@ -168,12 +295,23 @@ public class PilotJobService {
     }
 
     @Transactional(noRollbackFor = ResponseStatusException.class)
-    public JobDetail start(Long pilotId, Long jobId, String otp) {
+    public JobDetail start(Long pilotId, Long jobId, StartJobRequest req, boolean needsProof) {
+        String otp = req.otp();
         jobRepository.findByIdForUpdate(jobId);
         Pilot p = loadPilot(pilotId);
         ServiceEnrollment e = loadMyJob(pilotId, jobId);
         if (e.getPilotJobStatus() != PilotJobStatus.ASSIGNED && e.getPilotJobStatus() != PilotJobStatus.ARRIVED) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Job already started or closed");
+        }
+        boolean checked = req.checklist() != null && new HashSet<>(req.checklist()).containsAll(CHECKLIST);
+        if (needsProof) {
+            if (e.getPilotJobStatus() != PilotJobStatus.ARRIVED) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Mark that you have arrived first");
+            }
+            if (!photoService.has(pilotId, jobId, JobPhotoStage.BEFORE)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Add a photo of the site before you start");
+            }
+            if (!checked) throw new ResponseStatusException(HttpStatus.CONFLICT, "Finish the safety checklist before you start");
         }
         int attempts = e.getStartOtpAttempts() == null ? 0 : e.getStartOtpAttempts();
         if (attempts >= MAX_OTP_ATTEMPTS) {
@@ -188,6 +326,7 @@ public class PilotJobService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     left > 0 ? "Incorrect OTP. " + left + " attempt" + (left == 1 ? "" : "s") + " left" : "Incorrect OTP. Job locked, contact support");
         }
+        if (checked) e.setPilotChecklistAt(LocalDateTime.now());
         e.setPilotJobStatus(PilotJobStatus.IN_PROGRESS);
         e.setJobStartedAt(LocalDateTime.now());
         if (e.getPilotArrivedAt() == null) e.setPilotArrivedAt(LocalDateTime.now());
@@ -199,18 +338,34 @@ public class PilotJobService {
     }
 
     @Transactional
-    public JobDetail complete(Long pilotId, Long jobId) {
+    public JobDetail complete(Long pilotId, Long jobId, java.time.Instant tappedAt, boolean needsProof) {
+        pilotRepository.findByIdForUpdate(pilotId); // one at a time, so a bonus is counted right
         Pilot p = loadPilot(pilotId);
         ServiceEnrollment e = loadMyJob(pilotId, jobId);
+        // The phone lost the first answer and sent it again
+        if (e.getPilotJobStatus() == PilotJobStatus.COMPLETED) return toDetail(e, p);
         if (e.getPilotJobStatus() != PilotJobStatus.IN_PROGRESS) throw new ResponseStatusException(HttpStatus.CONFLICT, "Start the job with the customer OTP first");
+        if (needsProof && !photoService.has(pilotId, jobId, JobPhotoStage.AFTER)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Add a photo of the finished work before you complete the job");
+        }
         e.setPilotJobStatus(PilotJobStatus.COMPLETED);
-        e.setJobCompletedAt(LocalDateTime.now());
+        LocalDateTime completedAt = completionTime(tappedAt, e.getJobStartedAt());
+        e.setJobCompletedAt(completedAt);
         e.setStatus(EnrollmentStatus.COMPLETED);
         jobRepository.save(e);
         p.setCompletedJobs((p.getCompletedJobs() == null ? 0 : p.getCompletedJobs()) + 1);
         pilotRepository.save(p);
+        bonusService.afterCompletion(pilotId, completedAt);
         notificationService.customerJobCompleted(e);
         return toDetail(e, p);
+    }
+
+    /** The phone's time is used only when it is possible: after the start and not in the future. */
+    private static LocalDateTime completionTime(java.time.Instant tappedAt, LocalDateTime startedAt) {
+        LocalDateTime now = LocalDateTime.now();
+        if (tappedAt == null) return now;
+        LocalDateTime tapped = LocalDateTime.ofInstant(tappedAt, java.time.ZoneId.systemDefault());
+        return tapped.isAfter(now) || startedAt == null || tapped.isBefore(startedAt) ? now : tapped;
     }
 
     @Transactional
@@ -238,8 +393,12 @@ public class PilotJobService {
         for (ServiceEntity s : p.getSpecialities()) serviceIds.add(s.getId());
         if (serviceIds.isEmpty()) return List.of();
         Set<Long> declined = declineRepository.findEnrollmentIdsByPilotId(p.getId());
+        List<ServiceEnrollment> mine = activeJobs(p.getId());
+        Set<LocalDate> daysOff = dayOffRepository.findDays(p.getId());
         return jobRepository.findOpenJobs(serviceIds, CLOSED).stream()
                 .filter(e -> !declined.contains(e.getId()))
+                .filter(e -> mine.stream().noneMatch(m -> clash(m, e)))
+                .filter(e -> !daysOff.contains(parseDate(e.getBookingDate())) && PilotAvailabilityService.inHours(p, e))
                 .filter(e -> withinReach(e, p))
                 .filter(e -> { LocalDate d = parseDate(e.getBookingDate()); return d == null || !d.isBefore(LocalDate.now()); })
                 .map(e -> toCard(e, p))
@@ -286,7 +445,12 @@ public class PilotJobService {
                 isoDate(e.getBookingDate()), e.getSlotTime(), e.getFullName(), e.getMobileNumber(), e.getAddress(),
                 "N/A".equals(e.getAdditionalNotes()) ? null : e.getAdditionalNotes(),
                 e.getSiteLat(), e.getSiteLng(), distance(e, p), e.getPilotPayout(), e.getPilotJobStatus(),
-                e.getPilotAssignedAt(), e.getPilotArrivedAt(), e.getJobStartedAt(), e.getJobCompletedAt());
+                e.getPilotAssignedAt(), e.getPilotArrivedAt(), e.getJobStartedAt(), e.getJobCompletedAt(),
+                photoService.list(p.getId(), e.getId()));
+    }
+
+    private static String distanceText(int metres) {
+        return metres < 1000 ? metres + " m" : String.format(Locale.ENGLISH, "%.1f km", metres / 1000.0);
     }
 
     static String areaPreview(String address) {
@@ -315,7 +479,7 @@ public class PilotJobService {
     }
 
     private static boolean isActive(PilotJobStatus s) {
-        return s == PilotJobStatus.ASSIGNED || s == PilotJobStatus.ARRIVED || s == PilotJobStatus.IN_PROGRESS;
+        return s != null && ACTIVE.contains(s);
     }
 
     private static BigDecimal sumPayout(List<ServiceEnrollment> list) {

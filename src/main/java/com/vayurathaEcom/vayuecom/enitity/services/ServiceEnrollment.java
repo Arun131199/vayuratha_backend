@@ -113,6 +113,15 @@ public class ServiceEnrollment {
     private Long pilotPayoutId;
     private LocalDateTime pilotAssignedAt;
     private LocalDateTime pilotArrivedAt;
+    /** Reminders already sent to the assigned pilot; cleared when another pilot accepts. */
+    private LocalDateTime pilotDayReminderAt;
+    private LocalDateTime pilotSoonReminderAt;
+    /** How far from the site the pilot was when marking arrived, and the reason if that was too far or unknown. */
+    @Column(name = "pilot_arrival_distance_m")
+    private Integer pilotArrivalDistanceM;
+    @Column(length = 400)
+    private String pilotArrivalNote;
+    private LocalDateTime pilotChecklistAt;
 
     @Builder.Default
     private Integer startOtpAttempts = 0;

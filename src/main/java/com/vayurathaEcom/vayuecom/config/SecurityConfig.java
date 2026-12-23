@@ -382,6 +382,7 @@ public class SecurityConfig {
                         auth.requestMatchers("/api/v1/admin/pilot-payouts/**").hasAuthority("PERMISSION_SERVICE_ENROLLMENT_UPDATE");
 
                         auth.requestMatchers(HttpMethod.POST, "/api/v1/admin/service-enrollments/*/refund-retry").hasAuthority("PERMISSION_SERVICE_ENROLLMENT_UPDATE");
+                        auth.requestMatchers(HttpMethod.GET, "/api/v1/admin/service-enrollments/*/work").hasAnyAuthority(perm("SERVICE_ENROLLMENT_READ", "ORDER_READ"));
                         auth.requestMatchers(HttpMethod.GET, "/api/v1/admin/service-enrollments/*/reschedule/**").hasAnyAuthority(perm("SERVICE_ENROLLMENT_READ", "ORDER_READ"));
                         auth.requestMatchers(HttpMethod.POST, "/api/v1/admin/service-enrollments/*/reschedule/**").hasAnyAuthority(perm("SERVICE_ENROLLMENT_UPDATE", "ORDER_UPDATE"));
                         auth.requestMatchers("/api/v1/service-enrollments/*/reschedule/**").hasAuthority(UserTypes.MOBILE);

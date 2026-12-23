@@ -24,12 +24,42 @@ public class AdminPilotController {
     private final PilotService pilotService;
     private final PilotDroneService droneService;
     private final PilotOverviewService overviewService;
+    private final com.vayurathaEcom.vayuecom.service.pilot.PilotBonusService bonusService;
+    private final com.vayurathaEcom.vayuecom.service.pilot.PilotAppErrorService appErrorService;
+    private final com.vayurathaEcom.vayuecom.service.pilot.JobWorkService workService;
 
     @GetMapping("/pilots")
     public ResponseEntity<ApiResponseDto<List<PilotProfileDto>>> list(
             @RequestParam(required = false) PilotStatus status,
             @RequestParam(required = false) Long serviceId) {
         return ok("Pilots", pilotService.adminList(status, serviceId));
+    }
+
+    /** Pilot, times and before/after photos of one service booking. */
+    @GetMapping("/service-enrollments/{id}/work")
+    public ResponseEntity<ApiResponseDto<com.vayurathaEcom.vayuecom.DTO.pilot.PilotAppDtos.JobWork>> work(@PathVariable Long id) {
+        return ok("Work details", workService.work(id));
+    }
+
+    @GetMapping("/pilots/bonus-rules")
+    public ResponseEntity<ApiResponseDto<List<com.vayurathaEcom.vayuecom.DTO.pilot.PilotAppDtos.BonusRule>>> bonusRules() {
+        return ok("Bonus rules", bonusService.rules());
+    }
+
+    @PostMapping("/pilots/bonus-rules")
+    public ResponseEntity<ApiResponseDto<List<com.vayurathaEcom.vayuecom.DTO.pilot.PilotAppDtos.BonusRule>>> saveBonusRule(
+            @RequestBody com.vayurathaEcom.vayuecom.DTO.pilot.PilotAppDtos.BonusRule body) {
+        return ok("Bonus saved", bonusService.saveRule(body));
+    }
+
+    @DeleteMapping("/pilots/bonus-rules/{id}")
+    public ResponseEntity<ApiResponseDto<List<com.vayurathaEcom.vayuecom.DTO.pilot.PilotAppDtos.BonusRule>>> deleteBonusRule(@PathVariable Long id) {
+        return ok("Bonus removed", bonusService.deleteRule(id));
+    }
+
+    @GetMapping("/pilots/app-errors")
+    public ResponseEntity<ApiResponseDto<List<com.vayurathaEcom.vayuecom.DTO.pilot.PilotAppDtos.AppErrorGroup>>> appErrors() {
+        return ok("App errors", appErrorService.groups());
     }
 
     @GetMapping("/pilots/by-service")

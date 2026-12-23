@@ -160,6 +160,10 @@ public class DashboardInsightsService {
             out.add(count("BOOKINGS_WITHOUT_PILOT", """
                     ServiceEnrollment e where e.paymentStatus = 'PAID' and e.assignedPilotId is null and e.cancelledAt is null
                     and e.status not in (COMPLETED, REJECTED, DROPPED, CANCELLED)""" + notArchived("SERVICE")));
+            out.add(count("PILOT_CANCELLED_JOBS", """
+                    ServiceEnrollment e where e.paymentStatus = 'PAID' and e.assignedPilotId is null and e.cancelledAt is null
+                    and e.status not in (COMPLETED, REJECTED, DROPPED, CANCELLED)
+                    and exists (select c.id from PilotJobCancellation c where c.enrollmentId = e.id)""" + notArchived("SERVICE")));
             out.add(count("FAILED_REFUNDS", "ServiceEnrollment e where e.refundStatus = 'FAILED'"));
             out.add(count("PILOT_KYC", "Pilot e where e.kycStatus = SUBMITTED"));
             out.add(count("PAYOUT_ACCOUNTS", "PilotPayoutAccount e where e.status = PENDING_REVIEW"));

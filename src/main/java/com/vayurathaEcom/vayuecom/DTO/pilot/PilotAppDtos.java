@@ -73,10 +73,24 @@ public final class PilotAppDtos {
             Double siteLat, Double siteLng, Double distanceKm,
             BigDecimal payout, PilotJobStatus jobStatus,
             LocalDateTime assignedAt, LocalDateTime arrivedAt,
-            LocalDateTime startedAt, LocalDateTime completedAt
+            LocalDateTime startedAt, LocalDateTime completedAt,
+            List<JobPhoto> photos
     ) {}
 
-    public record StartJobRequest(String otp) {}
+    public record JobPhoto(Long id, com.vayurathaEcom.vayuecom.enums.pilots.JobPhotoStage stage, String url, LocalDateTime takenAt) {}
+
+    /** reason: needed when the pilot is far from the site or the location is unknown */
+    public record ArrivedRequest(Double lat, Double lng, String reason) {}
+
+    public record StartJobRequest(String otp, List<String> checklist) {}
+
+    public record Availability(
+            @com.fasterxml.jackson.annotation.JsonFormat(pattern = "HH:mm") java.time.LocalTime workFrom,
+            @com.fasterxml.jackson.annotation.JsonFormat(pattern = "HH:mm") java.time.LocalTime workTo,
+            List<java.time.LocalDate> daysOff
+    ) {}
+
+    public record CancelJobRequest(String reason, String comment) {}
 
     public record JobLocationRequest(Double lat, Double lng) {}
 
@@ -103,7 +117,24 @@ public final class PilotAppDtos {
     ) {}
 
     public record Earnings(BigDecimal today, BigDecimal thisWeek, BigDecimal thisMonth, BigDecimal total,
-                           int completedJobs, List<JobCard> recent) {}
+                           int completedJobs, List<JobCard> recent, BonusView bonus) {}
+
+    /** This week's progress and the bonuses earned lately. */
+    public record BonusView(int weekJobs, java.time.LocalDate weekEnds, List<BonusTarget> targets, List<BonusItem> earned) {}
+
+    public record BonusTarget(int jobs, BigDecimal amount, boolean earned) {}
+
+    public record BonusItem(java.time.LocalDate weekStart, int jobs, BigDecimal amount, LocalDateTime earnedAt) {}
+
+    public record BonusRule(Long id, Integer jobs, BigDecimal amount) {}
+
+    /** completedAt: when the pilot tapped Complete, if the phone had no internet then */
+    public record CompleteJobRequest(java.time.Instant completedAt) {}
+
+    public record AppErrorRequest(String message, String stack, String screen, String appVersion, String device, Boolean fatal) {}
+
+    public record AppErrorGroup(Long id, String message, String stack, String screen, boolean fatal, int count,
+                                List<String> pilots, List<String> appVersions, List<String> devices, LocalDateTime lastAt) {}
 
     public record KycReviewRequest(PilotKycStatus status, String note) {}
 
@@ -144,6 +175,26 @@ public final class PilotAppDtos {
             Integer rating, List<String> tags, String comment, LocalDateTime createdAt
     ) {}
 
+    /** id is null when the pilot deleted the account. */
+    public record JobWorkPilot(
+            Long id, String name, String mobile, String photo, String city, Integer experienceYears,
+            Double rating, Integer ratingCount, Integer completedJobs,
+            String droneModel, String droneUin, boolean droneUinVerified
+    ) {}
+
+    public record JobWork(
+            PilotJobStatus jobStatus, JobWorkPilot pilot,
+            LocalDateTime assignedAt, LocalDateTime arrivedAt, Integer arrivalDistanceM, String arrivalNote,
+            LocalDateTime checklistAt, LocalDateTime startedAt, LocalDateTime completedAt,
+            List<JobPhoto> photos
+    ) {}
+
+    /** A job this pilot accepted and then gave back. */
+    public record AdminCancelItem(
+            Long id, String bookingCode, String serviceName, String bookingDate, String slotTime,
+            String reason, LocalDateTime cancelledAt
+    ) {}
+
     public record PilotOverview(
             DroneInfo drone,
             AdminJobItem currentJob,
@@ -153,6 +204,7 @@ public final class PilotAppDtos {
             BigDecimal totalEarnings,
             Double rating, Integer ratingCount,
             List<AdminReviewItem> reviewsReceived,
-            List<AdminReviewItem> reviewsGiven
+            List<AdminReviewItem> reviewsGiven,
+            List<AdminCancelItem> pilotCancelled
     ) {}
 }

@@ -26,6 +26,20 @@ public class PilotAppController {
     private final PilotJobService jobService;
     private final JobReviewService reviewService;
     private final PilotDroneService droneService;
+    private final PilotJobPhotoService photoService;
+    private final PilotAvailabilityService availabilityService;
+    private final PilotStatementService statementService;
+    private final PilotAppErrorService appErrorService;
+
+    /** Turn on when no pilot uses the first app version any more: it cannot send photos or the checklist. */
+    @org.springframework.beans.factory.annotation.Value("${pilot.work-proof.all-versions:false}")
+    private boolean allVersions;
+
+    /** App versions with photos, the checklist and the arrival check send this header. */
+    private boolean needsProof(HttpServletRequest r) {
+        String version = r.getHeader("X-Pilot-App");
+        return allVersions || (version != null && version.matches("[2-9]|[1-9]\\d{1,3}"));
+    }
 
     @GetMapping("/services")
     public ResponseEntity<ApiResponseDto<List<ServiceOption>>> services() {
@@ -122,19 +136,51 @@ public class PilotAppController {
         return ok("Job declined", null);
     }
 
+    @PostMapping("/me/jobs/{id}/cancel")
+    public ResponseEntity<ApiResponseDto<Void>> cancel(HttpServletRequest r, @PathVariable Long id, @RequestBody CancelJobRequest body) {
+        jobService.cancelByPilot(currentPilot.id(r), id, body);
+        return ok("Job cancelled", null);
+    }
+
     @PostMapping("/me/jobs/{id}/arrived")
-    public ResponseEntity<ApiResponseDto<JobDetail>> arrived(HttpServletRequest r, @PathVariable Long id) {
-        return ok("Marked arrived", jobService.arrived(currentPilot.id(r), id));
+    public ResponseEntity<ApiResponseDto<JobDetail>> arrived(HttpServletRequest r, @PathVariable Long id,
+                                                             @RequestBody(required = false) ArrivedRequest body) {
+        return ok("Marked arrived", jobService.arrived(currentPilot.id(r), id, body, needsProof(r)));
     }
 
     @PostMapping("/me/jobs/{id}/start")
     public ResponseEntity<ApiResponseDto<JobDetail>> start(HttpServletRequest r, @PathVariable Long id, @RequestBody StartJobRequest body) {
-        return ok("Job started", jobService.start(currentPilot.id(r), id, body.otp()));
+        return ok("Job started", jobService.start(currentPilot.id(r), id, body, needsProof(r)));
+    }
+
+    @PostMapping(value = "/me/jobs/{id}/photos/{stage}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ApiResponseDto<JobDetail>> addPhoto(HttpServletRequest r, @PathVariable Long id,
+                                                              @PathVariable com.vayurathaEcom.vayuecom.enums.pilots.JobPhotoStage stage,
+                                                              @RequestPart("file") MultipartFile file) {
+        photoService.upload(currentPilot.id(r), id, stage, file);
+        return ok("Photo added", jobService.detail(currentPilot.id(r), id));
+    }
+
+    @DeleteMapping("/me/jobs/{id}/photos/{photoId}")
+    public ResponseEntity<ApiResponseDto<JobDetail>> removePhoto(HttpServletRequest r, @PathVariable Long id, @PathVariable Long photoId) {
+        photoService.remove(currentPilot.id(r), id, photoId);
+        return ok("Photo removed", jobService.detail(currentPilot.id(r), id));
+    }
+
+    @GetMapping("/me/availability")
+    public ResponseEntity<ApiResponseDto<Availability>> availability(HttpServletRequest r) {
+        return ok("Availability", availabilityService.get(currentPilot.id(r)));
+    }
+
+    @PutMapping("/me/availability")
+    public ResponseEntity<ApiResponseDto<Availability>> saveAvailability(HttpServletRequest r, @RequestBody Availability body) {
+        return ok("Availability saved", availabilityService.save(currentPilot.id(r), body));
     }
 
     @PostMapping("/me/jobs/{id}/complete")
-    public ResponseEntity<ApiResponseDto<JobDetail>> complete(HttpServletRequest r, @PathVariable Long id) {
-        return ok("Job completed", jobService.complete(currentPilot.id(r), id));
+    public ResponseEntity<ApiResponseDto<JobDetail>> complete(HttpServletRequest r, @PathVariable Long id,
+                                                              @RequestBody(required = false) CompleteJobRequest body) {
+        return ok("Job completed", jobService.complete(currentPilot.id(r), id, body == null ? null : body.completedAt(), needsProof(r)));
     }
 
     @PostMapping("/me/jobs/{id}/location")
@@ -146,6 +192,20 @@ public class PilotAppController {
     @GetMapping("/me/earnings")
     public ResponseEntity<ApiResponseDto<Earnings>> earnings(HttpServletRequest r) {
         return ok("Earnings", jobService.earnings(currentPilot.id(r)));
+    }
+
+    /** month: 2026-12 */
+    @GetMapping("/me/earnings/statement")
+    public ResponseEntity<byte[]> statement(HttpServletRequest r, @RequestParam(required = false) String month) {
+        byte[] pdf = statementService.pdf(currentPilot.id(r), month);
+        return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF)
+                .header("Content-Disposition", "attachment; filename=\"V1-earnings.pdf\"").body(pdf);
+    }
+
+    @PostMapping("/me/app-errors")
+    public ResponseEntity<ApiResponseDto<Void>> appError(HttpServletRequest r, @RequestBody AppErrorRequest body) {
+        appErrorService.report(currentPilot.id(r), body);
+        return ok("Thanks", null);
     }
 
     @GetMapping("/me/jobs/{id}/review")

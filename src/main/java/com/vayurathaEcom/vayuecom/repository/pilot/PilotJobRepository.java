@@ -32,6 +32,24 @@ public interface PilotJobRepository extends JpaRepository<ServiceEnrollment, Lon
 
     List<ServiceEnrollment> findByAssignedPilotIdOrderByCreatedAtDesc(Long pilotId);
 
+    List<ServiceEnrollment> findByPilotJobStatusIn(Collection<PilotJobStatus> statuses);
+
+    @org.springframework.transaction.annotation.Transactional
+    @Modifying
+    @Query("""
+            update ServiceEnrollment e set e.pilotDayReminderAt = :now
+             where e.id = :id and e.assignedPilotId = :pilotId and e.pilotDayReminderAt is null
+            """)
+    int markDayReminder(@Param("id") Long id, @Param("pilotId") Long pilotId, @Param("now") LocalDateTime now);
+
+    @org.springframework.transaction.annotation.Transactional
+    @Modifying
+    @Query("""
+            update ServiceEnrollment e set e.pilotSoonReminderAt = :now
+             where e.id = :id and e.assignedPilotId = :pilotId and e.pilotSoonReminderAt is null
+            """)
+    int markSoonReminder(@Param("id") Long id, @Param("pilotId") Long pilotId, @Param("now") LocalDateTime now);
+
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
             update ServiceEnrollment e
@@ -40,7 +58,17 @@ public interface PilotJobRepository extends JpaRepository<ServiceEnrollment, Lon
                    e.assignedPilotPhone = :pilotPhone,
                    e.pilotJobStatus = :jobStatus,
                    e.pilotAssignedAt = :now,
-                   e.pilotPayout = :payout
+                   e.pilotPayout = :payout,
+                   e.pilotArrivedAt = null,
+                   e.pilotLat = null,
+                   e.pilotLng = null,
+                   e.pilotCurrentArea = null,
+                   e.pilotLocationUpdatedAt = null,
+                   e.pilotDayReminderAt = null,
+                   e.pilotSoonReminderAt = null,
+                   e.pilotArrivalDistanceM = null,
+                   e.pilotArrivalNote = null,
+                   e.pilotChecklistAt = null
              where e.id = :id
                and e.assignedPilotId is null
                and e.cancelledAt is null
