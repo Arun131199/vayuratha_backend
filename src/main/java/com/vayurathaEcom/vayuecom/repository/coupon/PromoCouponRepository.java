@@ -18,6 +18,8 @@ public interface PromoCouponRepository extends JpaRepository<PromoCoupon, Long> 
 
     Optional<PromoCoupon> findFirstByWelcomeOfferTrueAndActiveTrueOrderByIdDesc();
 
+    List<PromoCoupon> findByShowOnHomeTrueAndActiveTrue();
+
     @Modifying
     @Query("update PromoCoupon c set c.welcomeOffer = false where c.welcomeOffer = true and c.id <> :keep")
     int clearOtherWelcomeOffers(@Param("keep") Long keep);

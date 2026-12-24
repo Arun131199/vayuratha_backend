@@ -2,6 +2,7 @@ package com.vayurathaEcom.vayuecom.enitity.coupon;
 
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.ColumnDefault;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -60,6 +61,12 @@ public class PromoCoupon {
     @Builder.Default
     @Column(name = "welcome_offer", nullable = false)
     private boolean welcomeOffer = false;
+
+    /** Advertised in the offer banner on the app's Home screen, to everyone. */
+    @Builder.Default
+    @ColumnDefault("false") // so adding the column works on a table that already has coupons
+    @Column(name = "show_on_home", nullable = false)
+    private boolean showOnHome = false;
 
     /** Popup only for users who signed up after this coupon became the welcome offer. */
     @Builder.Default

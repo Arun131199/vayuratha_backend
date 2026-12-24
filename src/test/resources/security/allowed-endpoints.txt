@@ -6,6 +6,7 @@
 
 # ---- guest
 guest GET /api/jobs/public
+guest GET /api/mobile/coupons/home
 guest GET /api/v1/app-config
 guest GET /api/v1/courses
 guest GET /api/v1/courses/categories
@@ -50,6 +51,7 @@ guest POST /api/v1/rpce-enroll/payment/verify
 guest POST /api/v1/rpce-enroll/{enrollmentId}/payment/create
 
 # ---- customer
+customer GET /api/mobile/coupons/home
 customer POST /api/jobs/applications/{applicationId}/test/start
 customer POST /api/jobs/applications/{applicationId}/test/submit
 customer GET /api/auth/me
@@ -161,6 +163,7 @@ pilot GET /api/business-enquiries/my
 pilot GET /api/jobs
 pilot GET /api/jobs/categories
 pilot GET /api/jobs/public
+pilot GET /api/mobile/coupons/home
 pilot GET /api/mobile/coupons/validate
 pilot GET /api/repairs/my
 pilot GET /api/v1/app-config
@@ -248,6 +251,7 @@ staff GET /api/business-enquiries/my
 staff GET /api/jobs
 staff GET /api/jobs/categories
 staff GET /api/jobs/public
+staff GET /api/mobile/coupons/home
 staff GET /api/mobile/coupons/validate
 staff GET /api/referrals/me/{userId}
 staff GET /api/repairs/my

@@ -25,6 +25,7 @@ import java.util.List;
 @SecurityRequirement(name = "bearerAuth")
 public class JobController {
     private final JobService jobService;
+    private final com.vayurathaEcom.vayuecom.service.jobs.JobAlertService jobAlertService;
     private final UserRepository userRepository;
     private final com.vayurathaEcom.vayuecom.service.jobs.JobTestService jobTestService;
     private final com.vayurathaEcom.vayuecom.security.AccessGuard accessGuard;
@@ -111,12 +112,14 @@ public class JobController {
 
     @PostMapping("/admin/jobs")
     public ResponseEntity<ApiResponseDto<JobPostingResponse>> createJob(@Valid @RequestBody CreateJobRequest req) {
+        JobPostingResponse job = jobService.createJob(req, currentUsername());
+        jobAlertService.newJobPosted(job.id(), currentUsername());
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponseDto.<JobPostingResponse>builder()
                         .success(true)
                         .statusCode(HttpStatus.CREATED.value())
                         .message("Job posted")
-                        .data(jobService.createJob(req, currentUsername()))
+                        .data(job)
                         .build());
     }
 

@@ -19,6 +19,7 @@ public final class CouponDtos {
             List<String> appliesTo,
             Boolean welcomeOffer,
             Boolean newUsersOnly,
+            Boolean showOnHome,
             Boolean active,
             LocalDateTime startsAt,
             LocalDateTime expiresAt,
@@ -39,6 +40,7 @@ public final class CouponDtos {
             List<String> appliesTo,
             boolean welcomeOffer,
             boolean newUsersOnly,
+            boolean showOnHome,
             boolean active,
             LocalDateTime startsAt,
             LocalDateTime expiresAt,
@@ -78,6 +80,22 @@ public final class CouponDtos {
             BigDecimal discountAmount,
             BigDecimal finalAmount,
             String message
+    ) { }
+
+    /**
+     * One offer in the Home banner. The time left is sent as seconds, so the countdown is right even
+     * when the phone's clock or time zone is wrong. Null: the offer has no end date.
+     */
+    public record HomeOffer(
+            Long couponId,
+            String code,
+            String title,
+            String discountType,
+            BigDecimal discountValue,
+            BigDecimal maxDiscount,
+            BigDecimal minAmount,
+            List<String> appliesTo,
+            Long endsInSeconds
     ) { }
 
     /** The first-time popup in the app. */

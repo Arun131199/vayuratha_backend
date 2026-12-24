@@ -352,6 +352,8 @@ public class SecurityConfig {
                         auth.requestMatchers(HttpMethod.GET, "/api/admin/notifications/**").hasAnyAuthority(perm("NOTIFICATION_READ"));
                         auth.requestMatchers(HttpMethod.POST, "/api/admin/notifications/**").hasAnyAuthority(perm("NOTIFICATION_SEND"));
                         auth.requestMatchers(HttpMethod.PUT, "/api/admin/notifications/**").hasAnyAuthority(perm("NOTIFICATION_SEND"));
+                        // Home banner offers: only coupons staff chose to advertise
+                        auth.requestMatchers(HttpMethod.GET, "/api/mobile/coupons/home").permitAll();
                         auth.requestMatchers("/api/mobile/**").authenticated();
 
                         // Drone Repair Requests (admin)

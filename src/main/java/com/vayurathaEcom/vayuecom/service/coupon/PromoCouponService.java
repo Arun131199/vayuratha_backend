@@ -20,6 +20,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.*;
@@ -98,8 +99,7 @@ public class PromoCouponService {
             throw bad(HttpStatus.BAD_REQUEST, "This coupon works on ₹" + plain(c.getMinAmount()) + " or more");
         }
         if (userId == null) throw bad(HttpStatus.UNAUTHORIZED, "Please log in to use a coupon");
-        int perUser = c.getPerUserLimit() == null ? 1 : Math.max(1, c.getPerUserLimit());
-        if (redemptions.countByCouponIdAndUserIdAndStatus(c.getId(), userId, CouponRedemption.USED) >= perUser) {
+        if (redemptions.countByCouponIdAndUserIdAndStatus(c.getId(), userId, CouponRedemption.USED) >= perUserLimit(c)) {
             throw bad(HttpStatus.CONFLICT, "You have already used this coupon");
         }
         if (c.getUsageLimit() != null
@@ -244,6 +244,37 @@ public class PromoCouponService {
         }
     }
 
+    // ---------------------------------------------------------------- home banner
+
+    private static final int MAX_HOME_OFFERS = 5;
+
+    /**
+     * Offers for the Home banner that this customer can still use, the one ending first on top.
+     * Guests (no user id) see them too. Only coupons staff marked "Show on Home" are ever returned.
+     */
+    @Transactional(readOnly = true)
+    public List<HomeOffer> homeOffers(Long userId) {
+        LocalDateTime now = now();
+        return coupons.findByShowOnHomeTrueAndActiveTrue().stream()
+                .filter(c -> c.getStartsAt() == null || !now.isBefore(c.getStartsAt()))
+                .filter(c -> c.getExpiresAt() == null || now.isBefore(c.getExpiresAt()))
+                .filter(c -> c.getUsageLimit() == null
+                        || redemptions.countByCouponIdAndStatus(c.getId(), CouponRedemption.USED) < c.getUsageLimit())
+                .filter(c -> userId == null || redemptions.countByCouponIdAndUserIdAndStatus(
+                        c.getId(), userId, CouponRedemption.USED) < perUserLimit(c))
+                .sorted(Comparator.comparing(PromoCoupon::getExpiresAt, Comparator.nullsLast(Comparator.naturalOrder()))
+                        .thenComparing(PromoCoupon::getId, Comparator.reverseOrder()))
+                .limit(MAX_HOME_OFFERS)
+                .map(c -> new HomeOffer(c.getId(), c.getCode(), c.getTitle(), c.getDiscountType(), c.getDiscountValue(),
+                        c.getMaxDiscount(), c.getMinAmount(), targets(c),
+                        c.getExpiresAt() == null ? null : Duration.between(now, c.getExpiresAt()).toSeconds()))
+                .toList();
+    }
+
+    private static int perUserLimit(PromoCoupon c) {
+        return c.getPerUserLimit() == null ? 1 : Math.max(1, c.getPerUserLimit());
+    }
+
     // ---------------------------------------------------------------- dashboard
 
     @Transactional(readOnly = true)
@@ -382,12 +413,14 @@ public class PromoCouponService {
         // same clock as the user's sign-up time
         if (creating && welcome) c.setWelcomeSince(LocalDateTime.now());
         c.setWelcomeOffer(welcome);
+        // left out by an older dashboard: keep what it was
+        if (req.showOnHome() != null) c.setShowOnHome(req.showOnHome());
     }
 
     private CouponView view(PromoCoupon c) {
         return new CouponView(c.getId(), c.getCode(), c.getTitle(), c.getDescription(), c.getDiscountType(),
                 c.getDiscountValue(), c.getMaxDiscount(), c.getMinAmount(), targets(c), c.isWelcomeOffer(),
-                c.isNewUsersOnly(), c.isActive(), c.getStartsAt(), c.getExpiresAt(), c.getUsageLimit(),
+                c.isNewUsersOnly(), c.isShowOnHome(), c.isActive(), c.getStartsAt(), c.getExpiresAt(), c.getUsageLimit(),
                 c.getPerUserLimit(), c.getRazorpayRef(),
                 redemptions.countByCouponIdAndStatus(c.getId(), CouponRedemption.USED),
                 c.getCreatedBy(), c.getCreatedAt());

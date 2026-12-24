@@ -23,6 +23,12 @@ public class MobileCouponController {
         return ok("Coupon applied", service.check(accessGuard.requireMobileUserId(), request));
     }
 
+    /** Offers for the Home banner. Open to guests: these coupons are meant to be advertised. */
+    @GetMapping("/home")
+    public ResponseEntity<ApiResponseDto<?>> home() {
+        return ok("Home offers", service.homeOffers(accessGuard.mobileUserId()));
+    }
+
     @GetMapping("/welcome")
     public ResponseEntity<ApiResponseDto<?>> welcome() {
         return ok("Welcome offer", service.welcomeFor(accessGuard.requireMobileUserId()).orElse(null));
