@@ -116,6 +116,7 @@ customer POST /api/auth/logout
 customer POST /api/auth/register
 customer POST /api/auth/reset-password
 customer POST /api/business-enquiries
+customer POST /api/jobs/requests
 customer POST /api/jobs/{jobId}/apply
 customer POST /api/mobile/coupons/check
 customer POST /api/mobile/coupons/welcome/{couponId}/seen

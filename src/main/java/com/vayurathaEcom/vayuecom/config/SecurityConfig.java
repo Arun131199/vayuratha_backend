@@ -36,6 +36,11 @@ public class SecurityConfig {
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception{
         http.csrf(AbstractHttpConfigurer::disable)
                 .cors(cors -> cors.configurationSource(corsConfigurationSource))
+                // nginx ends HTTPS and talks plain HTTP to us, so without this matcher the header is never sent
+                .headers(headers -> headers.httpStrictTransportSecurity(hsts -> hsts
+                        .requestMatcher(org.springframework.security.web.util.matcher.AnyRequestMatcher.INSTANCE)
+                        .includeSubDomains(false)
+                        .maxAgeInSeconds(31_536_000)))
                 .authorizeHttpRequests(auth -> {
                         // One statement per rule (not one long chain): a chain this long overflows the
                         // compiler's stack on machines with a small default stack. Order still matters: first match wins.

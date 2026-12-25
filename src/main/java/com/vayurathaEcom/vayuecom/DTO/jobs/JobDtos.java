@@ -5,6 +5,7 @@ import com.vayurathaEcom.vayuecom.enums.jobs.ApplicationStatus;
 import com.vayurathaEcom.vayuecom.enums.jobs.EmploymentType;
 import com.vayurathaEcom.vayuecom.enums.jobs.JobStatus;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 import java.time.LocalDate;
@@ -33,6 +34,25 @@ public class JobDtos {
 
     public record UpdateJobStatusRequest(
             JobStatus status
+    ) {
+    }
+
+    /** A job request from the app. The resume itself is opened through a separate short-lived link. */
+    public record JobRequestResponse(
+            Long id,
+            String jobWanted,
+            String name,
+            String email,
+            String mobile,
+            String message,
+            String resumeName,
+            com.vayurathaEcom.vayuecom.enums.jobs.JobRequestStatus status,
+            LocalDateTime createdAt
+    ) {
+    }
+
+    public record UpdateJobRequestStatus(
+            @NotNull com.vayurathaEcom.vayuecom.enums.jobs.JobRequestStatus status
     ) {
     }
 

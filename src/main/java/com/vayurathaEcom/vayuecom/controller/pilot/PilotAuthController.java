@@ -17,10 +17,19 @@ import static com.vayurathaEcom.vayuecom.controller.pilot.PilotController.ok;
 public class PilotAuthController {
 
     private final PilotAuthService authService;
+    private final com.vayurathaEcom.vayuecom.security.OtpSendGuard sendGuard;
 
     @PostMapping("/send-otp")
-    public ResponseEntity<ApiResponseDto<String>> sendOtp(@RequestBody SendOtpRequest body) {
-        return ok("OTP sent", authService.sendOtp(body));
+    public ResponseEntity<ApiResponseDto<String>> sendOtp(@RequestBody SendOtpRequest body, jakarta.servlet.http.HttpServletRequest http) {
+        sendGuard.acquire(body.mobile(), http);
+        boolean sent = false;
+        try {
+            String mobile = authService.sendOtp(body);
+            sent = true;
+            return ok("OTP sent", mobile);
+        } finally {
+            if (!sent) sendGuard.release(body.mobile());
+        }
     }
 
     @PostMapping("/verify-otp")

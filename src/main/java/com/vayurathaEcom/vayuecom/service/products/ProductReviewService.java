@@ -134,7 +134,7 @@ public class ProductReviewService {
     public List<ProductReviewResponse> visibleReviews(Long productId) {
         return reviewRepo.findByProductIdAndIsVisibleTrue(productId).stream()
                 .sorted(Comparator.comparing(ProductReview::getCreatedAt, Comparator.nullsLast(Comparator.reverseOrder())))
-                .map(ProductReviewService::toResponse)
+                .map(ProductReviewService::toPublicResponse)
                 .toList();
     }
 
@@ -246,6 +246,15 @@ public class ProductReviewService {
         } catch (Exception e) {
             log.warn("Could not send review reply push for review {}: {}", review.getId(), e.getMessage());
         }
+    }
+
+    /** Open to everyone, without login: who wrote it is only a name. */
+    private static ProductReviewResponse toPublicResponse(ProductReview r) {
+        ProductReviewResponse response = toResponse(r);
+        response.setUserId(null);
+        response.setUserEmail(null);
+        response.setOrderId(null);
+        return response;
     }
 
     public static ProductReviewResponse toResponse(ProductReview r) {

@@ -383,7 +383,7 @@ public class JobService {
                 jobTestAttempts.findByApplicationId(saved.getId()).orElse(null));
     }
 
-    private void validatePdfResume(MultipartFile file) {
+    static void validatePdfResume(MultipartFile file) {
         if (file == null || file.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Resume PDF is required");
         }
@@ -412,7 +412,7 @@ public class JobService {
         }
     }
 
-    private String sanitizeFilename(String name) {
+    static String sanitizeFilename(String name) {
         if (name == null || name.isBlank()) return "resume.pdf";
         String clean = Paths.get(name).getFileName().toString().replaceAll("[^a-zA-Z0-9._-]", "_");
         return clean.toLowerCase().endsWith(".pdf") ? clean : clean + ".pdf";
