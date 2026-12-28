@@ -30,7 +30,7 @@ public class JobCategoryService {
     @Transactional(readOnly = true)
     public List<JobCategoryResponse> list(boolean includeHidden) {
         Map<Long, Long> openCounts = jobPostingRepository.findByStatusOrderByCreatedAtDesc(JobStatus.OPEN).stream()
-                .filter(job -> !Boolean.TRUE.equals(job.getArchived()) && job.getCategory() != null)
+                .filter(job -> !Boolean.TRUE.equals(job.getArchived()) && job.getCategory() != null && !JobService.isFinished(job))
                 .collect(Collectors.groupingBy(job -> job.getCategory().getId(), Collectors.counting()));
 
         return categoryRepository.findAll().stream()

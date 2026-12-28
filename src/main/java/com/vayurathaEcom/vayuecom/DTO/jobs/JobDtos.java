@@ -32,6 +32,9 @@ public class JobDtos {
     ) {
     }
 
+    /** testId null: no test for this job */
+    public record UpdateJobTestRequest(Long testId) {}
+
     public record UpdateJobStatusRequest(
             JobStatus status
     ) {
@@ -81,7 +84,9 @@ public class JobDtos {
             Long categoryId,
             String categoryName,
             Long jobTestId,
-            String jobTestTitle
+            String jobTestTitle,
+            /** The last date to apply is over. Moving the date forward makes it false again. */
+            boolean finished
     ) {
     }
 

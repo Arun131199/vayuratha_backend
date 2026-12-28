@@ -183,6 +183,64 @@ class PilotJobRulesTest extends SecurityTestBase {
         verify(pilotNotifications, times(2)).pilotJobReminder(isJob(job), eq(true));
     }
 
+    // ---- Staff choose the pilot in the dashboard ----
+
+    private String staffPilot(String staff, long job, Long pilotId) throws Exception {
+        var r = pilotId == null ? get("/api/v1/admin/service-enrollments/" + job + "/pilots")
+                : org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/v1/admin/service-enrollments/" + job + "/pilot")
+                .contentType("application/json").content("{\"pilotId\":" + pilotId + "}");
+        var res = mvc.perform(r.header("Authorization", "Bearer " + staff)).andReturn().getResponse();
+        return res.getStatus() + " " + res.getContentAsString();
+    }
+
+    @Test
+    void staffAssignAndChangeThePilot() throws Exception {
+        String staff = staffToken("ops", Set.of(Permission.ORDER_UPDATE));
+        ServiceEnrollment job = open(day, "07:00 AM"), near = open(day, "08:00 AM");
+        Pilot second = pilot();
+        String choices = staffPilot(staff, job.getId(), null);
+        assertThat(choices).startsWith("200").contains("\"id\":" + pilot.getId(), "\"id\":" + second.getId());
+
+        assertThat(staffPilot(staff, job.getId(), pilot.getId())).startsWith("200");
+        ServiceEnrollment now = jobs.findById(job.getId()).orElseThrow();
+        assertThat(now.getAssignedPilotId()).isEqualTo(pilot.getId());
+        assertThat(now.getPilotPayout()).isEqualByComparingTo("800");
+        verify(pilotNotifications).pilotJobAssigned(any(), isJob(job));
+        verify(pilotNotifications).customerPilotAssigned(isJob(job));
+        assertThat(staffPilot(staff, job.getId(), pilot.getId())).as("same pilot").startsWith("409");
+        assertThat(staffPilot(staff, near.getId(), null)).contains("Has job " + job.getServiceEnrollmentId());
+        assertThat(staffPilot(staff, near.getId(), pilot.getId())).as("too close").startsWith("409");
+
+        post(token, job.getId(), "arrived", "{}");
+        assertThat(photo(token, job.getId(), "BEFORE", "image/jpeg")).isEqualTo(200);
+        assertThat(staffPilot(staff, job.getId(), second.getId())).startsWith("200");
+        now = jobs.findById(job.getId()).orElseThrow();
+        assertThat(now.getAssignedPilotId()).isEqualTo(second.getId());
+        assertThat(now.getPilotJobStatus()).isEqualTo(PilotJobStatus.ASSIGNED);
+        assertThat(photos.findByEnrollmentIdAndPilotIdOrderById(job.getId(), pilot.getId())).isEmpty();
+        verify(pilotNotifications).pilotJobMoved(argThat(p -> p.getId().equals(pilot.getId())), isJob(job));
+        assertThat(post(token, job.getId(), "start", "{\"otp\":\"1234\"}")).as("the old pilot is out").isEqualTo(404);
+
+        String secondToken = jwt.generatePilotToken(second.getMobile(), second.getId());
+        assertThat(post(secondToken, job.getId(), "start", "{\"otp\":\"1234\"}")).isEqualTo(200);
+        assertThat(staffPilot(staff, job.getId(), pilot.getId())).as("already started").startsWith("409");
+    }
+
+    @Test
+    void whoAndWhatCannotBeAssigned() throws Exception {
+        String staff = staffToken("ops", Set.of(Permission.SERVICE_ENROLLMENT_UPDATE));
+        ServiceEnrollment unpaid = open(day, "07:00 AM"), old = open(LocalDate.now().minusDays(3).toString(), "07:00 AM"), job = open(day, "12:00 PM");
+        unpaid.setPaymentStatus("PENDING_PAYMENT");
+        jobs.save(unpaid);
+        assertThat(staffPilot(staff, unpaid.getId(), pilot.getId())).startsWith("409");
+        assertThat(staffPilot(staff, old.getId(), pilot.getId())).startsWith("409");
+        assertThat(staffPilot(staff, job.getId(), -1L)).startsWith("404");
+        for (String other : List.of(staffToken("reader", Set.of(Permission.SERVICE_ENROLLMENT_READ)), token, tokenFor(customer("c")))) {
+            assertThat(staffPilot(other, job.getId(), pilot.getId())).startsWith("403");
+            assertThat(staffPilot(other, job.getId(), null)).startsWith("403");
+        }
+    }
+
     // ---- Work proof (the new app sends X-Pilot-App: 2) ----
 
     private static final String CHECKLIST = "[\"BATTERY\",\"PROPELLER\",\"WEATHER\",\"AIRSPACE\"]";
@@ -227,7 +285,14 @@ class PilotJobRulesTest extends SecurityTestBase {
 
         assertThat(postNew(id, "complete", "{}")).as("no after photo").isEqualTo(409);
         assertThat(photo(token, id, "AFTER", "image/jpeg")).isEqualTo(200);
+        var owner = customer("owner");
+        ServiceEnrollment mine = jobs.findById(id).orElseThrow();
+        mine.setEmail(owner.getEmail());
+        jobs.save(mine);
+        assertThat(customerPhotos(id, owner)).as("not finished").doesNotContain("BEFORE");
         assertThat(postNew(id, "complete", "{}")).isEqualTo(200);
+        assertThat(customerPhotos(id, owner)).contains("\"BEFORE\"", "\"AFTER\"");
+        assertThat(customerPhotos(id, customer("other"))).as("someone else").doesNotContain("BEFORE").contains("Booking not found");
         assertThat(photo(token, id, "AFTER", "image/jpeg")).as("proof is fixed").isEqualTo(409);
 
         String url = "/api/v1/admin/service-enrollments/" + id + "/work";
@@ -237,6 +302,11 @@ class PilotJobRulesTest extends SecurityTestBase {
         assertThat(blocked(call(org.springframework.http.HttpMethod.GET, url, token))).as("pilot").isTrue();
         assertThat(blocked(call(org.springframework.http.HttpMethod.GET, url, tokenFor(customer("c"))))).as("customer").isTrue();
         assertThat(call(org.springframework.http.HttpMethod.GET, url, null)).isEqualTo(401);
+    }
+
+    private String customerPhotos(long job, com.vayurathaEcom.vayuecom.enitity.User user) throws Exception {
+        return mvc.perform(get("/api/v1/service-enrollments/" + job + "/photos").header("Authorization", "Bearer " + tokenFor(user)))
+                .andReturn().getResponse().getContentAsString();
     }
 
     @Test

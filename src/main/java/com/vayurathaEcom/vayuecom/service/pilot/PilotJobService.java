@@ -39,7 +39,7 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class PilotJobService {
-    private static final List<EnrollmentStatus> CLOSED =
+    static final List<EnrollmentStatus> CLOSED =
             List.of(EnrollmentStatus.REJECTED, EnrollmentStatus.DROPPED, EnrollmentStatus.COMPLETED, EnrollmentStatus.CANCELLED);
     static final Set<PilotJobStatus> ACTIVE =
             EnumSet.of(PilotJobStatus.ASSIGNED, PilotJobStatus.ARRIVED, PilotJobStatus.IN_PROGRESS);
@@ -77,6 +77,7 @@ public class PilotJobService {
     private final PilotBonusService bonusService;
     private final PilotBonusRepository bonusRepository;
     private final PilotNotificationService notificationService;
+    private final JobWeatherService weatherService;
 
     @Value("${pilot.payout-percent:80}")
     private int payoutPercent;
@@ -160,6 +161,10 @@ public class PilotJobService {
         return toDetail(loadMyJob(pilotId, jobId), p);
     }
 
+    /** Not in a transaction: Google may take some seconds. */
+    public JobWeather weather(Long pilotId, Long jobId, String lang) {
+        return weatherService.forJob(loadMyJob(pilotId, jobId), lang);
+    }
 
     @Transactional
     public JobDetail accept(Long pilotId, Long jobId) {
@@ -226,6 +231,17 @@ public class PilotJobService {
         photoService.removeAll(pilotId, jobId);
         decline(pilotId, jobId); // do not offer it to the same pilot again
 
+        clearPilot(e);
+        jobRepository.save(e);
+        log.info("Pilot {} cancelled job {} ({})", pilotId, e.getServiceEnrollmentId(), code);
+
+        notificationService.customerPilotCancelled(e);
+        LocalDateTime start = BookingRescheduleService.slotStart(e);
+        if (start == null || start.isAfter(LocalDateTime.now(IST))) notificationService.pilotsNewJob(e);
+    }
+
+    /** The booking has no pilot again. */
+    static void clearPilot(ServiceEnrollment e) {
         e.setAssignedPilotId(null);
         e.setAssignedPilotName(null);
         e.setAssignedPilotPhone(null);
@@ -238,12 +254,6 @@ public class PilotJobService {
         e.setPilotCurrentArea(null);
         e.setPilotLocationUpdatedAt(null);
         e.setStartOtpAttempts(0);
-        jobRepository.save(e);
-        log.info("Pilot {} cancelled job {} ({})", pilotId, e.getServiceEnrollmentId(), code);
-
-        notificationService.customerPilotCancelled(e);
-        LocalDateTime start = BookingRescheduleService.slotStart(e);
-        if (start == null || start.isAfter(LocalDateTime.now(IST))) notificationService.pilotsNewJob(e);
     }
 
     private List<ServiceEnrollment> activeJobs(Long pilotId) {
@@ -428,7 +438,7 @@ public class PilotJobService {
         return Math.round(PilotService.distanceKm(p.getLat(), p.getLng(), e.getSiteLat(), e.getSiteLng()) * 10) / 10.0;
     }
 
-    private BigDecimal payoutFor(ServiceEnrollment e) {
+    BigDecimal payoutFor(ServiceEnrollment e) {
         if (e.getAmount() == null) return BigDecimal.ZERO;
         return e.getAmount().divide(GST_FACTOR, 2, RoundingMode.HALF_UP)
                 .multiply(BigDecimal.valueOf(payoutPercent)).divide(BigDecimal.valueOf(100), 0, RoundingMode.HALF_DOWN);

@@ -55,11 +55,11 @@ public class EventServiceImpl implements EventService {
     @Override
     @Transactional(readOnly = true)
     public Map<String, Object> getPublicConfig() {
-        boolean enabled = appConfigRepository.findFirstByOrderByIdAsc()
-                .map(cfg -> Boolean.TRUE.equals(cfg.getEventTabEnabled()))
-                .orElse(false);
+        AppConfig cfg = appConfigRepository.findFirstByOrderByIdAsc().orElseGet(AppConfig::new);
         return Map.of(
-                "eventsTabEnabled", enabled,
+                "eventsTabEnabled", Boolean.TRUE.equals(cfg.getEventTabEnabled()),
+                "minCustomerBuild", cfg.getMinCustomerBuild() == null ? 0 : cfg.getMinCustomerBuild(),
+                "minPilotBuild", cfg.getMinPilotBuild() == null ? 0 : cfg.getMinPilotBuild(),
                 "activeEventsCount", listPublishedEvents().size());
     }
 

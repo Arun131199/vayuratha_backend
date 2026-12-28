@@ -32,6 +32,11 @@ public class BookingTrackingController {
         return ok("Tracking", trackingService.track(request, id));
     }
 
+    @GetMapping("/{id}/photos")
+    public ResponseEntity<ApiResponseDto<java.util.List<JobPhoto>>> photos(HttpServletRequest request, @PathVariable Long id) {
+        return ok("Work photos", trackingService.photos(request, id));
+    }
+
     @GetMapping("/{id}/review")
     public ResponseEntity<ApiResponseDto<ReviewForm>> reviewForm(HttpServletRequest request, @PathVariable Long id) {
         return ok("Review", reviewService.customerForm(trackingService.customerEmail(request), id));

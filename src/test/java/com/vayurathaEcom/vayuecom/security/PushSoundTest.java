@@ -17,12 +17,13 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 
 /** "V-One" for orders and bookings, a ting for the rest, and the default sound for older apps. */
 class PushSoundTest extends SecurityTestBase {
 
     @Autowired ExpoPushServiceImpl push;
+    @Autowired com.vayurathaEcom.vayuecom.repository.pilot.PilotRepository pilots;
     private final BlockingQueue<String> sent = new LinkedBlockingQueue<>();
     private HttpServer expo;
     private Object realUrl;
@@ -81,9 +82,25 @@ class PushSoundTest extends SecurityTestBase {
             expect(token, type, "vone_general_v1", "vone_ting.wav");
         }
 
-        // back on an older app, and phones we don't know (the pilot app)
+        // back on an older app, and phones we don't know
         register(user, token, "");
         expect(token, "ORDER", "default", "default");
         expect("ExponentPushToken[unknownphone]", "NEW_JOB", "default", "default");
+    }
+
+    @Test
+    void pilotsKeepThePhonesOwnSound() throws Exception {
+        String mobile = "9" + String.valueOf(System.nanoTime()).substring(0, 9);
+        var pilot = pilots.save(com.vayurathaEcom.vayuecom.enitity.pilot.Pilot.builder().mobile(mobile).fullName("Pilot").city("Salem").build());
+        String token = "ExponentPushToken[" + unique().replaceAll("[^A-Za-z0-9]", "") + "p]";
+        registerPilot(jwt.generatePilotToken(mobile, pilot.getId()), token, "");
+        expect(token, "NEW_JOB", "default", "default");
+        expect(token, "JOB_REMINDER", "default", "default");
+    }
+
+    private void registerPilot(String login, String token, String extra) throws Exception {
+        assertEquals(200, mvc.perform(put("/api/v1/pilots/me/push-token").header("Authorization", "Bearer " + login)
+                .contentType("application/json").content("{\"token\":\"" + token + "\"" + extra + "}"))
+                .andReturn().getResponse().getStatus());
     }
 }

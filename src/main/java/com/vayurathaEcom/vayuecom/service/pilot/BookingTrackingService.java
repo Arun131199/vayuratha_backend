@@ -1,6 +1,7 @@
 package com.vayurathaEcom.vayuecom.service.pilot;
 
 import com.vayurathaEcom.vayuecom.DTO.pilot.PilotAppDtos.BookingTracking;
+import com.vayurathaEcom.vayuecom.DTO.pilot.PilotAppDtos.JobPhoto;
 import com.vayurathaEcom.vayuecom.enitity.pilot.Pilot;
 import com.vayurathaEcom.vayuecom.enitity.services.ServiceEnrollment;
 import com.vayurathaEcom.vayuecom.enums.pilots.PilotJobStatus;
@@ -15,6 +16,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import com.vayurathaEcom.vayuecom.enums.pilots.DroneUinStatus;
 
+import java.util.List;
+
 
 @Service
 @RequiredArgsConstructor
@@ -25,14 +28,12 @@ public class BookingTrackingService {
     private final PilotJobRepository jobRepository;
     private final PilotRepository pilotRepository;
     private final PilotAppService pilotAppService;
+    private final PilotJobPhotoService photoService;
     private final JwtUtils jwtUtils;
 
     @Transactional(readOnly = true)
     public BookingTracking track(HttpServletRequest request, Long bookingId) {
-        String email = customerEmail(request);
-        ServiceEnrollment e = jobRepository.findById(bookingId)
-                .filter(x -> x.getEmail() != null && x.getEmail().equalsIgnoreCase(email))
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found"));
+        ServiceEnrollment e = ownBooking(request, bookingId);
 
         Pilot pilot = e.getAssignedPilotId() == null ? null : pilotRepository.findById(e.getAssignedPilotId()).orElse(null);
         PilotJobStatus st = e.getPilotJobStatus();
@@ -66,6 +67,20 @@ public class BookingTrackingService {
                 pilot == null ? null : pilot.getDroneModel(),
                 pilot == null ? null : pilot.getDroneUin(),
                 pilot != null && pilot.getDroneUinStatus() == DroneUinStatus.VERIFIED);
+    }
+
+    /** The pilot's before and after photos. Only when the work is done: until then the pilot can still change them. */
+    @Transactional(readOnly = true)
+    public List<JobPhoto> photos(HttpServletRequest request, Long bookingId) {
+        ServiceEnrollment e = ownBooking(request, bookingId);
+        return e.getPilotJobStatus() == PilotJobStatus.COMPLETED ? photoService.list(e.getAssignedPilotId(), e.getId()) : List.of();
+    }
+
+    private ServiceEnrollment ownBooking(HttpServletRequest request, Long bookingId) {
+        String email = customerEmail(request);
+        return jobRepository.findById(bookingId)
+                .filter(x -> x.getEmail() != null && x.getEmail().equalsIgnoreCase(email))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found"));
     }
 
     public String customerEmail(HttpServletRequest request) {

@@ -47,6 +47,27 @@ public class PilotNotificationService {
                 + " booking. Your booking is safe and we are looking for another pilot.");
     }
 
+    /** Staff gave this booking to the pilot from the dashboard. */
+    public void pilotJobAssigned(Pilot p, ServiceEnrollment e) {
+        String area = PilotJobService.areaPreview(e.getAddress());
+        toPilotJob(p, "New job for you: " + e.getServiceName(), (area == null ? "" : area + " • ") + e.getBookingDate() + " " + e.getSlotTime()
+                + ". Our team assigned this job to you. Call support if you cannot go.", Map.of("type", "JOB_REMINDER", "jobId", e.getId()));
+    }
+
+    /** JOB_CANCELLED without a job id: the pilot app stops location sharing and opens the home page. */
+    public void pilotJobMoved(Pilot p, ServiceEnrollment e) {
+        toPilotJob(p, "Job given to another pilot", e.getServiceName() + " (" + e.getServiceEnrollmentId() + ") on " + e.getBookingDate()
+                + " is no longer yours. You don't need to go.", Map.of("type", "JOB_CANCELLED"));
+    }
+
+    private void toPilotJob(Pilot p, String title, String body, Map<String, Object> data) {
+        try {
+            if (p.getPushToken() != null && !p.getPushToken().isBlank()) pushService.sendPushNotification(p.getPushToken(), title, body, data);
+        } catch (Exception ex) {
+            log.warn("Pilot push failed for pilot {}: {}", p.getId(), ex.getMessage());
+        }
+    }
+
     public void pilotJobReminder(ServiceEnrollment e, boolean soon) {
         pilotRepository.findById(e.getAssignedPilotId()).ifPresent(p -> {
             if (p.getPushToken() == null || p.getPushToken().isBlank()) return;

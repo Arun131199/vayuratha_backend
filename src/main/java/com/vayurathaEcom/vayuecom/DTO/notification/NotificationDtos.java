@@ -3,6 +3,7 @@ package com.vayurathaEcom.vayuecom.DTO.notification;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -41,6 +42,10 @@ public class NotificationDtos {
     }
 
     public record SendResult(int audienceSize, int queued, int skippedNoToken, int skippedCooldown) {
+    }
+
+    /** One row of the bell list in the customer app. */
+    public record InboxItem(Long id, String title, String body, String imageUrl, String target, Instant sentAt) {
     }
 
     public record HistoryItem(

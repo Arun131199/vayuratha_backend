@@ -25,6 +25,7 @@ import java.util.Map;
 public class AdminUserController {
     private final UserRepository userRepository;
     private final MobileUserAdminService mobileUserAdminService;
+    private final com.vayurathaEcom.vayuecom.service.CustomerHistoryService historyService;
 
     /**
      * SecurityConfig currently permits /api/admin/** to everyone and method security is not
@@ -132,6 +133,13 @@ public class AdminUserController {
         );
     }
 
+
+    /** Orders, bookings, courses, reviews … of one customer. SecurityConfig: USER_READ. */
+    @GetMapping("/{userId}/history")
+    public ResponseEntity<ApiResponseDto<?>> history(@PathVariable Long userId) {
+        return ResponseEntity.ok(ApiResponseDto.builder().success(true).statusCode(200).message("Customer history")
+                .data(historyService.history(userId)).build());
+    }
 
     @GetMapping("/{userId}/referrals")
     @PreAuthorize("hasRole('ADMIN')")

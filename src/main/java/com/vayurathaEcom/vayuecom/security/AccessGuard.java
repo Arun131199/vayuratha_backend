@@ -56,11 +56,16 @@ public class AccessGuard {
     }
 
     /** Staff with one of these permissions, or a full admin role. */
-    public void requirePermission(String... permissions) {
-        if (has("ROLE_ADMIN") || has("ROLE_SUPER_ADMIN")) return;
+    public boolean can(String... permissions) {
+        if (has("ROLE_ADMIN") || has("ROLE_SUPER_ADMIN")) return true;
         for (String p : permissions) {
-            if (has("PERMISSION_" + p)) return;
+            if (has("PERMISSION_" + p)) return true;
         }
+        return false;
+    }
+
+    public void requirePermission(String... permissions) {
+        if (can(permissions)) return;
         throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You do not have permission to do this. Please contact your admin");
     }
 

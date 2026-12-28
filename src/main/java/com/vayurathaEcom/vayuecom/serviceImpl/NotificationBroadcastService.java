@@ -47,6 +47,8 @@ public class NotificationBroadcastService {
             entry.setSegment("BROADCAST");
             entry.setTitle(cut(title, 200));
             entry.setBody(cut(body, 1000));
+            entry.setTarget(targetScreen == null || targetScreen.isBlank() || targetScreen.length() > 50 ? null : targetScreen);
+            entry.setImageUrl(imageUrl == null || imageUrl.isBlank() || imageUrl.length() > 1000 ? null : imageUrl.trim());
             entry.setSentBy(sentBy);
             return entry;
         }).toList());

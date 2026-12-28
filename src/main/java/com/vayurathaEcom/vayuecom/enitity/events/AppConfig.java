@@ -20,4 +20,9 @@ public class AppConfig {
     @Column(nullable = false)
     @Builder.Default
     private Boolean eventTabEnabled = false;
+
+    /** Older builds (Play Console version code) must update before they can be used. Empty: no limit. */
+    private Integer minCustomerBuild;
+
+    private Integer minPilotBuild;
 }

@@ -389,6 +389,9 @@ public class SecurityConfig {
                         auth.requestMatchers("/api/v1/admin/pilot-payouts/**").hasAuthority("PERMISSION_SERVICE_ENROLLMENT_UPDATE");
 
                         auth.requestMatchers(HttpMethod.POST, "/api/v1/admin/service-enrollments/*/refund-retry").hasAuthority("PERMISSION_SERVICE_ENROLLMENT_UPDATE");
+                        auth.requestMatchers(HttpMethod.GET, "/api/v1/admin/service-enrollments/*/pilots").hasAnyAuthority(perm("SERVICE_ENROLLMENT_UPDATE", "ORDER_UPDATE"));
+                        auth.requestMatchers(HttpMethod.POST, "/api/v1/admin/service-enrollments/*/pilot").hasAnyAuthority(perm("SERVICE_ENROLLMENT_UPDATE", "ORDER_UPDATE"));
+                        auth.requestMatchers(HttpMethod.GET, "/api/v1/admin/activity-log").hasAnyAuthority(perm("COMPANY_USER_READ"));
                         auth.requestMatchers(HttpMethod.GET, "/api/v1/admin/service-enrollments/*/work").hasAnyAuthority(perm("SERVICE_ENROLLMENT_READ", "ORDER_READ"));
                         auth.requestMatchers(HttpMethod.GET, "/api/v1/admin/service-enrollments/*/reschedule/**").hasAnyAuthority(perm("SERVICE_ENROLLMENT_READ", "ORDER_READ"));
                         auth.requestMatchers(HttpMethod.POST, "/api/v1/admin/service-enrollments/*/reschedule/**").hasAnyAuthority(perm("SERVICE_ENROLLMENT_UPDATE", "ORDER_UPDATE"));
@@ -398,6 +401,8 @@ public class SecurityConfig {
 
                         // Special events: the app reads the tab switch and published events without login
                         auth.requestMatchers(HttpMethod.GET, "/api/v1/app-config", "/api/v1/events/published").permitAll();
+                        auth.requestMatchers(HttpMethod.GET, "/api/v1/admin/app-versions").hasAnyAuthority(perm("WEB_SETTINGS_READ"));
+                        auth.requestMatchers(HttpMethod.PUT, "/api/v1/admin/app-versions").hasAnyAuthority(perm("WEB_SETTINGS_UPDATE"));
                         auth.requestMatchers("/api/v1/events/bookings", "/api/v1/events/bookings/my").hasAuthority(UserTypes.MOBILE);
                         auth.requestMatchers(HttpMethod.GET, "/api/v1/admin/events/**").hasAnyAuthority(perm("EVENT_READ"));
                         auth.requestMatchers(HttpMethod.POST, "/api/v1/admin/events/**").hasAnyAuthority(perm("EVENT_WRITE"));

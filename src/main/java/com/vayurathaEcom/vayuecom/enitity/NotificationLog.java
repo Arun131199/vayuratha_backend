@@ -8,7 +8,7 @@ import lombok.NoArgsConstructor;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "notification_log")
+@Table(name = "notification_log", indexes = @Index(name = "idx_notification_log_user", columnList = "user_id, id"))
 @Data
 @AllArgsConstructor
 @NoArgsConstructor
@@ -29,6 +29,13 @@ public class NotificationLog {
 
     @Column(nullable = false, length = 1000)
     private String body;
+
+    /** Screen the app opens when it is tapped; null in rows saved before this column existed. */
+    @Column(length = 50)
+    private String target;
+
+    @Column(name = "image_url", length = 1000)
+    private String imageUrl;
 
     @Column(name = "sent_by", length = 150)
     private String sentBy;

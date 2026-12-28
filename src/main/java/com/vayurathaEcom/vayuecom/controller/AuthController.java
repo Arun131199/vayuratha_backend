@@ -30,11 +30,14 @@ import java.util.Map;
 @RequiredArgsConstructor
 
 public class AuthController {
+    private static final long MAX_PROFILE_PHOTO_BYTES = 10L * 1024 * 1024;
+
     private final AuthService authService;
     private final UserRepository userRepository;
     private final ReferralCodeRepository referralCodeRepository;
     private final ReferralRepository referralRepository;
     private final AccessGuard accessGuard;
+    private final com.vayurathaEcom.vayuecom.service.CloudinaryService cloudinaryService;
 
     @PostMapping("/register")
     public ResponseEntity<ApiResponseDto<?>> register(@Valid @RequestBody RegisterRequestDto request){
@@ -197,6 +200,21 @@ public class AuthController {
     public ResponseEntity<ApiResponseDto<?>> updateProfile(@Valid @RequestBody UpdateProfileRequest request) {
         request.setUserId(accessGuard.requireMobileUserId()); // never trust the id sent by the app
         return toResponseEntity(authService.updateProfile(request));
+    }
+
+    /** Stores the customer's new profile photo and gives its link; PUT /profile then saves that link. */
+    @PostMapping(value = "/profile/photo", consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ApiResponseDto<?>> uploadProfilePhoto(@RequestPart("photo") org.springframework.web.multipart.MultipartFile photo) {
+        accessGuard.requireMobileUserId();
+        String type = photo.getContentType();
+        if (photo.isEmpty() || type == null || !type.toLowerCase(java.util.Locale.ROOT).startsWith("image/")) {
+            throw new IllegalArgumentException("Please choose a photo");
+        }
+        if (photo.getSize() > MAX_PROFILE_PHOTO_BYTES) {
+            throw new IllegalArgumentException("The photo is too large. Please choose one up to 10 MB");
+        }
+        return ResponseEntity.ok(ApiResponseDto.builder().success(true).statusCode(200).message("Photo uploaded")
+                .data(cloudinaryService.uploadFile(photo, "profiles")).build());
     }
 
     @DeleteMapping("/account")

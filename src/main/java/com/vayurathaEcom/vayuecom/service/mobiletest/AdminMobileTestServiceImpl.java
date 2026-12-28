@@ -33,7 +33,7 @@ import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
-public class AdminMobileTestServiceImpl {
+public class    AdminMobileTestServiceImpl {
 
     private static final Set<String> OPTIONS = Set.of("A", "B", "C", "D");
     private static final int MAX_IMPORT_ROWS = 1000;
@@ -122,10 +122,11 @@ public class AdminMobileTestServiceImpl {
         if (status == ExamStatus.LIVE) {
             long uploaded = questions.countByTestId(id);
             if (uploaded < t.getQuestionCount()) {
-                throw bad("Live" + t.getQuestionCount() + " questions needed now " + uploaded + " to upload");
+                throw bad("This test needs " + t.getQuestionCount() + " questions before it goes live. Uploaded so far: " + uploaded);
             }
-            if (effectivePrice(t).signum() <= 0) {
-                throw bad("Price need to be above 0");
+            // a job test is free for applicants; only the test sold in the app needs a price
+            if (!Boolean.TRUE.equals(t.getJobTest()) && effectivePrice(t).signum() <= 0) {
+                throw bad("Set a price above 0 before this test goes live");
             }
         }
         t.setStatus(status);

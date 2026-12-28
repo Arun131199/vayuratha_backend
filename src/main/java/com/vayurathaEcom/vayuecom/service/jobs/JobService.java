@@ -34,6 +34,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Paths;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.*;
 
 @Service
@@ -63,11 +64,10 @@ public class JobService {
     /** Website job page: open jobs that still accept applications. */
     @Transactional(readOnly = true)
     public List<PublicJobResponse> listPublicJobs() {
-        LocalDate today = LocalDate.now();
         return jobPostingRepository.findByStatusOrderByCreatedAtDesc(JobStatus.OPEN).stream()
                 .filter(job -> !Boolean.TRUE.equals(job.getArchived()))
                 .filter(job -> job.getCategory() == null || Boolean.TRUE.equals(job.getCategory().getActive()))
-                .filter(job -> job.getApplicationDeadline() == null || !today.isAfter(job.getApplicationDeadline()))
+                .filter(job -> !isFinished(job))
                 .map(job -> new PublicJobResponse(
                         job.getId(),
                         job.getTitle(),
@@ -175,6 +175,15 @@ public class JobService {
         return toJobResponse(jobPostingRepository.save(job), null);
     }
 
+    /** Step 2 test for everyone who applied to this job. */
+    @Transactional
+    public JobPostingResponse updateJobTest(Long jobId, Long testId) {
+        JobPosting job = jobPostingRepository.findById(jobId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Job not found"));
+        job.setJobTestId(validJobTestIdOrNull(testId));
+        return toJobResponse(jobPostingRepository.save(job), null);
+    }
+
     private JobCategory findCategoryOrNull(Long categoryId) {
         if (categoryId == null) return null;
         return jobCategoryRepository.findById(categoryId)
@@ -208,8 +217,8 @@ public class JobService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Applications for this job are closed");
         }
 
-        if (job.getApplicationDeadline() != null && LocalDate.now().isAfter(job.getApplicationDeadline())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Application deadline has passed");
+        if (isFinished(job)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The last date to apply for this job is over");
         }
 
         if (jobApplicationRepository.existsByJobIdAndUserId(jobId, userId)) {
@@ -429,6 +438,12 @@ public class JobService {
         return val == null ? "" : val.trim();
     }
 
+    /** Last date to apply is over, by Indian date (the server clock is UTC). The last date itself still counts. */
+    static boolean isFinished(JobPosting job) {
+        return job.getApplicationDeadline() != null
+                && LocalDate.now(ZoneId.of("Asia/Kolkata")).isAfter(job.getApplicationDeadline());
+    }
+
     private JobPostingResponse toJobResponse(JobPosting job, Long currentUserId) {
         long count = jobApplicationRepository.countByJobId(job.getId());
         boolean applied = currentUserId != null && jobApplicationRepository.existsByJobIdAndUserId(job.getId(), currentUserId);
@@ -452,7 +467,8 @@ public class JobService {
                 job.getCategory() != null ? job.getCategory().getId() : null,
                 job.getCategory() != null ? job.getCategory().getName() : null,
                 job.getJobTestId(),
-                job.getJobTestId() == null ? null : mobileTests.findById(job.getJobTestId()).map(MobileTest::getTitle).orElse(null)
+                job.getJobTestId() == null ? null : mobileTests.findById(job.getJobTestId()).map(MobileTest::getTitle).orElse(null),
+                isFinished(job)
         );
     }
 

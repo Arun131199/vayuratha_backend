@@ -73,6 +73,7 @@ customer GET /api/v1/courses/categories/{categoryId}/courses
 customer GET /api/v1/courses/categories/{id}
 customer GET /api/v1/courses/{courseId}/slots
 customer GET /api/v1/courses/{id}
+customer GET /api/v1/engagement/notifications
 customer GET /api/v1/events/bookings/my
 customer GET /api/v1/events/published
 customer GET /api/v1/pilot-auth/verify-email
@@ -100,6 +101,7 @@ customer GET /api/v1/service-enrollments/slots
 customer GET /api/v1/service-enrollments/{id}
 customer GET /api/v1/service-enrollments/{id}/cancel-preview
 customer GET /api/v1/service-enrollments/{id}/reschedule
+customer GET /api/v1/service-enrollments/{id}/photos
 customer GET /api/v1/service-enrollments/{id}/review
 customer GET /api/v1/service-enrollments/{id}/tracking
 customer GET /api/v1/services
@@ -158,6 +160,7 @@ customer POST /api/v1/service-enrollments/{id}/reschedule/payment-order
 customer POST /api/v1/service-enrollments/{id}/review
 customer POST /api/v1/services/search
 customer PUT /api/auth/profile
+customer POST /api/auth/profile/photo
 
 # ---- pilot
 pilot GET /api/business-enquiries/my
@@ -180,6 +183,7 @@ pilot GET /api/v1/pilots/discover
 pilot GET /api/v1/pilots/discover/services/{serviceId}
 pilot GET /api/v1/pilots/me/documents
 pilot GET /api/v1/pilots/me/jobs/{id}/review
+pilot GET /api/v1/pilots/me/jobs/{id}/weather
 pilot GET /api/v1/pilots/me/payouts
 pilot GET /api/v1/pilots/profile/{pilotId}
 pilot GET /api/v1/pilots/services

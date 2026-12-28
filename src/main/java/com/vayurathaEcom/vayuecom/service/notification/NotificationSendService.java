@@ -1,6 +1,7 @@
 package com.vayurathaEcom.vayuecom.service.notification;
 
 import com.vayurathaEcom.vayuecom.DTO.notification.NotificationDtos.HistoryItem;
+import com.vayurathaEcom.vayuecom.DTO.notification.NotificationDtos.InboxItem;
 import com.vayurathaEcom.vayuecom.DTO.notification.NotificationDtos.AudienceUser;
 import com.vayurathaEcom.vayuecom.DTO.notification.NotificationDtos.SendRequest;
 import com.vayurathaEcom.vayuecom.enitity.NotificationLog;
@@ -24,6 +25,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.*;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -114,6 +116,8 @@ public class NotificationSendService {
             entry.setSegment(segment.name());
             entry.setTitle(truncate(personalTitle, 200));
             entry.setBody(truncate(personalBody, 1000));
+            entry.setTarget(segment.getTarget());
+            entry.setImageUrl(imageUrl != null && imageUrl.length() <= 1000 ? imageUrl : null);
             entry.setSentBy(sentBy);
             logs.save(entry);
 
@@ -125,6 +129,28 @@ public class NotificationSendService {
                 segment, jobs.size(), skippedNoToken, skippedCooldown, sentBy);
 
         return new SendResult(targets.size(), jobs.size(), skippedNoToken, skippedCooldown);
+    }
+
+    /** What was pushed to this customer in the last 30 days, newest first, for the bell list in the app. */
+    @Transactional(readOnly = true)
+    public List<InboxItem> inbox(Long userId) {
+        return logs.findTop50ByUserIdAndCreatedAtAfterOrderByIdDesc(userId, LocalDateTime.now().minusDays(30)).stream()
+                .map(row -> new InboxItem(
+                        row.getId(),
+                        row.getTitle(),
+                        row.getBody(),
+                        row.getImageUrl(),
+                        row.getTarget() != null ? row.getTarget() : segmentTarget(row.getSegment()),
+                        row.getCreatedAt().atZone(ZoneId.systemDefault()).toInstant()))
+                .toList();
+    }
+
+    private static String segmentTarget(String segment) {
+        return Arrays.stream(NotificationSegment.values())
+                .filter(s -> s.name().equals(segment))
+                .map(NotificationSegment::getTarget)
+                .findFirst()
+                .orElse(null);
     }
 
     @Transactional(readOnly = true)

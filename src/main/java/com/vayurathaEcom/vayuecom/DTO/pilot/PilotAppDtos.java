@@ -77,6 +77,27 @@ public final class PilotAppDtos {
             List<JobPhoto> photos
     ) {}
 
+    /**
+     * status: OK, NO_LOCATION (booked without a map location), TOO_EARLY (more than 10 days away) or UNAVAILABLE.
+     * period: NOW, HOUR (the hour of the booking) or DAY (daytime of that date). warnings: RAIN, WIND, STORM.
+     */
+    public record JobWeather(
+            String status, String period, String condition, Integer temperatureC,
+            Integer rainPercent, Integer windKmh, Integer gustKmh, List<String> warnings
+    ) {
+        public static JobWeather none(String status) {
+            return new JobWeather(status, null, null, null, null, null, null, List.of());
+        }
+    }
+
+    /** One pilot staff can give a booking to. notes: things to check first. blocked: why it is not possible. */
+    public record PilotChoice(
+            Long id, String name, String mobile, String city, Boolean online, Double rating, Integer completedJobs,
+            Double distanceKm, List<String> notes, String blocked, boolean current
+    ) {}
+
+    public record AssignPilotRequest(Long pilotId) {}
+
     public record JobPhoto(Long id, com.vayurathaEcom.vayuecom.enums.pilots.JobPhotoStage stage, String url, LocalDateTime takenAt) {}
 
     /** reason: needed when the pilot is far from the site or the location is unknown */

@@ -11,6 +11,8 @@ import java.util.List;
 
 public interface NotificationLogRepository extends JpaRepository<NotificationLog, Long> {
 
+    List<NotificationLog> findTop50ByUserIdAndCreatedAtAfterOrderByIdDesc(Long userId, LocalDateTime since);
+
     @Query("""
             select l.userId, max(l.createdAt) from NotificationLog l
             where l.segment = :segment and l.userId in :userIds

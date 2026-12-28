@@ -11,11 +11,13 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 @RequiredArgsConstructor
 public class WebMvcSecurityConfig implements WebMvcConfigurer {
 
+    private final com.vayurathaEcom.vayuecom.service.activity.ActivityLogInterceptor activityLogInterceptor;
     private final OwnerInterceptor ownerInterceptor;
     private final PlayIntegrityInterceptor playIntegrityInterceptor;
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
+        registry.addInterceptor(activityLogInterceptor).addPathPatterns("/api/**");
         registry.addInterceptor(ownerInterceptor).addPathPatterns("/api/**");
         // Only what the two Android apps call. The dashboard shares /api/otp/send, so OtpController checks that one itself.
         // The same list is in the apps: vayuratha-ecom/utils/appIntegrity.js and voneOperators/src/lib/appIntegrity.ts

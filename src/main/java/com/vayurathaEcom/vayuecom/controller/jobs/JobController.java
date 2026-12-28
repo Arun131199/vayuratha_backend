@@ -140,6 +140,12 @@ public class JobController {
         return ok("Job status updated", jobService.updateJobStatus(jobId, req.status()));
     }
 
+    @PatchMapping("/admin/jobs/{jobId}/test")
+    public ResponseEntity<ApiResponseDto<JobPostingResponse>> updateJobTest(
+            @PathVariable Long jobId, @RequestBody UpdateJobTestRequest req) {
+        return ok("Job test updated", jobService.updateJobTest(jobId, req.testId()));
+    }
+
     @GetMapping("/admin/jobs/archived")
     public ResponseEntity<ApiResponseDto<List<JobPostingResponse>>> archivedJobs() {
         return ok("Archived jobs fetched", jobService.listArchivedJobsForAdmin());

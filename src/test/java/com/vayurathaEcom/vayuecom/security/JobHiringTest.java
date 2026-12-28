@@ -73,6 +73,11 @@ class JobHiringTest extends SecurityTestBase {
                 .put("jobTestId", test.getId()).toString());
         assertTrue(job.getInt("_status") == 200 || job.getInt("_status") == 201, job.toString());
         long jobId = job.getJSONObject("data").getLong("id");
+        String testUrl = "/api/admin/jobs/" + jobId + "/test";
+        assertTrue(json(HttpMethod.PATCH, testUrl, admin, "{\"testId\":null}").getJSONObject("data").isNull("jobTestId"));
+        assertEquals(400, json(HttpMethod.PATCH, testUrl, admin, "{\"testId\":-1}").getInt("_status"));
+        assertEquals(403, json(HttpMethod.PATCH, testUrl, staffToken("reader", EnumSet.of(Permission.JOB_READ)), "{\"testId\":null}").getInt("_status"));
+        assertEquals(test.getId(), json(HttpMethod.PATCH, testUrl, admin, "{\"testId\":" + test.getId() + "}").getJSONObject("data").getLong("jobTestId"));
         assertEquals(test.getId(), job.getJSONObject("data").getLong("jobTestId"));
 
         // apply
@@ -170,5 +175,23 @@ class JobHiringTest extends SecurityTestBase {
         JSONObject data = made.getJSONObject("data");
         assertTrue(data.getBoolean("jobTest"));
         assertFalse(data.getBoolean("isDefaultForNewUsers"), "a job test is not offered as the paid test");
+    }
+
+    @Test
+    void aFreeJobTestCanGoLiveButThePaidTestNeedsAPrice() throws Exception {
+        String admin = staffToken("ADMIN", EnumSet.allOf(Permission.class));
+        assertEquals(200, goLive(admin, true).getInt("_status"));
+        JSONObject paid = goLive(admin, false);
+        assertEquals(400, paid.getInt("_status"));
+        assertTrue(paid.getString("message").contains("price"), paid.toString());
+    }
+
+    private JSONObject goLive(String admin, boolean jobTest) throws Exception {
+        long id = json(HttpMethod.POST, "/api/admin/mobile-tests", admin, new JSONObject()
+                .put("title", "Free " + unique()).put("category", "Jobs").put("questionCount", 1).put("durationMinutes", 5)
+                .put("price", 0).put("jobTest", jobTest).toString()).getJSONObject("data").getLong("id");
+        questions.save(MobileTestQuestion.builder().test(tests.findById(id).orElseThrow()).question("Q").optionA("a").optionB("b")
+                .optionC("c").optionD("d").correctAnswer("A").build());
+        return json(HttpMethod.PATCH, "/api/admin/mobile-tests/" + id + "/status", admin, "{\"status\":\"LIVE\"}");
     }
 }

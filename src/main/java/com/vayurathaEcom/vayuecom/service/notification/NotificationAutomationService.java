@@ -169,6 +169,7 @@ public class NotificationAutomationService {
                 entry.setSegment(segment.name());
                 entry.setTitle(truncate(title, 200));
                 entry.setBody(truncate(body, 1000));
+                entry.setTarget(segment.getTarget());
                 entry.setSentBy(AUTO_SENDER);
                 logs.save(entry);
 

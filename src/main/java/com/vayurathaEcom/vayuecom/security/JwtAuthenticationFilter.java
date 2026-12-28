@@ -70,7 +70,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 authorities.add(new SimpleGrantedAuthority("ROLE_PILOT"));
             } else if ("MOBILE_USER".equals(userType)) {
                 // a deleted or blocked customer loses access at once, not when the token expires
-                if (!isActiveCustomer(jwtUtils.extractUserId(token))) {
+                if (!isActiveCustomer(jwtUtils.extractUserId(token), email)) {
                     filterChain.doFilter(request, response);
                     return;
                 }
@@ -86,9 +86,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         filterChain.doFilter(request, response);
     }
 
-    private boolean isActiveCustomer(Long userId) {
-        return userId != null && userRepository.findById(userId)
-                .map(user -> !Boolean.FALSE.equals(user.getActive()))
+    /**
+     * The email must match too: a login from another server (local / live) has the same key but its id belongs to
+     * someone else here. After an email change the customer's other phones just refresh their token.
+     */
+    private boolean isActiveCustomer(Long userId, String email) {
+        return userId != null && email != null && userRepository.findById(userId)
+                .map(user -> !Boolean.FALSE.equals(user.getActive()) && email.equalsIgnoreCase(user.getEmail()))
                 .orElse(false);
     }
 

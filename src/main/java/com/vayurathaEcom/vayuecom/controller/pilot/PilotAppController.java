@@ -125,6 +125,12 @@ public class PilotAppController {
         return ok("Job", jobService.detail(currentPilot.id(r), id));
     }
 
+    @GetMapping("/me/jobs/{id}/weather")
+    public ResponseEntity<ApiResponseDto<JobWeather>> weather(HttpServletRequest r, @PathVariable Long id,
+                                                              @RequestParam(defaultValue = "en") String lang) {
+        return ok("Weather", jobService.weather(currentPilot.id(r), id, lang));
+    }
+
     @PostMapping("/me/jobs/{id}/accept")
     public ResponseEntity<ApiResponseDto<JobDetail>> accept(HttpServletRequest r, @PathVariable Long id) {
         return ok("Job accepted", jobService.accept(currentPilot.id(r), id));

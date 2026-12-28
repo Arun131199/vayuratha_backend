@@ -27,6 +27,7 @@ public class AdminPilotController {
     private final com.vayurathaEcom.vayuecom.service.pilot.PilotBonusService bonusService;
     private final com.vayurathaEcom.vayuecom.service.pilot.PilotAppErrorService appErrorService;
     private final com.vayurathaEcom.vayuecom.service.pilot.JobWorkService workService;
+    private final com.vayurathaEcom.vayuecom.service.pilot.PilotAssignService assignService;
 
     @GetMapping("/pilots")
     public ResponseEntity<ApiResponseDto<List<PilotProfileDto>>> list(
@@ -39,6 +40,18 @@ public class AdminPilotController {
     @GetMapping("/service-enrollments/{id}/work")
     public ResponseEntity<ApiResponseDto<com.vayurathaEcom.vayuecom.DTO.pilot.PilotAppDtos.JobWork>> work(@PathVariable Long id) {
         return ok("Work details", workService.work(id));
+    }
+
+    /** The pilots this booking can be given to, best match first. */
+    @GetMapping("/service-enrollments/{id}/pilots")
+    public ResponseEntity<ApiResponseDto<List<PilotChoice>>> pilotChoices(@PathVariable Long id) {
+        return ok("Pilots", assignService.choices(id));
+    }
+
+    @PostMapping("/service-enrollments/{id}/pilot")
+    public ResponseEntity<ApiResponseDto<List<PilotChoice>>> assignPilot(@PathVariable Long id, @RequestBody AssignPilotRequest body) {
+        assignService.assign(id, body.pilotId());
+        return ok("Pilot assigned", assignService.choices(id));
     }
 
     @GetMapping("/pilots/bonus-rules")
