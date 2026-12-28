@@ -53,7 +53,7 @@ public class CustomerHistoryService {
                 out.add(new HistoryItem("SERVICE", s.getId(), s.getServiceEnrollmentId(), s.getServiceName(), s.getAmount(), text(s.getStatus()),
                         join(when, s.getCancelReasonText() == null ? null : "Cancelled: " + s.getCancelReasonText(), refund(s.getRefundStatus(), s.getRefundAmount())), s.getCreatedAt()));
             }
-            for (var r : list("select r from JobReview r where r.reviewer = CUSTOMER and lower(r.customerEmail) = :v order by r.createdAt desc", com.vayurathaEcom.vayuecom.enitity.pilot.JobReview.class, email)) {
+            for (var r : list("select r from JobReview r where r.reviewer = com.vayurathaEcom.vayuecom.enums.pilots.ReviewerRole.CUSTOMER and lower(r.customerEmail) = :v order by r.createdAt desc", com.vayurathaEcom.vayuecom.enitity.pilot.JobReview.class, email)) {
                 out.add(new HistoryItem("PILOT_REVIEW", r.getEnrollmentId(), null, r.getServiceName(), null, r.getRating() + " of 5", r.getComment(), r.getCreatedAt()));
             }
         }
