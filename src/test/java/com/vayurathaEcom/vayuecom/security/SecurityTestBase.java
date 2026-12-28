@@ -14,7 +14,10 @@ import com.vayurathaEcom.vayuecom.service.InvoiceService;
 import com.vayurathaEcom.vayuecom.service.SmsService;
 import jakarta.servlet.Filter;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.api.extension.ConditionEvaluationResult;
+import org.junit.jupiter.api.extension.ExecutionCondition;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.extension.ExtensionContext;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpMethod;
@@ -39,7 +42,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
  * Without TEST_DB_URL they are skipped. The database name must contain "test" so they never touch real data.
  * Email, SMS, Razorpay, Google Cloud, Cloudinary and Odoo are replaced with mocks: nothing is sent anywhere.
  */
-@EnabledIfEnvironmentVariable(named = "TEST_DB_URL", matches = ".*test.*")
+@ExtendWith(SecurityTestBase.NeedsTestDatabase.class)
 @SpringBootTest(properties = {
         "spring.config.import=optional:classpath:security/test-env.properties",
         "spring.datasource.url=${TEST_DB_URL}",
@@ -53,6 +56,16 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
         "gcp.storage.bucket-name=x", "twofactor.api-key=x", "spring.mail.password=x", "cloudinary.api-secret=x",
         "notifications.auto.scheduler-enabled=false", "expo.push.base-url=http://127.0.0.1:1"})
 abstract class SecurityTestBase {
+
+    /** An extension, because @EnabledIfEnvironmentVariable on this class does not count for the test classes that extend it. */
+    static class NeedsTestDatabase implements ExecutionCondition {
+        @Override
+        public ConditionEvaluationResult evaluateExecutionCondition(ExtensionContext context) {
+            String url = System.getenv("TEST_DB_URL");
+            return url != null && url.contains("test") ? ConditionEvaluationResult.enabled("Test database is set")
+                    : ConditionEvaluationResult.disabled("TEST_DB_URL is not set to a test database");
+        }
+    }
 
     @Autowired protected WebApplicationContext ctx;
     @Autowired protected JwtUtils jwt;

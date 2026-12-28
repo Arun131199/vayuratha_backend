@@ -51,6 +51,12 @@ public class ProductRequestDTO {
     /** Edit only: delete the saved video. Ignored when a new video is uploaded. */
     private Boolean removeVideo;
 
+    /**
+     * Edit only: addresses of saved additional images to delete. When sent (even empty), new images are added
+     * to the ones that stay. When missing (older dashboard), new images replace all saved ones.
+     */
+    private List<String> removeImages;
+
     @Builder.Default
     private Integer newArrivalDays = 30;
 

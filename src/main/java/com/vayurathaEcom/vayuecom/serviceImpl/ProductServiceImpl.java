@@ -158,31 +158,22 @@ public class ProductServiceImpl implements ProductService {
             product.setVideoUrl(null);
         }
 
-        if (mainImage != null &&
-                !mainImage.isEmpty()) {
-            if (product.getMainImage() != null) {
-                cloudinary.deleteFile(
-                        cloudinaryImpl.extractPublicId(
-                                product.getMainImage()));
-            }
-            product.setMainImage(
-                    cloudinary.uploadFile(
-                            mainImage, FOLDER));
+        String oldMain = product.getMainImage();
+        List<String> oldImages = product.getImages() == null ? List.of() : List.copyOf(product.getImages());
+        if (hasFile(mainImage)) {
+            product.setMainImage(cloudinary.uploadFile(mainImage, FOLDER));
         }
 
-        if (images != null &&
-                !images.isEmpty()) {
-            if (product.getImages() != null) {
-                cloudinary.deleteFiles(
-                        product.getImages().stream()
-                                .map(cloudinaryImpl
-                                        ::extractPublicId)
-                                .filter(Objects::nonNull)
-                                .toList());
+        List<MultipartFile> newImages = images == null ? List.of() : images.stream().filter(ProductServiceImpl::hasFile).toList();
+        List<String> removeImages = dto.getRemoveImages();
+        if (!newImages.isEmpty() || (removeImages != null && !removeImages.isEmpty())) {
+            List<String> kept = new ArrayList<>();
+            if (removeImages != null) {
+                oldImages.stream().filter(url -> !removeImages.contains(url)).forEach(kept::add);
             }
-            product.setImages(
-                    cloudinary.uploadFiles(
-                            images, FOLDER));
+            // One by one, so a failed upload stops the save instead of losing that image silently
+            for (MultipartFile image : newImages) kept.add(cloudinary.uploadFile(image, FOLDER));
+            product.setImages(kept);
         }
 
         product.setProductName(dto.getProductName());
@@ -204,10 +195,35 @@ public class ProductServiceImpl implements ProductService {
         if (oldVideo != null && !oldVideo.equals(updated.getVideoUrl())) {
             cloudinary.deleteVideo(oldVideo);
         }
+        deleteUnusedImages(oldMain, oldImages, updated);
 
         return success(200,
                 "Product updated successfully",
                 toProductResponse(updated, null));
+    }
+
+    /** Deletes the image files this product no longer uses, only once the change is saved. */
+    private void deleteUnusedImages(String oldMain, List<String> oldImages, ProductEntity product) {
+        List<String> inUse = new ArrayList<>(product.getImages() == null ? List.of() : product.getImages());
+        inUse.add(product.getMainImage());
+        List<String> unused = java.util.stream.Stream.concat(java.util.stream.Stream.of(oldMain == null ? "" : oldMain), oldImages.stream())
+                .filter(url -> !inUse.contains(url))
+                .map(cloudinaryImpl::extractPublicId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        if (unused.isEmpty()) return;
+        org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                new org.springframework.transaction.support.TransactionSynchronization() {
+                    @Override
+                    public void afterCommit() {
+                        try {
+                            cloudinary.deleteFiles(unused);
+                        } catch (Exception e) {
+                            log.warn("Product saved, but some old images are still in Cloudinary: {}", e.getMessage());
+                        }
+                    }
+                });
     }
 
     @Override
