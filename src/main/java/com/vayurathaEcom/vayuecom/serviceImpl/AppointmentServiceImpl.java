@@ -111,7 +111,6 @@ public class AppointmentServiceImpl implements AppointmentService {
     @Transactional
     public ApiResponseDto<?> updateStatus(Long id, AppointmentStatus status, String remarks) {
         Appointment appointment = repository.findById(id).orElse(null);
-        AppointmentStatus oldStatus = appointment.getStatus();
         if (appointment == null) {
             return ApiResponseDto.builder()
                     .success(false)
@@ -119,6 +118,8 @@ public class AppointmentServiceImpl implements AppointmentService {
                     .message("Appointment not found")
                     .build();
         }
+        AppointmentStatus oldStatus = appointment.getStatus();
+        com.vayurathaEcom.vayuecom.util.StatusRules.check(com.vayurathaEcom.vayuecom.util.StatusRules.APPOINTMENT, oldStatus, status);
         if (oldStatus != status && appointment.getUserId() != null) {
             pushUserRepository.findById(appointment.getUserId())
                     .ifPresent(user ->

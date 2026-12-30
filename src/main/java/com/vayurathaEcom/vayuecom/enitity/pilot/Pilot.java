@@ -173,4 +173,12 @@ public class Pilot {
     private java.time.LocalDateTime droneUinSubmittedAt;
 
     private java.time.LocalDateTime droneUinVerifiedAt;
+
+    /** The pilot asked to delete the account. Everything is removed after the waiting time, unless the pilot signs in again. */
+    private LocalDateTime deletionRequestedAt;
+
+    /** The status to go back to when the pilot keeps the account. */
+    @Enumerated(EnumType.STRING)
+    @Column(columnDefinition = "varchar(20)")
+    private PilotStatus statusBeforeDeletion;
 }

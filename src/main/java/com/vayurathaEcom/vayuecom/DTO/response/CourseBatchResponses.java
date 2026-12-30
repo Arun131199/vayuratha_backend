@@ -15,6 +15,11 @@ public final class CourseBatchResponses {
     private CourseBatchResponses() {
     }
 
+    /** A course the customer can add to the booking they are making, with its open batches. */
+    public record AddOnCourse(Long id, String courseName, String courseImage, java.math.BigDecimal price,
+                              String duration, List<Batch> slots) {
+    }
+
     // Used by the admin dashboard AND the mobile app slot list
     @Getter
     @Setter
@@ -113,6 +118,8 @@ public final class CourseBatchResponses {
         // false -> payment is done but the held seat had already expired,
         //          the user has to choose a batch again
         private boolean slotConfirmed;
+        // null -> no add-on course; false -> paid, but its seat expired: choose its batch again
+        private Boolean addOnSlotConfirmed;
         private String enrollmentStatus;
     }
 }

@@ -25,4 +25,14 @@ public class AppConfig {
     private Integer minCustomerBuild;
 
     private Integer minPilotBuild;
+
+    /** On top of every course in the customer app: company name on the first line, then the address. */
+    @Column(length = 300)
+    private String companyAddress;
+
+    public static final String DEFAULT_ADDRESS = """
+            Vayuratha Private Limited
+            No. 2/354, Ground Floor, Alka Centre,
+            Dr. C. L. Metha Road, Thoraipakkam,
+            Chennai - 600097""";
 }

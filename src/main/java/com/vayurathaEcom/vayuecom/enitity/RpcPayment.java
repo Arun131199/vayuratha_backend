@@ -42,6 +42,17 @@ public class RpcPayment {
     @Column(name = "razorpay_payment_id", length = 100)
     private String razorpayPaymentId;
 
+    /** Course bought together with the RPC on this order. {@link #amount} is the RPC part only. */
+    @Column(name = "add_on_enrollment_id", length = 50)
+    private String addOnEnrollmentId;
+
+    @Column(name = "add_on_amount", precision = 12, scale = 2)
+    private BigDecimal addOnAmount;
+
+    /** The RPC fee this order was made for, after the coupon or combo price. Empty for balance payments. */
+    @Column(precision = 12, scale = 2)
+    private BigDecimal fee;
+
     @Column(length = 300)
     private String note;
 

@@ -32,6 +32,7 @@ public class RpcController {
     private final RpcService service;
     private final FileExportImportService fileService;
     private final com.vayurathaEcom.vayuecom.service.rpto.RptoService rptoService;
+    private final com.vayurathaEcom.vayuecom.service.RpcFileService files;
 
 
     @PostMapping(
@@ -40,19 +41,22 @@ public class RpcController {
     )
     public ResponseEntity<ApiResponseDto<?>> enrollWithDocuments(
             @Valid @ModelAttribute RpcRequestDTO request,
-            @RequestPart("tenthMarksheet")
+            @RequestPart(value = "tenthMarksheet", required = false)
             MultipartFile tenthMarksheet,
-            @RequestPart("aadhaarCard")
+            @RequestPart(value = "aadhaarCard", required = false)
             MultipartFile aadhaarCard,
-            @RequestPart("passport")
-            MultipartFile passport
+            @RequestPart(value = "passport", required = false)
+            MultipartFile passport,
+            // papers left out are taken from this earlier application of the same customer
+            @RequestParam(required = false) String savedFrom
     ) {
 
         ApiResponseDto<?> res = service.enrollWithDocuments(
                         request,
                         tenthMarksheet,
                         aadhaarCard,
-                        passport
+                        passport,
+                        savedFrom
                 );
         return ResponseEntity.status(res.getStatusCode()).body(res);
     }
@@ -60,8 +64,10 @@ public class RpcController {
     @PostMapping("/{enrollmentId}/payment/create")
     public ResponseEntity<ApiResponseDto<?>> createPaymentOrder(@PathVariable String enrollmentId,
                                                                 @RequestParam(defaultValue = "FULL") String option,
-                                                                @RequestParam(required = false) String couponCode) {
-        ApiResponseDto<?> response = service.createPaymentOrder(enrollmentId, option, couponCode);
+                                                                @RequestParam(required = false) String couponCode,
+                                                                @RequestParam(required = false) Long addOnSlotId,
+                                                                @RequestParam(required = false) Long comboId) {
+        ApiResponseDto<?> response = service.createPaymentOrder(enrollmentId, option, couponCode, addOnSlotId, comboId);
         return ResponseEntity
                 .status(response.getStatusCode())
                 .body(response);
@@ -89,6 +95,35 @@ public class RpcController {
     public ResponseEntity<ApiResponseDto<?>> getMyBookings() {
         ApiResponseDto<?> response = service.getMyBookings();
         return ResponseEntity.status(response.getStatusCode()).body(response);
+    }
+
+    /** The papers this customer uploaded for RPC, and the RPC certificate when staff have added it. */
+    @GetMapping("/my/documents")
+    public ResponseEntity<ApiResponseDto<?>> getMyDocuments() {
+        return ResponseEntity.ok(ApiResponseDto.builder().success(true).statusCode(200)
+                .message("My documents").data(files.mine()).build());
+    }
+
+    @GetMapping("/my/documents/{enrollmentId}/{type}")
+    public ResponseEntity<byte[]> openMyDocument(@PathVariable String enrollmentId, @PathVariable String type) {
+        return file(files.openMine(enrollmentId, type));
+    }
+
+    @PostMapping(value = "/{id}/certificate", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ApiResponseDto<?>> addCertificate(@PathVariable Long id, @RequestPart("file") MultipartFile file) {
+        files.addCertificate(id, file);
+        return ResponseEntity.ok(service.getEnrollmentById(id));
+    }
+
+    @DeleteMapping("/{id}/certificate")
+    public ResponseEntity<ApiResponseDto<?>> removeCertificate(@PathVariable Long id) {
+        files.removeCertificate(id);
+        return ResponseEntity.ok(service.getEnrollmentById(id));
+    }
+
+    private static ResponseEntity<byte[]> file(byte[] data) {
+        return ResponseEntity.ok().contentType(MediaType.parseMediaType(com.vayurathaEcom.vayuecom.service.RpcFileService.typeOf(data)))
+                .cacheControl(CacheControl.noStore()).body(data);
     }
 
     @PostMapping("/{enrollmentId}/slot")

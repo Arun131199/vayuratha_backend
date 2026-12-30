@@ -12,7 +12,8 @@ public final class PilotAppDtos {
 
     public record VerifyOtpRequest(String mobile, PilotOtpPurpose purpose, String otp) {}
 
-    public record AuthResponse(String accessToken, PilotMe pilot) {}
+    /** restored: signing in cancelled a waiting account deletion. */
+    public record AuthResponse(String accessToken, PilotMe pilot, boolean restored) {}
 
     public record EmailRequest(String email) {}
 

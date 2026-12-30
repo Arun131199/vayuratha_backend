@@ -41,6 +41,7 @@ public class PilotService {
     private final PilotDocumentRepository documentRepository;
     private final PilotTrainingSessionRepository sessionRepository;
     private final PilotAppService pilotAppService;
+    private final PilotAccountService accountService;
     private final PilotNotificationService notificationService;
 
 
@@ -112,6 +113,7 @@ public class PilotService {
     public PilotProfileDto adminUpdateStatus(Long id, PilotStatusRequest req) {
         if (req == null || req.status() == null) throw new IllegalArgumentException("status is required");
         Pilot p = loadForAdmin(id);
+        if (p.getDeletionRequestedAt() != null) throw new ResponseStatusException(HttpStatus.CONFLICT, "This pilot asked to delete the account. It comes back only when the pilot signs in again");
         if (req.status() == PilotStatus.APPROVED) {
             if (p.getKycStatus() != PilotKycStatus.VERIFIED) throw new IllegalArgumentException("Verify the pilot's KYC documents first");
             if (p.getTrainingStatus() != PilotTrainingStatus.COMPLETED) throw new IllegalArgumentException("Pilot must complete training first");
@@ -131,6 +133,7 @@ public class PilotService {
             throw new IllegalArgumentException("status must be VERIFIED or REJECTED");
         }
         Pilot p = loadForAdmin(id);
+        if (p.getDeletionRequestedAt() != null) throw new ResponseStatusException(HttpStatus.CONFLICT, "This pilot asked to delete the account. It comes back only when the pilot signs in again");
         if (p.getKycStatus() == PilotKycStatus.NOT_SUBMITTED) throw new IllegalArgumentException("Pilot has not uploaded all documents yet");
         if (req.status() == PilotKycStatus.REJECTED && (req.note() == null || req.note().isBlank())) {
             throw new IllegalArgumentException("Tell the pilot what to fix");
@@ -311,7 +314,8 @@ public class PilotService {
                 session == null ? null : session.getTitle(),
                 session == null ? null : session.getStartsAt(),
                 p.getTrainingAmountPaid(), p.getAssessmentScore(),
-                documentRepository.findByPilotId(p.getId()).size()
+                documentRepository.findByPilotId(p.getId()).size(),
+                accountService.deletesAt(p)
         );
     }
 

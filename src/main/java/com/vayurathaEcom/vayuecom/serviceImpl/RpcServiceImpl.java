@@ -67,6 +67,8 @@ public class RpcServiceImpl implements RpcService {
     private final com.vayurathaEcom.vayuecom.service.rpto.RptoService rptoService;
     private final com.vayurathaEcom.vayuecom.repository.RpcPaymentRepository paymentRepository;
     private final com.vayurathaEcom.vayuecom.security.AccessGuard accessGuard;
+    private final com.vayurathaEcom.vayuecom.service.course.CourseBatchService courseBatches;
+    private final com.vayurathaEcom.vayuecom.service.RpcFileService files;
     private final com.vayurathaEcom.vayuecom.service.coupon.PromoCouponService promoCoupons;
     private final com.vayurathaEcom.vayuecom.repository.ArchivedRecordRepository archivedRecordRepository;
 
@@ -140,14 +142,7 @@ public class RpcServiceImpl implements RpcService {
     @Override
     public byte[] getDocument(Long id, String type) {
         RpcEnroll enroll = repository.findById(id).orElse(null);
-        if (enroll == null) return null;
-        String url = switch (type) {
-            case "tenth-marksheet" -> enroll.getTenthMarksheetUrl();
-            case "aadhaar" -> enroll.getAadhaarCardUrl();
-            case "passport" -> enroll.getPassportUrl();
-            default -> null;
-        };
-        return url == null || url.isBlank() ? null : cloudinaryService.readDocument(url);
+        return enroll == null ? null : files.read(enroll, type);
     }
 
     @Override
@@ -182,6 +177,7 @@ public class RpcServiceImpl implements RpcService {
         }
 
         com.vayurathaEcom.vayuecom.enums.EnrollmentStatus oldStatus = enroll.getStatus();
+        com.vayurathaEcom.vayuecom.util.StatusRules.check(com.vayurathaEcom.vayuecom.util.StatusRules.ENROLLMENT, oldStatus, request.getStatus());
         enroll.setStatus(request.getStatus());
         if (request.getRemarks() != null && !request.getRemarks().isBlank()) {
             enroll.setAdminNotes(request.getRemarks());
@@ -457,27 +453,28 @@ public class RpcServiceImpl implements RpcService {
 
     @Override
     @Transactional
-    public ApiResponseDto<?> enrollWithDocuments(RpcRequestDTO request,MultipartFile tenthMarksheet,MultipartFile aadhaarCard,MultipartFile passport) {
+    public ApiResponseDto<?> enrollWithDocuments(RpcRequestDTO request,MultipartFile tenthMarksheet,MultipartFile aadhaarCard,MultipartFile passport, String savedFrom) {
 
-        if (tenthMarksheet == null || tenthMarksheet.isEmpty()) {
+        boolean saved = savedFrom != null && !savedFrom.isBlank();
+        String tenthUrl = saved && blank(tenthMarksheet) ? files.savedFile(savedFrom, com.vayurathaEcom.vayuecom.service.RpcFileService.TENTH) : null;
+        String aadhaarUrl = saved && blank(aadhaarCard) ? files.savedFile(savedFrom, com.vayurathaEcom.vayuecom.service.RpcFileService.AADHAAR) : null;
+        String passportUrl = saved && blank(passport) ? files.savedFile(savedFrom, com.vayurathaEcom.vayuecom.service.RpcFileService.PASSPORT) : null;
+        if (tenthUrl == null && blank(tenthMarksheet)) {
             return error(400, "10th marksheet is required");
         }
-
-        if (aadhaarCard == null || aadhaarCard.isEmpty()) {
+        if (aadhaarUrl == null && blank(aadhaarCard)) {
             return error(400, "Aadhaar card is required");
         }
-        if (passport == null || passport.isEmpty()) {
+        if (passportUrl == null && blank(passport)) {
             return error(400, "Passport is required");
         }
-
-
 
         long count = rpcRepository.count() + 1;
         String enrollmentId = String.format("RPC%03d", count);
         String folder = "rpc-documents/" + enrollmentId;
-        String tenthUrl = cloudinaryService.uploadDocument(tenthMarksheet, folder);
-        String aadhaarUrl = cloudinaryService.uploadDocument(aadhaarCard, folder);
-        String passportUrl = cloudinaryService.uploadDocument(passport, folder);
+        if (tenthUrl == null) tenthUrl = cloudinaryService.uploadDocument(tenthMarksheet, folder);
+        if (aadhaarUrl == null) aadhaarUrl = cloudinaryService.uploadDocument(aadhaarCard, folder);
+        if (passportUrl == null) passportUrl = cloudinaryService.uploadDocument(passport, folder);
         RpcEnroll enrollment = RpcEnroll.builder()
                         .enrollmentId(enrollmentId)
                         .userId(accessGuard.mobileUserId())
@@ -499,13 +496,16 @@ public class RpcServiceImpl implements RpcService {
                         .build();
 
 
-        RpcEnroll saved = rpcRepository.save(enrollment);
-        return success(201, "RPC enrollment created. Proceed to payment.", saved.getEnrollmentId());
+        return success(201, "RPC enrollment created. Proceed to payment.", rpcRepository.save(enrollment).getEnrollmentId());
+    }
+
+    private static boolean blank(MultipartFile file) {
+        return file == null || file.isEmpty();
     }
 
     @Override
     @Transactional
-    public ApiResponseDto<?> createPaymentOrder(String enrollmentId, String option, String couponCode) {
+    public ApiResponseDto<?> createPaymentOrder(String enrollmentId, String option, String couponCode, Long addOnSlotId, Long comboId) {
         RpcEnroll enrollment = rpcRepository.findByEnrollmentIdForUpdate(enrollmentId).orElse(null);
         if (enrollment == null) {
             return error(404, "RPC enrollment not found");
@@ -515,6 +515,8 @@ public class RpcServiceImpl implements RpcService {
         boolean paid = enrollment.getPaymentStatus() == PaymentStatus.SUCCESS;
         BigDecimal amount;
         com.vayurathaEcom.vayuecom.service.coupon.PromoCouponService.Quote promo = null;
+        com.vayurathaEcom.vayuecom.service.course.CourseAddOn addOn = null;
+        BigDecimal addOnAmount = BigDecimal.ZERO;
 
         if ("BALANCE".equals(type)) {
             if (!isMine(enrollment)) {
@@ -532,15 +534,25 @@ public class RpcServiceImpl implements RpcService {
             Rpto rpto = enrollment.getRpto() != null ? enrollment.getRpto() : rptoService.resolve(null);
             enrollment.setRpto(rpto);
             BigDecimal fee = rpto.getFee();
+            if (addOnSlotId != null && (enrollment.getUserId() == null || !enrollment.getUserId().equals(accessGuard.mobileUserId()))) {
+                return error(404, "RPC enrollment not found");
+            }
+            addOn = courseBatches.holdAddOn(enrollmentId, null, fee, addOnSlotId, comboId, enrollment.getUsername(), enrollment.getEmail(), enrollment.getMobile());
+            if (addOn != null) {
+                addOnAmount = addOn.price();
+                fee = addOn.basePrice();
+            }
             if (couponCode != null && !couponCode.isBlank()) {
                 // The coupon cuts the whole fee; part payment then pays the first part of the lower fee
                 try {
                     promo = promoCoupons.quote(enrollment.getUserId() != null ? enrollment.getUserId() : accessGuard.mobileUserId(),
-                            couponCode, com.vayurathaEcom.vayuecom.service.coupon.PromoCouponService.RPC, fee);
+                            couponCode, promoCoupons.targetFor(couponCode, addOn != null), fee.add(addOnAmount));
                 } catch (org.springframework.web.server.ResponseStatusException ex) {
                     return error(ex.getStatusCode().value(), ex.getReason() != null ? ex.getReason() : "Invalid coupon");
                 }
-                fee = promo.finalAmount();
+                // The coupon is for the whole booking; each course carries its share of it
+                if (addOn != null) addOnAmount = addOn.afterDiscount(promo.discount(), promo.original());
+                fee = promo.finalAmount().subtract(addOnAmount);
             }
             enrollment.setTotalFee(fee);
             switch (type) {
@@ -557,11 +569,13 @@ public class RpcServiceImpl implements RpcService {
             }
         }
 
-        if (amount.signum() <= 0) {
+        // Part payment is for the RPC fee only: the add-on course is paid in full now
+        BigDecimal payNow = amount.add(addOnAmount);
+        if (payNow.signum() <= 0) {
             return error(400, "There is nothing to pay");
         }
         try {
-            long paise = amount.setScale(2, java.math.RoundingMode.HALF_UP).movePointRight(2).longValueExact();
+            long paise = payNow.setScale(2, java.math.RoundingMode.HALF_UP).movePointRight(2).longValueExact();
             JSONObject options = new JSONObject();
             options.put("amount", paise);
             options.put("currency", "INR");
@@ -570,6 +584,8 @@ public class RpcServiceImpl implements RpcService {
             String orderId = order.get("id");
             paymentRepository.save(RpcPayment.builder()
                     .enrollmentId(enrollmentId).type(type).amount(amount)
+                    .addOnEnrollmentId(addOn == null ? null : addOn.enrollmentId()).addOnAmount(addOn == null ? null : addOnAmount)
+                    .fee(paid ? null : enrollment.getTotalFee())
                     .status(RpcPayment.CREATED).razorpayOrderId(orderId).build());
             if (promo != null) {
                 promoCoupons.reserve(promo, enrollment.getUserId() != null ? enrollment.getUserId() : accessGuard.mobileUserId(),
@@ -643,6 +659,7 @@ public class RpcServiceImpl implements RpcService {
                 return error(400, "Invalid Razorpay order");
             }
 
+            Boolean addOnSlotConfirmed = null;
             // The app may send the same payment twice: count it once
             if (!RpcPayment.PAID.equals(payment.getStatus())) {
                 payment.setStatus(RpcPayment.PAID);
@@ -655,7 +672,9 @@ public class RpcServiceImpl implements RpcService {
                 // First payment with a coupon: the lower fee is the fee, even if another unpaid order changed it
                 var coupon = promoCoupons.markPaid(request.getRazorpayOrderId(), request.getRazorpayPaymentId(),
                         enrollment.getEnrollmentId());
-                if (!alreadyPaid && coupon.isPresent()) {
+                if (!alreadyPaid && payment.getFee() != null) {
+                    enrollment.setTotalFee(payment.getFee());
+                } else if (!alreadyPaid && coupon.isPresent()) { // order made before the fee was saved with it
                     enrollment.setTotalFee(coupon.get().getFinalAmount());
                 } else if (!alreadyPaid && enrollment.getRpto() != null && enrollment.getRpto().getFee() != null) {
                     enrollment.setTotalFee(enrollment.getRpto().getFee());
@@ -675,6 +694,13 @@ public class RpcServiceImpl implements RpcService {
                             ? EnrollmentStatus.ENROLLED
                             : EnrollmentStatus.PAYMENT_APPROVED);
                 }
+                var course = courseBatches.confirmAddOn(payment.getAddOnEnrollmentId(), payment.getAddOnAmount(),
+                        request.getRazorpayOrderId(), request.getRazorpayPaymentId(), request.getRazorpaySignature());
+                if (course != null) {
+                    enrollment.setAddOnCourse(course.getCourse().getCourseName() + " (" + course.getEnrollmentId() + ")"
+                            + (course.getComboName() == null ? "" : ", combo: " + course.getComboName()));
+                    addOnSlotConfirmed = course.getBatchSlot() != null;
+                }
                 rpcRepository.save(enrollment);
             }
 
@@ -682,6 +708,7 @@ public class RpcServiceImpl implements RpcService {
             RpcPaymentVerifyResponse data = RpcPaymentVerifyResponse.builder()
                     .enrollmentId(enrollment.getEnrollmentId())
                     .slotConfirmed(slotConfirmed)
+                    .addOnSlotConfirmed(addOnSlotConfirmed)
                     .amountPaid(enrollment.getAmountPaid())
                     .balance(enrollment.getBalance())
                     .build();

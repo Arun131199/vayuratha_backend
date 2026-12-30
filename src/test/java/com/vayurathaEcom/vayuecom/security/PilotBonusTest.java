@@ -134,8 +134,8 @@ class PilotBonusTest extends SecurityTestBase {
 
     @Test
     void onlyStaffWithThePermissionChangeBonuses() throws Exception {
-        String editor = staffToken("ops", Set.of(Permission.SERVICE_ENROLLMENT_READ, Permission.SERVICE_ENROLLMENT_UPDATE));
-        String reader = staffToken("view", Set.of(Permission.SERVICE_ENROLLMENT_READ));
+        String editor = staffToken("ops", Set.of(Permission.PILOT_READ, Permission.PILOT_UPDATE));
+        String reader = staffToken("view", Set.of(Permission.PILOT_READ));
         assertThat(send(post(RULES), editor, "{\"jobs\":2,\"amount\":300}").getStatus()).isEqualTo(200);
         assertThat(rules.findAllByOrderByJobs()).singleElement().satisfies(r -> assertThat(r.getAmount()).isEqualByComparingTo("300"));
         assertThat(send(post(RULES), editor, "{\"jobs\":0,\"amount\":300}").getStatus()).isEqualTo(400);
@@ -185,7 +185,7 @@ class PilotBonusTest extends SecurityTestBase {
                     "{\"message\":\"" + message + "\\u0000\",\"screen\":\"/home\",\"fatal\":true}").getStatus()).isEqualTo(200);
         }
         String url = "/api/v1/admin/pilots/app-errors";
-        var list = new ObjectMapper().readTree(send(get(url), staffToken("ops", Set.of(Permission.SERVICE_ENROLLMENT_READ)), null).getContentAsString()).path("data");
+        var list = new ObjectMapper().readTree(send(get(url), staffToken("ops", Set.of(Permission.PILOT_READ)), null).getContentAsString()).path("data");
         var mine = java.util.stream.StreamSupport.stream(list.spliterator(), false).filter(x -> message.equals(x.path("message").asText())).toList();
         assertThat(mine).singleElement().satisfies(x -> assertThat(x.path("count").asInt()).isEqualTo(20));
         assertThat(blocked(call(HttpMethod.GET, url, token))).isTrue();

@@ -74,6 +74,13 @@ public class PromoCouponService {
         return true;
     }
 
+    /** RPC booked together with a course: a coupon made only for courses works on that booking too. */
+    public String targetFor(String code, boolean withCourse) {
+        if (!withCourse || code == null) return RPC;
+        return coupons.findByCodeIgnoreCase(code.trim()).map(PromoCouponService::targets)
+                .filter(t -> !t.contains(RPC) && t.contains(COURSE)).isPresent() ? COURSE : RPC;
+    }
+
     private boolean holdsTestReward(Long userId, String code) {
         return userId != null && scoreCoupons.holdsValid(userId, code.trim());
     }
@@ -126,6 +133,7 @@ public class PromoCouponService {
             return new QuoteView(info.code(), info.discountPercent() + "% off", what, amount, discount,
                     amount.subtract(discount), info.discountPercent() + "% off applied");
         }
+        if (RPC.equals(what)) what = targetFor(code, Boolean.TRUE.equals(request.withCourse()));
         Quote q = quote(userId, code, what, amount);
         return new QuoteView(q.code(), q.title(), q.target(), q.original(), q.discount(), q.finalAmount(),
                 "You save ₹" + plain(q.discount()));

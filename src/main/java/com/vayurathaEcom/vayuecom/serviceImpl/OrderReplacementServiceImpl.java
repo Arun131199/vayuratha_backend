@@ -121,6 +121,7 @@ public class OrderReplacementServiceImpl implements OrderReplacementService {
             return ApiResponseDto.builder().success(false).statusCode(404).message("Replacement request not found").build();
         }
 
+        com.vayurathaEcom.vayuecom.util.StatusRules.check(com.vayurathaEcom.vayuecom.util.StatusRules.REPLACEMENT, replacement.getStatus(), status);
         replacement.setStatus(status);
         if (adminNotes != null && !adminNotes.isBlank()) {
             replacement.setAdminNotes(adminNotes);

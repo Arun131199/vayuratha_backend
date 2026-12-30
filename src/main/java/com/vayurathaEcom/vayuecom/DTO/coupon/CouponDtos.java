@@ -70,7 +70,8 @@ public final class CouponDtos {
     ) { }
 
     /** App asks: what does this coupon do to this price? */
-    public record CheckRequest(String code, String target, BigDecimal amount) { }
+    /** withCourse: an RPC booking that also has an add-on course, so a course coupon works too. */
+    public record CheckRequest(String code, String target, BigDecimal amount, Boolean withCourse) { }
 
     public record QuoteView(
             String code,

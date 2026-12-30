@@ -8,7 +8,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
 
-/** Dashboard > Activity Log: who changed what. Read only; SecurityConfig: COMPANY_USER_READ. */
+/** Dashboard > Activity Log: who changed what. Read only; SecurityConfig: ACTIVITY_LOG_VIEW. */
 @RestController
 @RequestMapping("/api/v1/admin/activity-log")
 @RequiredArgsConstructor

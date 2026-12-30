@@ -52,9 +52,8 @@ public class PilotAppController {
     }
 
     @DeleteMapping("/me")
-    public ResponseEntity<ApiResponseDto<String>> deleteAccount(HttpServletRequest r) {
-        accountService.delete(currentPilot.id(r));
-        return ok("Account deleted", "ok");
+    public ResponseEntity<ApiResponseDto<java.time.LocalDateTime>> deleteAccount(HttpServletRequest r) {
+        return ok("Your account is closed and will be deleted", accountService.requestDeletion(currentPilot.id(r)));
     }
 
     @PatchMapping("/me/profile")

@@ -40,6 +40,7 @@ public class PilotAuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtUtils jwtUtils;
     private final PilotAppService pilotAppService;
+    private final PilotAccountService accountService;
 
     @Transactional
     public String sendOtp(SendOtpRequest req) {
@@ -108,6 +109,7 @@ public class PilotAuthService {
         otpRepository.save(row);
 
         Pilot pilot;
+        boolean restored = false;
         if (req.purpose() == PilotOtpPurpose.REGISTER) {
             if (pilotRepository.existsByMobile(mobile)) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "This number is already registered. Please sign in.");
@@ -121,10 +123,11 @@ public class PilotAuthService {
         } else {
             pilot = pilotRepository.findByMobile(mobile)
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Partner account not found"));
+            restored = accountService.keepAccount(pilot);
         }
 
         String token = jwtUtils.generatePilotToken(mobile, pilot.getId());
-        return new AuthResponse(token, pilotAppService.me(pilot.getId()));
+        return new AuthResponse(token, pilotAppService.me(pilot.getId()), restored);
     }
 
     /** Email la irukura link click pannina varum. */

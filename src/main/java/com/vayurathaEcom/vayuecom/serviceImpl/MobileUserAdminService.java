@@ -4,9 +4,11 @@ import com.vayurathaEcom.vayuecom.DTO.response.MobileUserExportRow;
 import com.vayurathaEcom.vayuecom.component.FileExportImportService;
 import com.vayurathaEcom.vayuecom.component.imports.GenericImporter;
 import com.vayurathaEcom.vayuecom.component.imports.ImportResult;
+import com.vayurathaEcom.vayuecom.enitity.ReferralCodeEntity;
 import com.vayurathaEcom.vayuecom.enitity.User;
 import com.vayurathaEcom.vayuecom.enums.AuthProvider;
 import com.vayurathaEcom.vayuecom.enums.ExportType;
+import com.vayurathaEcom.vayuecom.repository.ReferralCodeRepository;
 import com.vayurathaEcom.vayuecom.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -21,8 +23,10 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /** Admin-side export and import of mobile app users (the customer accounts). */
 @Slf4j
@@ -35,9 +39,21 @@ public class MobileUserAdminService {
     private static final String MOBILE_PATTERN = "^[6-9]\\d{9}$";
 
     private final UserRepository userRepository;
+    private final ReferralCodeRepository referralCodeRepository;
     private final FileExportImportService fileService;
     private final ReferralCodeService referralCodeService;
     private final PasswordEncoder passwordEncoder;
+
+    /**
+     * User id -> the referral code the customer sees in the app and friends can register with.
+     * User.referralCode is a different, older code that sign-up does not accept, so it is not shown.
+     * Users who never opened "Refer a Friend" have no code and are missing from the map.
+     */
+    @Transactional(readOnly = true)
+    public Map<Long, String> appReferralCodes(List<User> users) {
+        return referralCodeRepository.findByUserIdIn(users.stream().map(User::getId).toList()).stream()
+                .collect(Collectors.toMap(ReferralCodeEntity::getUserId, ReferralCodeEntity::getCode));
+    }
 
     @Transactional(readOnly = true)
     public ByteArrayInputStream exportUsers(ExportType exportType, List<Long> userIds) {
@@ -49,6 +65,7 @@ public class MobileUserAdminService {
                 ? userRepository.findAllById(userIds)
                 : userRepository.findAll();
 
+        Map<Long, String> codes = appReferralCodes(users);
         List<MobileUserExportRow> rows = users.stream()
                 .sorted(Comparator.comparing(User::getId))
                 .map(u -> MobileUserExportRow.builder()
@@ -56,7 +73,7 @@ public class MobileUserAdminService {
                         .name(u.getName())
                         .email(u.getEmail())
                         .mobile(u.getMobile())
-                        .referralCode(u.getReferralCode())
+                        .referralCode(codes.get(u.getId()))
                         .referralCount(userRepository.countByReferredBy_Id(u.getId()))
                         .active(Boolean.TRUE.equals(u.getActive()) ? "Yes" : "No")
                         .createdAt(u.getCreatedAt())

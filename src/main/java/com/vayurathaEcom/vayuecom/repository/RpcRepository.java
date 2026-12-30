@@ -35,6 +35,17 @@ public interface RpcRepository extends JpaRepository<RpcEnroll,Long>, JpaSpecifi
         ORDER BY e.createdAt DESC
     """)
     List<RpcEnroll> findMyPaid(@Param("userId") Long userId, @Param("email") String email, @Param("paid") PaymentStatus paid);
+    List<RpcEnroll> findByUserIdOrderByCreatedAtDesc(Long userId);
+
+    /** Bookings with an RPC certificate, matched to the app account the same way as findMyPaid. */
+    @Query("""
+        SELECT e
+        FROM RpcEnroll e
+        WHERE e.certificateKey IS NOT NULL
+          AND (e.userId = :userId OR (e.userId IS NULL AND LOWER(e.email) = LOWER(:email)))
+        ORDER BY e.certificateAddedAt DESC
+    """)
+    List<RpcEnroll> findCertified(@Param("userId") Long userId, @Param("email") String email);
     List<RpcEnroll> findTop10ByOrderByCreatedAtDesc();
     List<RpcEnroll> findByEnrollmentIdIn(List<String>  enrollmentIds);
     // Used when an admin adds a walk-in student: skip rejected/dropped records

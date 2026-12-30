@@ -55,6 +55,9 @@ customer GET /api/mobile/coupons/home
 customer POST /api/jobs/applications/{applicationId}/test/start
 customer POST /api/jobs/applications/{applicationId}/test/submit
 customer GET /api/auth/me
+customer GET /api/v1/app-promos/trip
+customer POST /api/v1/app-promos/{id}/seen
+customer POST /api/v1/app-promos/{id}/tap
 customer GET /api/business-enquiries/my
 customer GET /api/jobs
 customer GET /api/jobs/categories
@@ -68,6 +71,7 @@ customer GET /api/mobile/tests/default
 customer GET /api/repairs/my
 customer GET /api/v1/app-config
 customer GET /api/v1/courses
+customer GET /api/v1/courses/add-ons
 customer GET /api/v1/courses/categories
 customer GET /api/v1/courses/categories/{categoryId}/courses
 customer GET /api/v1/courses/categories/{id}
@@ -92,6 +96,8 @@ customer GET /api/v1/products/{productId}/reviews
 customer GET /api/v1/products/{productId}/reviews/eligibility
 customer GET /api/v1/reviews/google
 customer GET /api/v1/rpce-enroll/my
+customer GET /api/v1/rpce-enroll/my/documents
+customer GET /api/v1/rpce-enroll/my/documents/{enrollmentId}/{type}
 customer GET /api/v1/rpce-enroll/rptos
 customer GET /api/v1/rpce-enroll/slots
 customer GET /api/v1/search
@@ -261,6 +267,7 @@ staff GET /api/mobile/coupons/validate
 staff GET /api/referrals/me/{userId}
 staff GET /api/repairs/my
 staff GET /api/tasks/my
+staff GET /api/v1/admin/new-work
 staff GET /api/v1/app-config
 staff GET /api/v1/appointments/user/{userId}
 staff GET /api/v1/archive/{leadType}

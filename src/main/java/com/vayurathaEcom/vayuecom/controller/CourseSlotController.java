@@ -26,6 +26,12 @@ public class CourseSlotController {
         return ResponseEntity.status(res.getStatusCode()).body(res);
     }
 
+    @GetMapping("/add-ons")
+    public ResponseEntity<ApiResponseDto<?>> getAddOns(@RequestParam(required = false) Long courseId) {
+        ApiResponseDto<?> res = service.getAddOns(courseId);
+        return ResponseEntity.status(res.getStatusCode()).body(res);
+    }
+
     @PostMapping("/enrollments/{enrollmentId}/slot")
     public ResponseEntity<ApiResponseDto<?>> selectSlot(
             @PathVariable String enrollmentId,
@@ -38,6 +44,8 @@ public class CourseSlotController {
     public ResponseEntity<ApiResponseDto<?>> createPaymentOrder(
             @PathVariable String enrollmentId,
             @RequestParam(required = false) String couponCode,
+            @RequestParam(required = false) Long addOnSlotId,
+            @RequestParam(required = false) Long comboId,
             @RequestBody(required = false) java.util.Map<String, Object> body
     ) {
         String resolvedCoupon = couponCode;
@@ -46,7 +54,7 @@ public class CourseSlotController {
                 && body.get("couponCode") != null) {
             resolvedCoupon = String.valueOf(body.get("couponCode"));
         }
-        ApiResponseDto<?> response = service.createPaymentOrder(enrollmentId, resolvedCoupon);
+        ApiResponseDto<?> response = service.createPaymentOrder(enrollmentId, resolvedCoupon, addOnSlotId, comboId);
         HttpStatus status = HttpStatus.resolve(
                 response.getStatusCode() != null ? response.getStatusCode() : 200
         );

@@ -24,6 +24,7 @@ class PilotAccountDeletionTest extends SecurityTestBase {
     private static final String ME = "/api/v1/pilots/me";
 
     @Autowired PilotRepository pilots;
+    @Autowired com.vayurathaEcom.vayuecom.service.pilot.PilotAccountService accountService;
     @Autowired PilotDocumentRepository documents;
     @Autowired PilotOtpRepository otps;
     @Autowired PilotJobDeclineRepository declines;
@@ -66,6 +67,13 @@ class PilotAccountDeletionTest extends SecurityTestBase {
         ServiceEnrollment done = job(PilotJobStatus.COMPLETED, paid.getId());
 
         assertThat(call(HttpMethod.DELETE, ME, token)).isEqualTo(200);
+        assertThat(call(HttpMethod.GET, ME, token)).as("signed out at once").isEqualTo(401);
+        waited(29);
+        accountService.deleteWaitingAccounts();
+        verify(storage, never()).delete(any(BlobId.class));
+        assertThat(pilots.existsById(pilot.getId())).as("kept for 30 days").isTrue();
+        waited(31);
+        accountService.deleteWaitingAccounts();
 
         verify(storage).delete(BlobId.of("x", "pilots/kyc/a.jpg"));
         assertThat(pilots.existsById(pilot.getId())).isFalse();
@@ -83,6 +91,40 @@ class PilotAccountDeletionTest extends SecurityTestBase {
         assertThat(keptPayout.getDestination()).isNull();
 
         assertThat(call(HttpMethod.GET, ME, token)).as("old sign-in").isEqualTo(401);
+    }
+
+    /** As if the pilot had asked this many days ago. */
+    private void waited(int days) {
+        Pilot p = pilots.findById(pilot.getId()).orElseThrow();
+        p.setDeletionRequestedAt(LocalDateTime.now().minusDays(days));
+        pilots.save(p);
+    }
+
+    @Test
+    void signingInAgainKeepsTheAccount() throws Exception {
+        pilot.setStatus(PilotStatus.APPROVED);
+        pilot.setOnline(true);
+        pilots.save(pilot);
+        assertThat(call(HttpMethod.DELETE, ME, token)).isEqualTo(200);
+        Pilot closed = pilots.findById(pilot.getId()).orElseThrow();
+        assertThat(closed.getStatus()).as("hidden from jobs and customers").isEqualTo(PilotStatus.SUSPENDED);
+        assertThat(closed.getOnline()).isFalse();
+
+        String admin = staffToken("ops", java.util.EnumSet.of(com.vayurathaEcom.vayuecom.enums.Permission.PILOT_READ, com.vayurathaEcom.vayuecom.enums.Permission.PILOT_UPDATE));
+        var approve = mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch("/api/v1/admin/pilots/" + pilot.getId() + "/status")
+                .header("Authorization", "Bearer " + admin).contentType("application/json").content("{\"status\":\"SUSPENDED\"}")).andReturn().getResponse();
+        assertThat(approve.getStatus()).as("staff cannot change it").isEqualTo(409);
+        assertThat(mvc.perform(get("/api/v1/admin/pilots").header("Authorization", "Bearer " + admin)).andReturn().getResponse().getContentAsString()).contains("\"deletesAt\":\"20");
+
+        otps.save(PilotOtp.builder().mobile(pilot.getMobile()).purpose(PilotOtpPurpose.LOGIN).otpHash(encoder.encode("123456")).expiresAt(LocalDateTime.now().plusMinutes(5)).build());
+        String body = "{\"mobile\":\"" + pilot.getMobile() + "\",\"purpose\":\"LOGIN\",\"otp\":\"123456\"}";
+        String signedIn = mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/v1/pilot-auth/verify-otp")
+                .contentType("application/json").content(body)).andReturn().getResponse().getContentAsString();
+        assertThat(signedIn).contains("\"restored\":true");
+        assertThat(pilots.findById(pilot.getId()).orElseThrow().getStatus()).isEqualTo(PilotStatus.APPROVED);
+        assertThat(call(HttpMethod.GET, ME, token)).isEqualTo(200);
+        accountService.deleteWaitingAccounts();
+        assertThat(pilots.existsById(pilot.getId())).isTrue();
     }
 
     @Test
@@ -106,9 +148,14 @@ class PilotAccountDeletionTest extends SecurityTestBase {
     void nothingIsDeletedWhenAFileCannotBeRemoved() throws Exception {
         documents.save(PilotDocument.builder().pilotId(pilot.getId()).type(PilotDocumentType.AADHAAR_FRONT).storageKey("k").build());
         when(storage.delete(any(BlobId.class))).thenThrow(new RuntimeException("down"));
-        assertThat(call(HttpMethod.DELETE, ME, token)).isEqualTo(502);
+        assertThat(call(HttpMethod.DELETE, ME, token)).isEqualTo(200);
+        waited(31);
+        accountService.deleteWaitingAccounts();
         assertThat(pilots.existsById(pilot.getId())).isTrue();
-        assertThat(documents.findByPilotId(pilot.getId())).hasSize(1);
+        assertThat(documents.findByPilotId(pilot.getId())).as("tried again later").hasSize(1);
+        reset(storage);
+        accountService.deleteWaitingAccounts();
+        assertThat(pilots.existsById(pilot.getId())).isFalse();
     }
 
     @Test

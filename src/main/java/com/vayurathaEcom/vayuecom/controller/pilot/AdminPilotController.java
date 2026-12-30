@@ -28,12 +28,19 @@ public class AdminPilotController {
     private final com.vayurathaEcom.vayuecom.service.pilot.PilotAppErrorService appErrorService;
     private final com.vayurathaEcom.vayuecom.service.pilot.JobWorkService workService;
     private final com.vayurathaEcom.vayuecom.service.pilot.PilotAssignService assignService;
+    private final com.vayurathaEcom.vayuecom.service.pilot.LiveMapService liveMapService;
 
     @GetMapping("/pilots")
     public ResponseEntity<ApiResponseDto<List<PilotProfileDto>>> list(
             @RequestParam(required = false) PilotStatus status,
             @RequestParam(required = false) Long serviceId) {
         return ok("Pilots", pilotService.adminList(status, serviceId));
+    }
+
+    /** Pilots who are online or have a job, today's jobs and late jobs. */
+    @GetMapping("/pilots/live")
+    public ResponseEntity<ApiResponseDto<com.vayurathaEcom.vayuecom.service.pilot.LiveMapService.LiveMap>> live() {
+        return ok("Live map", liveMapService.load());
     }
 
     /** Pilot, times and before/after photos of one service booking. */

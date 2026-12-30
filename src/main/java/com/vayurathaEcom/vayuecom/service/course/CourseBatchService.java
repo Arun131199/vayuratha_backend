@@ -2,8 +2,10 @@ package com.vayurathaEcom.vayuecom.service.course;
 
 import com.vayurathaEcom.vayuecom.DTO.request.CourseBatchRequests;
 import com.vayurathaEcom.vayuecom.DTO.response.ApiResponseDto;
+import com.vayurathaEcom.vayuecom.enitity.course.CourseEnrollment;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 public interface CourseBatchService {
@@ -26,5 +28,15 @@ public interface CourseBatchService {
     @Transactional
     ApiResponseDto<?> createPaymentOrder(String enrollmentId);
 
-    ApiResponseDto<?> createPaymentOrder(String enrollmentId, String couponCode);
+    ApiResponseDto<?> createPaymentOrder(String enrollmentId, String couponCode, Long addOnSlotId, Long comboId);
+
+    /** Courses with open batches that the customer does not have yet. courseId: the course being booked, if it is one. */
+    ApiResponseDto<?> getAddOns(Long courseId);
+
+    /** Holds a seat of the add-on course and gives back the seat of an add-on picked earlier. Null when no slot is given.
+     *  comboId: the booked course and this one are sold together for the combo price. */
+    CourseAddOn holdAddOn(String bookingId, Long bookedCourseId, BigDecimal bookedPrice, Long slotId, Long comboId, String name, String email, String mobile);
+
+    /** The order is paid: the add-on course is the customer's now. Returns the enrollment, or null when there is none. */
+    CourseEnrollment confirmAddOn(String enrollmentId, BigDecimal amount, String orderId, String paymentId, String signature);
 }

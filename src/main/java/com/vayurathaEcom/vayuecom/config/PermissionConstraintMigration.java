@@ -7,7 +7,9 @@ import org.springframework.boot.ApplicationRunner;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Hibernate may have created a check constraint that lists the permission names that existed then.
@@ -21,6 +23,25 @@ public class PermissionConstraintMigration implements ApplicationRunner {
 
     private static final String SCHEMA = "ecom";
     private static final List<String> TABLES = List.of("role_permissions", "company_user_permissions");
+
+    /**
+     * Pages that got their own permission later, and the permission that opened them before. Whoever has the old one gets
+     * the new one, only while nobody has the new one yet, so a tick that an admin removes later stays removed.
+     */
+    private static final Map<String, String> SPLIT = new LinkedHashMap<>();
+    static {
+        SPLIT.put("PILOT_READ", "SERVICE_ENROLLMENT_READ");
+        SPLIT.put("PILOT_UPDATE", "SERVICE_ENROLLMENT_UPDATE");
+        SPLIT.put("LIVE_MAP_VIEW", "SERVICE_ENROLLMENT_READ");
+        SPLIT.put("ACTIVITY_LOG_VIEW", "COMPANY_USER_READ");
+        SPLIT.put("CALENDAR_READ", "ORDER_READ");
+        // Shows all the money, so at first only for those who can edit roles
+        SPLIT.put("SALES_REPORT_VIEW", "ROLE_UPDATE");
+        for (String meta : List.of("META_LEAD_READ", "META_LEAD_UPDATE", "META_LEAD_DELETE", "META_LEAD_EXPORT", "META_CONFIG_READ", "META_CONFIG_UPDATE")) {
+            SPLIT.put(meta, "ROLE_UPDATE");
+        }
+        for (String ad : List.of("AD_READ", "AD_WRITE", "AD_UPDATE", "AD_DELETE", "ADS_REPORT_VIEW")) SPLIT.put(ad, "ROLE_UPDATE");
+    }
 
     private final JdbcTemplate jdbcTemplate;
 
@@ -44,6 +65,22 @@ public class PermissionConstraintMigration implements ApplicationRunner {
             } catch (Exception e) {
                 log.warn("Could not check permission constraints on {}.{}: {}", SCHEMA, table, e.getMessage());
             }
+        }
+        SPLIT.forEach(this::copyPermission);
+    }
+
+    private void copyPermission(String added, String old) {
+        try {
+            Integer used = jdbcTemplate.queryForObject("select (select count(*) from ecom.role_permissions where permission = ?)"
+                    + " + (select count(*) from ecom.company_user_permissions where permission = ?)", Integer.class, added, added);
+            if (used == null || used > 0) return;
+            int roles = jdbcTemplate.update("insert into ecom.role_permissions (role_id, permission)"
+                    + " select distinct role_id, ? from ecom.role_permissions where permission = ?", added, old);
+            int staff = jdbcTemplate.update("insert into ecom.company_user_permissions (company_user_id, permission)"
+                    + " select distinct company_user_id, ? from ecom.company_user_permissions where permission = ?", added, old);
+            log.info("New permission {} given to {} role(s) and {} staff who had {}", added, roles, staff, old);
+        } catch (Exception e) {
+            log.warn("Could not give the new permission {}: {}", added, e.getMessage());
         }
     }
 }

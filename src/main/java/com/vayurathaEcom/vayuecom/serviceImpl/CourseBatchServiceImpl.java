@@ -4,11 +4,14 @@ import com.razorpay.Order;
 import com.razorpay.RazorpayClient;
 import com.razorpay.Utils;
 import com.vayurathaEcom.vayuecom.DTO.request.CourseBatchRequests;
+import com.vayurathaEcom.vayuecom.DTO.request.CourseEnrollmentRequestDTO;
 import com.vayurathaEcom.vayuecom.DTO.response.ApiResponseDto;
 import com.vayurathaEcom.vayuecom.DTO.response.CourseBatchResponses;
+import com.vayurathaEcom.vayuecom.DTO.response.CourseEnrollmentResponse;
 import com.vayurathaEcom.vayuecom.enitity.CourseBatchSlot;
 import com.vayurathaEcom.vayuecom.enitity.course.CourseEnrollment;
 import com.vayurathaEcom.vayuecom.enitity.course.CoursesEntity;
+import com.vayurathaEcom.vayuecom.enums.CourseStatus;
 import com.vayurathaEcom.vayuecom.enums.EnrollmentStatus;
 import com.vayurathaEcom.vayuecom.enums.PaymentStatus;
 import com.vayurathaEcom.vayuecom.enums.SlotStatus;
@@ -16,6 +19,7 @@ import com.vayurathaEcom.vayuecom.repository.course.CourseBatchSlotRepository;
 import com.vayurathaEcom.vayuecom.repository.course.CourseEnrollmentRepository;
 import com.vayurathaEcom.vayuecom.repository.course.CoursesRepository;
 import com.vayurathaEcom.vayuecom.repository.UserRepository;
+import com.vayurathaEcom.vayuecom.service.course.CourseAddOn;
 import com.vayurathaEcom.vayuecom.service.course.CourseBatchService;
 import com.vayurathaEcom.vayuecom.service.course.CourseService;
 import com.vayurathaEcom.vayuecom.service.EmailService;
@@ -26,10 +30,12 @@ import lombok.extern.slf4j.Slf4j;
 import org.json.JSONObject;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -43,10 +49,12 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -56,6 +64,7 @@ public class CourseBatchServiceImpl implements CourseBatchService {
     private static final ZoneId IST = ZoneId.of("Asia/Kolkata");
     private static final long MAX_GENERATE_DAYS = 366;
     private static final int SEARCH_LIMIT = 20;
+    private static final String COMBO_BATCH = "A combo uses the batches of its two courses. Add the batches there";
     private static final String ADMIN_AUTHORITY = "PERMISSION_COURSE_ENROLLMENT_UPDATE";
     private static final List<EnrollmentStatus> CLOSED_STATUSES =
             List.of(EnrollmentStatus.REJECTED, EnrollmentStatus.DROPPED);
@@ -71,6 +80,7 @@ public class CourseBatchServiceImpl implements CourseBatchService {
     private final RazorpayClient razorpayClient;
     private final EmailService emailService;
     private final CourseService courseService;
+    private final com.vayurathaEcom.vayuecom.security.AccessGuard accessGuard;
     private final ScoreCouponServiceImpl scoreCouponService;
     private final com.vayurathaEcom.vayuecom.service.coupon.PromoCouponService promoCoupons;
 
@@ -125,6 +135,9 @@ public class CourseBatchServiceImpl implements CourseBatchService {
         CoursesEntity course = courseRepository.findById(request.getCourseId()).orElse(null);
         if (course == null) {
             return error(404, "Course not found");
+        }
+        if (course.combo()) {
+            return error(400, COMBO_BATCH);
         }
 
         LocalDate today = today();
@@ -232,6 +245,9 @@ public class CourseBatchServiceImpl implements CourseBatchService {
         CoursesEntity course = courseRepository.findById(request.getCourseId()).orElse(null);
         if (course == null) {
             return error(404, "Course not found");
+        }
+        if (course.combo()) {
+            return error(400, COMBO_BATCH);
         }
         LocalDate date = request.getStartDate();
         if (date.isBefore(today())) {
@@ -490,16 +506,124 @@ public class CourseBatchServiceImpl implements CourseBatchService {
     @Transactional
     @Override
     public ApiResponseDto<?> createPaymentOrder(String enrollmentId) {
-        return createOrderInternal(enrollmentId, null);
+        return createOrderInternal(enrollmentId, null, null, null);
     }
 
     @Override
     @Transactional
-    public ApiResponseDto<?> createPaymentOrder(String enrollmentId, String couponCode) {
-        return createOrderInternal(enrollmentId, couponCode);
+    public ApiResponseDto<?> createPaymentOrder(String enrollmentId, String couponCode, Long addOnSlotId, Long comboId) {
+        return createOrderInternal(enrollmentId, couponCode, addOnSlotId, comboId);
     }
 
-    private ApiResponseDto<?> createOrderInternal(String enrollmentId, String couponCode) {
+    @Override
+    @Transactional(readOnly = true)
+    public ApiResponseDto<?> getAddOns(Long courseId) {
+        Set<Long> have = enrollRepository.findByUserId(accessGuard.requireMobileUserId()).stream()
+                .filter(e -> e.getPaymentStatus() == PaymentStatus.SUCCESS || isClosed(e.getStatus()))
+                .map(e -> e.getCourse().getId()).collect(Collectors.toSet());
+        Map<Long, List<CourseBatchSlot>> open = slotRepository
+                .findByStartDateGreaterThanEqualAndStatusOrderByStartDateAsc(today(), SlotStatus.AVAILABLE).stream()
+                .filter(s -> !s.getCourse().getId().equals(courseId) && !have.contains(s.getCourse().getId()) && canBeAddOn(s.getCourse()))
+                .collect(Collectors.groupingBy(s -> s.getCourse().getId(), LinkedHashMap::new, Collectors.toList()));
+        Map<Long, String> names = namesFor(open.values().stream().flatMap(List::stream).toList());
+        return success(200, "Courses you can add", open.values().stream().map(slots -> {
+            CoursesEntity c = slots.getFirst().getCourse();
+            return new CourseBatchResponses.AddOnCourse(c.getId(), c.getCourseName(), c.getCourseImage(), c.getCoursePrice(), c.getCourseDuration(),
+                    slots.stream().map(s -> toResponse(s, today(), names.get(s.getId()))).toList());
+        }).toList());
+    }
+
+    /** RPC has its own booking with documents and an RPTO, so it is never an add-on. */
+    private static boolean canBeAddOn(CoursesEntity c) {
+        return c.getCourseStatus() == CourseStatus.ACTIVE && c.getCoursePrice() != null && c.getCoursePrice().signum() > 0
+                && !c.rpc() && !c.combo();
+    }
+
+    @Override
+    @Transactional
+    public CourseAddOn holdAddOn(String bookingId, Long bookedCourseId, BigDecimal bookedPrice, Long slotId, Long comboId, String name, String email, String mobile) {
+        CourseBatchSlot slot = slotId == null ? null : slotRepository.findById(slotId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "The add-on course batch was not found. Please choose again"));
+        for (CourseEnrollment old : enrollRepository.findByBundleWith(bookingId)) {
+            if (old.unpaidAddOn() && old.getSlotReservedAt() != null
+                    && (slot == null || !slot.getCourse().getId().equals(old.getCourse().getId()))) {
+                releaseSeat(old);
+                enrollRepository.save(old);
+            }
+        }
+        if (slot == null) {
+            if (comboId != null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Please choose a batch for both courses");
+            return null;
+        }
+
+        Long userId = accessGuard.requireMobileUserId();
+        CoursesEntity course = slot.getCourse();
+        if (course.getId().equals(bookedCourseId) || !canBeAddOn(course)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "This course can't be added to this booking");
+        }
+        CoursesEntity combo = comboId == null ? null : comboOf(comboId, bookedCourseId, course.getId());
+        CourseEnrollmentResponse started = (CourseEnrollmentResponse) required(courseService.enroll(CourseEnrollmentRequestDTO.builder()
+                .userId(userId).courseId(course.getId()).fullName(name).email(email).mobile(mobile).build()), course);
+        required(reserveSlot(started.getEnrollmentId(), slotId), course);
+        CourseEnrollment addOn = enrollRepository.findByEnrollmentId(started.getEnrollmentId()).orElseThrow();
+        addOn.setBundleWith(bookingId);
+        addOn.setComboName(combo == null ? null : combo.getCourseName());
+        enrollRepository.save(addOn);
+        if (combo == null) return new CourseAddOn(addOn.getEnrollmentId(), course.getCoursePrice(), bookedPrice);
+        // The combo price is shared between the two courses by their normal prices
+        BigDecimal share = combo.getCoursePrice().multiply(course.getCoursePrice())
+                .divide(course.getCoursePrice().add(bookedPrice), 0, RoundingMode.HALF_UP);
+        return new CourseAddOn(addOn.getEnrollmentId(), share, combo.getCoursePrice().subtract(share));
+    }
+
+    /** The combo, when it is on sale and made of exactly these two courses. bookedCourseId is null for an RPC booking. */
+    private CoursesEntity comboOf(Long comboId, Long bookedCourseId, Long addOnCourseId) {
+        CoursesEntity combo = courseRepository.findById(comboId)
+                .filter(c -> c.combo() && c.getCourseStatus() == CourseStatus.ACTIVE && c.getCoursePrice().signum() > 0).orElse(null);
+        Long other = combo == null ? null : addOnCourseId.equals(combo.getComboSecondId()) ? combo.getComboFirstId()
+                : addOnCourseId.equals(combo.getComboFirstId()) ? combo.getComboSecondId() : null;
+        boolean matches = other != null && (bookedCourseId != null ? other.equals(bookedCourseId)
+                : courseRepository.findById(other).filter(CoursesEntity::rpc).isPresent());
+        if (!matches) throw new ResponseStatusException(HttpStatus.CONFLICT, "This combo is not available now. Please go back and open it again");
+        return combo;
+    }
+
+    /** Thrown, not returned: the whole order is undone when the add-on can't be booked. */
+    private static Object required(ApiResponseDto<?> r, CoursesEntity addOn) {
+        if (!r.isSuccess()) throw new ResponseStatusException(HttpStatus.valueOf(r.getStatusCode()), addOn.getCourseName() + ": " + r.getMessage());
+        return r.getData();
+    }
+
+    @Override
+    @Transactional
+    public CourseEnrollment confirmAddOn(String enrollmentId, BigDecimal amount, String orderId, String paymentId, String signature) {
+        CourseEnrollment addOn = enrollmentId == null ? null : enrollRepository.findByEnrollmentIdForUpdate(enrollmentId).orElse(null);
+        if (addOn == null) return null;
+        if (addOn.getPaymentStatus() == PaymentStatus.SUCCESS) {
+            log.warn("Add-on course {} was already paid; order {} paid for it again", enrollmentId, orderId);
+            return addOn;
+        }
+        addOn.setOrderAmount(amount);
+        confirmPaid(addOn, orderId, paymentId, signature);
+        return addOn;
+    }
+
+    private void confirmPaid(CourseEnrollment enrollment, String orderId, String paymentId, String signature) {
+        enrollment.setPaymentId(paymentId);
+        enrollment.setPaymentReference(orderId);
+        enrollment.setRazorpaySignature(signature);
+        enrollment.setAmountPaid(enrollment.getOrderAmount());
+        enrollment.setPaymentStatus(PaymentStatus.SUCCESS);
+        enrollment.setSlotReservedAt(null);
+        enrollment.setStatus(enrollment.getBatchSlot() != null ? EnrollmentStatus.ENROLLED : EnrollmentStatus.PAYMENT_APPROVED);
+        enrollRepository.save(enrollment);
+        courseRepository.incrementEnrolledCount(enrollment.getCourse().getId());
+        if (enrollment.getBatchSlot() != null) {
+            onEnrollmentConfirmed(enrollment);
+        }
+    }
+
+    private ApiResponseDto<?> createOrderInternal(String enrollmentId, String couponCode, Long addOnSlotId, Long comboId) {
         CourseEnrollment enrollment = enrollRepository.findByEnrollmentIdForUpdate(enrollmentId).orElse(null);
         if (enrollment == null) {
             return error(404, "Course enrollment not found");
@@ -527,6 +651,9 @@ public class CourseBatchServiceImpl implements CourseBatchService {
             return error(500, "Payment configuration error");
         }
 
+        CourseAddOn addOn = holdAddOn(enrollmentId, enrollment.getCourse().getId(), price, addOnSlotId, comboId,
+                enrollment.getFullName(), enrollment.getEmail(), enrollment.getMobile());
+        if (addOn != null) price = addOn.basePrice().add(addOn.price());
         BigDecimal payablePrice = price;
         String normalizedCoupon = (couponCode != null && !couponCode.isBlank())
                 ? couponCode.trim()
@@ -571,6 +698,15 @@ public class CourseBatchServiceImpl implements CourseBatchService {
             String orderId = order.get("id");
 
             enrollment.setRazorpayOrderId(orderId);
+            BigDecimal addOnAmount = addOn == null ? BigDecimal.ZERO : addOn.afterDiscount(price.subtract(payablePrice), price);
+            enrollment.setAddOnEnrollmentId(addOn == null ? null : addOn.enrollmentId());
+            enrollment.setOrderAmount(payablePrice.subtract(addOnAmount));
+            if (addOn != null) {
+                enrollRepository.findByEnrollmentId(addOn.enrollmentId()).ifPresent(e -> {
+                    e.setOrderAmount(addOnAmount);
+                    enrollRepository.save(e);
+                });
+            }
             if (promo != null) {
                 promoCoupons.reserve(promo, enrollment.getUserId(), enrollmentId, orderId);
             }
@@ -654,23 +790,13 @@ public class CourseBatchServiceImpl implements CourseBatchService {
             }
         }
 
-        enrollment.setPaymentId(request.getRazorpayPaymentId());
-        enrollment.setPaymentReference(request.getRazorpayOrderId());
-        enrollment.setRazorpaySignature(request.getRazorpaySignature());
-        enrollment.setPaymentStatus(PaymentStatus.SUCCESS);
-
-        boolean slotConfirmed = enrollment.getBatchSlot() != null;
-        enrollment.setSlotReservedAt(null);
-        enrollment.setStatus(slotConfirmed
-                ? EnrollmentStatus.ENROLLED
-                : EnrollmentStatus.PAYMENT_APPROVED);
-        enrollRepository.save(enrollment);
-
-        courseRepository.incrementEnrolledCount(enrollment.getCourse().getId());
-
-        if (slotConfirmed) {
-            onEnrollmentConfirmed(enrollment);
+        confirmPaid(enrollment, request.getRazorpayOrderId(), request.getRazorpayPaymentId(), request.getRazorpaySignature());
+        if (enrollment.getAddOnEnrollmentId() != null) {
+            confirmAddOn(enrollment.getAddOnEnrollmentId(),
+                    enrollRepository.findByEnrollmentId(enrollment.getAddOnEnrollmentId()).map(CourseEnrollment::getOrderAmount).orElse(null),
+                    request.getRazorpayOrderId(), request.getRazorpayPaymentId(), request.getRazorpaySignature());
         }
+        boolean slotConfirmed = enrollment.getBatchSlot() != null;
 
         return success(
                 200,
@@ -907,6 +1033,8 @@ public class CourseBatchServiceImpl implements CourseBatchService {
         return CourseBatchResponses.PaymentVerified.builder()
                 .enrollmentId(enrollment.getEnrollmentId())
                 .slotConfirmed(enrollment.getBatchSlot() != null)
+                .addOnSlotConfirmed(enrollment.getAddOnEnrollmentId() == null ? null
+                        : enrollRepository.findByEnrollmentId(enrollment.getAddOnEnrollmentId()).map(e -> e.getBatchSlot() != null).orElse(null))
                 .enrollmentStatus(enrollment.getStatus() != null ? enrollment.getStatus().name() : null)
                 .build();
     }

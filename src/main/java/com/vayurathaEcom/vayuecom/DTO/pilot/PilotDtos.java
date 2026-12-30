@@ -50,7 +50,9 @@ public final class PilotDtos {
             LocalDateTime trainingStartsAt,
             java.math.BigDecimal trainingAmountPaid,
             Integer assessmentScore,
-            int documentsUploaded
+            int documentsUploaded,
+            /* when the account will be deleted, null when the pilot did not ask for it */
+            LocalDateTime deletesAt
     ) {}
 
     public record PilotCardDto(

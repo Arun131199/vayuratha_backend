@@ -60,6 +60,7 @@ public class EventServiceImpl implements EventService {
                 "eventsTabEnabled", Boolean.TRUE.equals(cfg.getEventTabEnabled()),
                 "minCustomerBuild", cfg.getMinCustomerBuild() == null ? 0 : cfg.getMinCustomerBuild(),
                 "minPilotBuild", cfg.getMinPilotBuild() == null ? 0 : cfg.getMinPilotBuild(),
+                "companyAddress", cfg.getCompanyAddress() == null ? AppConfig.DEFAULT_ADDRESS : cfg.getCompanyAddress(),
                 "activeEventsCount", listPublishedEvents().size());
     }
 

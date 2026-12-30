@@ -704,6 +704,7 @@ public class ProductServiceImpl implements ProductService {
             throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,
                     "The refund for this order has started, so it can't be opened again");
         }
+        com.vayurathaEcom.vayuecom.util.StatusRules.check(com.vayurathaEcom.vayuecom.util.StatusRules.ORDER, old, request.getOrderStatus());
         order.setOrderStatus(request.getOrderStatus());
         orderRepo.save(order);
 

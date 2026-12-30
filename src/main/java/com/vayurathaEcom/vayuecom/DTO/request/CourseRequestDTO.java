@@ -47,6 +47,12 @@ public class CourseRequestDTO {
     @NotEmpty(message = "Learn content required")
     private List<String> courseLearnContent;
 
+    /** Two courses: this is a combo of them. Empty: a normal course. */
+    private List<Long> comboCourseIds;
+
+    /** Left out by an older dashboard: kept as it was. Empty: removed. */
+    private String tag;
+    private String candidatesText;
     private String instructor;
     private Integer maxStudents;
     private Long categoryId;

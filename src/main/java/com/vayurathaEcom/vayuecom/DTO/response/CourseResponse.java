@@ -16,6 +16,12 @@ import java.util.List;
 @AllArgsConstructor
 @NoArgsConstructor
 public class CourseResponse {
+    /** available: both courses are open. separately: their prices added up. */
+    public record Combo(boolean available, BigDecimal separately, List<ComboCourse> courses) {}
+
+    /** owned: this customer already bought it. */
+    public record ComboCourse(Long id, String courseName, String courseImage, BigDecimal price, String duration, boolean rpc, boolean owned) {}
+
     private Long id;
     private String courseId;
     private String courseName;
@@ -31,6 +37,10 @@ public class CourseResponse {
     private List<String> courseHighlights;
     private List<String> courseLearnContent;
     private List<String> courseMedia;
+    /** Null for a normal course. */
+    private Combo combo;
+    private String tag;
+    private String candidatesText;
     private String instructor;
     private Integer maxStudents;
     private Integer enrolledCount;

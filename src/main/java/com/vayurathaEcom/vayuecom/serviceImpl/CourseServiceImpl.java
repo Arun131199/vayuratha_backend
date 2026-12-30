@@ -55,6 +55,7 @@ public class CourseServiceImpl implements CourseService {
     private final com.vayurathaEcom.vayuecom.service.ExpoPushService expoPushService;
     private final CourseCategoryRepository categoryRepo;
     private final CourseBatchSlotRepository batchSlotRepo;
+    private final com.vayurathaEcom.vayuecom.service.RpcFileService rpcFiles;
 
     private static final String DEFAULT_PLACEHOLDER_IMAGE = "https://via.placeholder.com/400x300.png?text=No+Image";
     private static final String FOLDER = "courses";
@@ -81,9 +82,13 @@ public class CourseServiceImpl implements CourseService {
         CourseCategory category = resolveCourseCategory(dto.getCategoryId(), dto.getCourseCategory());
         String resolvedCategoryName = category != null ? category.getName() : dto.getCourseCategory();
 
+        List<CoursesEntity> combo = comboCourses(dto.getComboCourseIds(), null);
+
         String imageUrl = null;
         if (courseImage != null && !courseImage.isEmpty()) {
             imageUrl = cloudinaryService.uploadFile(courseImage, FOLDER);
+        } else if (combo != null) {
+            imageUrl = combo.getFirst().getCourseImage();
         }
 
         List<String> mediaUrls = (media != null && !media.isEmpty())
@@ -111,6 +116,10 @@ public class CourseServiceImpl implements CourseService {
                 .courseHighlights(dto.getCourseHighlights())
                 .courseLearnContent(dto.getCourseLearnContent())
                 .courseMedia(mediaUrls)
+                .comboFirstId(combo == null ? null : combo.get(0).getId())
+                .comboSecondId(combo == null ? null : combo.get(1).getId())
+                .tag(label(dto.getTag(), null))
+                .candidatesText(label(dto.getCandidatesText(), null))
                 .instructor(dto.getInstructor())
                 .maxStudents(dto.getMaxStudents() != null ? dto.getMaxStudents() : 30)
                 .courseStatus(CourseStatus.ACTIVE)
@@ -143,8 +152,16 @@ public class CourseServiceImpl implements CourseService {
             return error(404, "Course category not found");
         }
 
+        // Left out: stays what it was. A course never turns into a combo, or back
+        if (course.combo() && dto.getComboCourseIds() != null) {
+            List<CoursesEntity> combo = comboCourses(dto.getComboCourseIds(), course.getId());
+            if (combo == null) return error(400, "Choose two courses for the combo");
+            course.setComboFirstId(combo.get(0).getId());
+            course.setComboSecondId(combo.get(1).getId());
+        }
+
         if (newImage != null && !newImage.isEmpty()) {
-            if (course.getCourseImage() != null) {
+            if (ownImage(course)) {
                 cloudinaryService.deleteFile(cloudinaryServiceImpl.extractPublicId(course.getCourseImage()));
             }
             course.setCourseImage(cloudinaryService.uploadFile(newImage, FOLDER));
@@ -174,6 +191,8 @@ public class CourseServiceImpl implements CourseService {
         setCourseSchedules(course, dto.getCourseSchedule());
         course.setCourseHighlights(dto.getCourseHighlights());
         course.setCourseLearnContent(dto.getCourseLearnContent());
+        course.setTag(label(dto.getTag(), course.getTag()));
+        course.setCandidatesText(label(dto.getCandidatesText(), course.getCandidatesText()));
         course.setInstructor(dto.getInstructor());
         if (dto.getMaxStudents() != null) {
             course.setMaxStudents(dto.getMaxStudents());
@@ -194,7 +213,12 @@ public class CourseServiceImpl implements CourseService {
             return error(404, "Course not found");
         }
 
-        if (course.getCourseImage() != null) {
+        List<CoursesEntity> usedIn = courseRepo.findByComboFirstIdOrComboSecondId(id, id);
+        if (!usedIn.isEmpty()) {
+            return error(409, "This course is in the combo '" + usedIn.getFirst().getCourseName() + "'. Delete the combo first");
+        }
+
+        if (ownImage(course)) {
             cloudinaryService.deleteFile(
                     cloudinaryServiceImpl.extractPublicId(course.getCourseImage()));
         }
@@ -216,9 +240,9 @@ public class CourseServiceImpl implements CourseService {
     }
 
     @Override
-    public ApiResponseDto<?> getAllCourses(Long userId) {
+    public ApiResponseDto<?> getAllCourses(Long userId, boolean combos) {
         List<CoursesEntity> courses = courseRepo.findAll().stream()
-                .filter(c -> c.getCourseStatus() == CourseStatus.ACTIVE)
+                .filter(c -> c.getCourseStatus() == CourseStatus.ACTIVE && (combos || !c.combo()))
                 .sorted(Comparator.comparing(
                                 CoursesEntity::getDisplayOrder,
                                 Comparator.nullsLast(Comparator.naturalOrder())
@@ -257,6 +281,9 @@ public class CourseServiceImpl implements CourseService {
         if (course.getCourseStatus() != CourseStatus.ACTIVE) {
             return error(400, "This course is not open for enrollment");
         }
+        if (course.combo()) {
+            return error(400, "Please update the app to book this combo");
+        }
 
         Long callerId = resolveCallerUserId();
         if (callerId != null) {
@@ -283,6 +310,7 @@ public class CourseServiceImpl implements CourseService {
             existing.setFullName(dto.getFullName());
             existing.setEmail(dto.getEmail());
             existing.setMobile(dto.getMobile());
+            existing.setBundleWith(null); // chosen on its own now; an add-on sets it again
             enrollRepo.save(existing);
             return success(200,
                     "Enrollment already started. Select a batch to continue.",
@@ -315,6 +343,47 @@ public class CourseServiceImpl implements CourseService {
         return success(201,
                 "Enrollment created for '" + course.getCourseName() + "'. Select a batch to continue.",
                 toEnrollmentResponse(enrollment));
+    }
+
+    /** The two courses of a combo, or null when no combo is asked for. */
+    private List<CoursesEntity> comboCourses(List<Long> ids, Long comboId) {
+        if (ids == null || ids.isEmpty()) return null;
+        List<CoursesEntity> found = ids.stream().distinct().filter(id -> id != null && !id.equals(comboId))
+                .map(id -> courseRepo.findById(id).orElse(null)).filter(Objects::nonNull).toList();
+        String problem = ids.size() != 2 || found.size() != 2 ? "Choose two different courses for the combo"
+                : found.stream().anyMatch(CoursesEntity::combo) ? "A combo can't be part of another combo"
+                : found.stream().allMatch(CoursesEntity::rpc) ? "A combo can have only one RPC course"
+                : found.stream().anyMatch(c -> c.getCoursePrice().signum() <= 0) ? "Both courses need a price" : null;
+        if (problem != null) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST, problem);
+        }
+        return found;
+    }
+
+    /** A combo starts with the picture of its first course: that file must stay while another course shows it. */
+    private boolean ownImage(CoursesEntity course) {
+        return course.getCourseImage() != null && courseRepo.countByCourseImage(course.getCourseImage()) <= 1;
+    }
+
+    private CourseResponse.Combo comboView(CoursesEntity c, Long userId) {
+        if (!c.combo()) return null;
+        List<CoursesEntity> two = java.util.stream.Stream.of(c.getComboFirstId(), c.getComboSecondId())
+                .map(id -> courseRepo.findById(id).orElse(null)).filter(Objects::nonNull).toList();
+        return new CourseResponse.Combo(two.size() == 2 && two.stream().allMatch(x -> x.getCourseStatus() == CourseStatus.ACTIVE),
+                two.stream().map(CoursesEntity::getCoursePrice).reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add),
+                two.stream().map(x -> new CourseResponse.ComboCourse(x.getId(), x.getCourseName(), x.getCourseImage(), x.getCoursePrice(),
+                        x.getCourseDuration(), x.rpc(), userId != null && enrollRepo.findByUserIdAndCourseId(userId, x.getId())
+                        .filter(e -> e.getPaymentStatus() == com.vayurathaEcom.vayuecom.enums.PaymentStatus.SUCCESS).isPresent())).toList());
+    }
+
+    private static String label(String value, String current) {
+        if (value == null) return current;
+        String v = value.trim();
+        if (v.length() > 30) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,
+                    "Course tag and candidates text can have 30 letters at most");
+        }
+        return v.isEmpty() ? null : v;
     }
 
     private Long resolveCallerUserId() {
@@ -374,7 +443,7 @@ public class CourseServiceImpl implements CourseService {
 
     @Override
     public ApiResponseDto<?> getUserEnrollments(Long userId) {
-        List<CourseEnrollment> list = enrollRepo.findByUserId(userId);
+        List<CourseEnrollment> list = enrollRepo.findByUserId(userId).stream().filter(e -> !e.unpaidAddOn()).toList();
 
         if (list.isEmpty()) {
             return success(200, "No enrollments found", List.of());
@@ -414,14 +483,18 @@ public class CourseServiceImpl implements CourseService {
 
     @Override
     public ApiResponseDto<?> getUserCertificates(Long userId) {
-        List<CourseEnrollment> completed = enrollRepo.findByUserIdAndCertificateUrlIsNotNull(userId);
-
-        if (completed.isEmpty()) {
+        List<CertificateResponse> certs = certificates(userId);
+        if (certs.isEmpty()) {
             return success(200, "No certificates yet", List.of());
         }
+        return success(200, "Certificates: " + certs.size(), certs);
+    }
 
-        List<CertificateResponse> certs = completed.stream()
-                .map(e -> CertificateResponse.builder()
+    /** RPC certificates staff added, then the course certificates. */
+    private List<CertificateResponse> certificates(Long userId) {
+        return java.util.stream.Stream.concat(
+                rpcFiles.certificatesOf(userId).stream(),
+                enrollRepo.findByUserIdAndCertificateUrlIsNotNull(userId).stream().map(e -> CertificateResponse.builder()
                         .enrollmentId(e.getEnrollmentId())
                         .studentName(e.getFullName())
                         .courseName(e.getCourse().getCourseName())
@@ -429,15 +502,12 @@ public class CourseServiceImpl implements CourseService {
                         .certificateUrl(e.getCertificateUrl())
                         .completedAt(e.getCompletedAt())
                         .issuedAt(e.getCertificateIssuedAt())
-                        .build())
-                .toList();
-
-        return success(200, "Certificates: " + certs.size(), certs);
+                        .build())).toList();
     }
 
     @Override
     public ApiResponseDto<?> getUserCourseSummary(Long userId) {
-        List<CourseEnrollment> enrollments = enrollRepo.findByUserId(userId);
+        List<CourseEnrollment> enrollments = enrollRepo.findByUserId(userId).stream().filter(e -> !e.unpaidAddOn()).toList();
         List<CourseEnrollment> certs = enrollRepo.findByUserIdAndCertificateUrlIsNotNull(userId);
         long wishlistCount = wishlistRepo.countByUserId(userId);
         long cartCount = cartRepo.countByUserId(userId);
@@ -447,17 +517,7 @@ public class CourseServiceImpl implements CourseService {
         summary.put("enrolledCourses", enrollments.stream().map(this::toEnrollmentResponse).toList());
         summary.put("enrolledCount", enrollments.size());
         summary.put("completedCount", certs.size());
-        summary.put("certificates", certs.stream()
-                .map(e -> CertificateResponse.builder()
-                        .enrollmentId(e.getEnrollmentId())
-                        .studentName(e.getFullName())
-                        .courseName(e.getCourse().getCourseName())
-                        .courseCode(e.getCourse().getCourseCode())
-                        .certificateUrl(e.getCertificateUrl())
-                        .completedAt(e.getCompletedAt())
-                        .issuedAt(e.getCertificateIssuedAt())
-                        .build())
-                .toList());
+        summary.put("certificates", certificates(userId));
         summary.put("wishlistCount", wishlistCount);
         summary.put("cartCount", cartCount);
 
@@ -628,6 +688,7 @@ public class CourseServiceImpl implements CourseService {
         }
 
         EnrollmentStatus oldStatus = enrollment.getStatus();
+        com.vayurathaEcom.vayuecom.util.StatusRules.check(com.vayurathaEcom.vayuecom.util.StatusRules.ENROLLMENT, oldStatus, status);
         enrollment.setStatus(status);
         if (remarks != null && !remarks.isBlank()) {
             enrollment.setAdminNotes(remarks);
@@ -884,14 +945,10 @@ public class CourseServiceImpl implements CourseService {
         boolean inCart = userId != null
                 && cartRepo.existsByUserIdAndItemTypeAndItemId(
                 userId, CartItemType.COURSES, c.getId());
-        boolean enrolled = userId != null && enrollRepo.existsByUserIdAndCourseId(userId, c.getId());
-        Integer progress = null;
-        if (enrolled) {
-            progress = enrollRepo
-                    .findByUserIdAndCourseId(userId, c.getId())
-                    .map(CourseEnrollment::getProgressPercent)
-                    .orElse(0);
-        }
+        CourseEnrollment mine = userId == null ? null
+                : enrollRepo.findByUserIdAndCourseId(userId, c.getId()).filter(e -> !e.unpaidAddOn()).orElse(null);
+        boolean enrolled = mine != null;
+        Integer progress = enrolled ? mine.getProgressPercent() : null;
 
         Long resolvedCategoryId = c.getCategory() != null ? c.getCategory().getId() : null;
         String resolvedCategoryName = c.getCategory() != null ? c.getCategory().getName() : c.getCourseCategory();
@@ -912,6 +969,9 @@ public class CourseServiceImpl implements CourseService {
                 .courseHighlights(c.getCourseHighlights())
                 .courseLearnContent(c.getCourseLearnContent())
                 .courseMedia(c.getCourseMedia())
+                .combo(comboView(c, userId))
+                .tag(c.getTag())
+                .candidatesText(c.getCandidatesText())
                 .instructor(c.getInstructor())
                 .maxStudents(c.getMaxStudents())
                 .enrolledCount((int) enrollRepo.countByCourseId(c.getId()))
@@ -944,6 +1004,9 @@ public class CourseServiceImpl implements CourseService {
                 .paymentId(e.getPaymentId())
                 .paymentReference(e.getPaymentReference())
                 .paymentStatus(e.getPaymentStatus() != null ? e.getPaymentStatus().name() : null)
+                .comboName(e.getComboName())
+                .bookedWith(e.getPaymentStatus() != com.vayurathaEcom.vayuecom.enums.PaymentStatus.SUCCESS ? null
+                        : e.getBundleWith() != null ? e.getBundleWith() : e.getAddOnEnrollmentId())
                 .batchSlotId(e.getBatchSlot() != null ? e.getBatchSlot().getId() : null)
                 .batchStartDate(e.getBatchSlot() != null ? e.getBatchSlot().getStartDate() : null)
                 .slotOnHold(e.getBatchSlot() != null

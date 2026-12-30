@@ -93,6 +93,33 @@ public class CoursesEntity {
     @Column(name = "display_order")
     private Integer displayOrder;
 
+    /** A combo sells two other courses for one price. Empty for a normal course. */
+    @Column(name = "combo_first_id")
+    private Long comboFirstId;
+
+    @Column(name = "combo_second_id")
+    private Long comboSecondId;
+
+    public boolean combo() {
+        return comboFirstId != null;
+    }
+
+    /** RPC is booked with documents and an RPTO. The app uses the same rule on the name. */
+    public boolean rpc() {
+        return !combo() && courseName != null && RPC_NAME.matcher(courseName).find();
+    }
+
+    private static final java.util.regex.Pattern RPC_NAME =
+            java.util.regex.Pattern.compile("remote\\s+pilot", java.util.regex.Pattern.CASE_INSENSITIVE);
+
+    /** Short label on the course in the app, e.g. "DGCA Approved". Empty: no label. */
+    @Column(length = 30)
+    private String tag;
+
+    /** Shown next to the label on the course page, e.g. "300+ candidates". */
+    @Column(name = "candidates_text", length = 30)
+    private String candidatesText;
+
     @Column
     private String instructor;
 

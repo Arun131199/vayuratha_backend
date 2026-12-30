@@ -12,6 +12,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class CurrentPilot {
 
     private final JwtUtils jwtUtils;
+    private final com.vayurathaEcom.vayuecom.repository.pilot.PilotRepository pilotRepository;
 
     public Long id(HttpServletRequest request) {
         String header = request.getHeader("Authorization");
@@ -27,6 +28,10 @@ public class CurrentPilot {
         }
         Long id = jwtUtils.extractUserId(token);
         if (id == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Please sign in");
+        // Signed out on every phone from the moment the pilot asks to delete the account
+        if (pilotRepository.existsByIdAndDeletionRequestedAtIsNotNull(id)) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "This account is waiting to be deleted. Sign in with an OTP to keep it");
+        }
         return id;
     }
 }

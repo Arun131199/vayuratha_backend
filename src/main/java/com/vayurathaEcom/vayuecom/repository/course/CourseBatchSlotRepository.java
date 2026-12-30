@@ -23,6 +23,7 @@ public interface CourseBatchSlotRepository extends JpaRepository<CourseBatchSlot
             LocalDate date,
             SlotStatus status
     );
+    List<CourseBatchSlot> findByStartDateGreaterThanEqualAndStatusOrderByStartDateAsc(LocalDate date, SlotStatus status);
     List<CourseBatchSlot> findByCourse_IdAndStartDateBetweenOrderByStartDateAsc(
             Long courseId,
             LocalDate start,

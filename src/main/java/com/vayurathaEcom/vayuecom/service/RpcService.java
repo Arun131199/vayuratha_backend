@@ -19,16 +19,16 @@ public interface RpcService {
     ApiResponseDto<?> getEnrollmentById(Long id);
     /** Null when the enrollment or the document does not exist. */
     byte[] getDocument(Long id, String type);
-    ApiResponseDto<?> enrollWithDocuments(RpcRequestDTO request,MultipartFile tenthMarksheet,MultipartFile aadhaarCard,MultipartFile passport);
+    ApiResponseDto<?> enrollWithDocuments(RpcRequestDTO request,MultipartFile tenthMarksheet,MultipartFile aadhaarCard,MultipartFile passport, String savedFrom);
     ApiResponseDto<?> assignLead(Long id, AssignLeadRequest request);
     ApiResponseDto<?> addRemark(Long id, AddRemarkRequest request, String currentUserEmail);
     ApiResponseDto<?> getRemarks(Long id);
     ApiResponseDto<?> getMyAssignedLeads(String currentUserEmail);
     /** option: FULL (default), INITIAL or BALANCE. */
-    ApiResponseDto<?> createPaymentOrder(String enrollmentId, String option, String couponCode);
+    ApiResponseDto<?> createPaymentOrder(String enrollmentId, String option, String couponCode, Long addOnSlotId, Long comboId);
 
     default ApiResponseDto<?> createPaymentOrder(String enrollmentId, String option) {
-        return createPaymentOrder(enrollmentId, option, null);
+        return createPaymentOrder(enrollmentId, option, null, null, null);
     }
     ApiResponseDto<?> getMyBookings();
     ApiResponseDto<?> verifyPayment(RpcPaymentVerifyRequest request);

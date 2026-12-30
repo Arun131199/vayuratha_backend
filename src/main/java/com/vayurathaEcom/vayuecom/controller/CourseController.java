@@ -62,8 +62,10 @@ public class CourseController {
     }
 
     @GetMapping
-    public ResponseEntity<ApiResponseDto<?>> getAll(@RequestParam(required = false) Long userId) {
-        return ResponseEntity.ok(courseService.getAllCourses(userId));
+    public ResponseEntity<ApiResponseDto<?>> getAll(@RequestParam(required = false) Long userId,
+                                                    // off for older apps: they would sell a combo as a single course
+                                                    @RequestParam(defaultValue = "false") boolean combos) {
+        return ResponseEntity.ok(courseService.getAllCourses(userId, combos));
     }
 
     @GetMapping("/{id}")

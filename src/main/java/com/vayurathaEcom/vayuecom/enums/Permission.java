@@ -62,6 +62,22 @@ public enum Permission {
     // Leads: see every enquiry/booking, not only the ones assigned to you (admins always can)
     LEADS_VIEW,
 
+    // Pilots page: profiles, documents, training, bonus and payouts
+    PILOT_READ, PILOT_UPDATE,
+
+    // Pages with one action
+    LIVE_MAP_VIEW, SALES_REPORT_VIEW, ACTIVITY_LOG_VIEW,
+
+    // Calendar page
+    CALENDAR_READ,
+
+    // Meta Leads menu: the leads, and the Facebook connection
+    META_LEAD_READ, META_LEAD_UPDATE, META_LEAD_DELETE, META_LEAD_EXPORT,
+    META_CONFIG_READ, META_CONFIG_UPDATE,
+
+    // Ads menu: the ads in the customer app, and how often they were seen
+    AD_READ, AD_WRITE, AD_UPDATE, AD_DELETE, ADS_REPORT_VIEW,
+
     //web settings
     WEB_SETTINGS_READ, WEB_SETTINGS_WRITE, WEB_SETTINGS_UPDATE,WEB_SETTINGS_DELETE,
 

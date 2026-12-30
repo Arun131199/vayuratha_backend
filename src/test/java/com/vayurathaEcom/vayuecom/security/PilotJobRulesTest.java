@@ -135,7 +135,7 @@ class PilotJobRulesTest extends SecurityTestBase {
         assertThat(available(token)).as("not offered again").doesNotContain(job.getServiceEnrollmentId());
         assertThat(post(otherToken, job.getId(), "accept", "{}")).isEqualTo(200);
 
-        String admin = staffToken("ops", Set.of(Permission.SERVICE_ENROLLMENT_READ));
+        String admin = staffToken("ops", Set.of(Permission.PILOT_READ));
         String overview = mvc.perform(get("/api/v1/admin/pilots/" + pilot.getId() + "/overview")
                 .header("Authorization", "Bearer " + admin)).andReturn().getResponse().getContentAsString();
         assertThat(overview).contains("Drone or battery problem: motor", job.getServiceEnrollmentId());

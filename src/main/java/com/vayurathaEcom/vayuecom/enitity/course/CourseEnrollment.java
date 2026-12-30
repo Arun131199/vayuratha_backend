@@ -114,6 +114,31 @@ public class CourseEnrollment {
     @Column(name = "razorpay_order_id")
     private String razorpayOrderId;
 
+    /** This course was picked as an add-on while booking another course: that booking's id, e.g. RPC012 or CE0005. */
+    @Column(name = "bundle_with", length = 50)
+    private String bundleWith;
+
+    /** The combo this course was bought in, on the add-on course of the pair. */
+    @Column(name = "combo_name")
+    private String comboName;
+
+    /** The add-on course that is on this booking's payment order. */
+    @Column(name = "add_on_enrollment_id", length = 50)
+    private String addOnEnrollmentId;
+
+    /** This course's share of the open payment order, after the coupon. */
+    @Column(name = "order_amount", precision = 12, scale = 2)
+    private java.math.BigDecimal orderAmount;
+
+    /** What was paid for this course. Empty for payments made before this was saved. */
+    @Column(name = "amount_paid", precision = 12, scale = 2)
+    private java.math.BigDecimal amountPaid;
+
+    /** Picked as an add-on but not paid: the customer did not start this course on its own. */
+    public boolean unpaidAddOn() {
+        return bundleWith != null && paymentStatus != com.vayurathaEcom.vayuecom.enums.PaymentStatus.SUCCESS;
+    }
+
     @Column(name = "razorpay_signature", columnDefinition = "TEXT")
     @ToString.Exclude
     private String razorpaySignature;

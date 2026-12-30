@@ -76,7 +76,7 @@ class ActivityLogTest extends SecurityTestBase {
 
     @Test
     void onlyStaffManagersReadTheLogAndNobodyEditsIt() throws Exception {
-        assertThat(send(HttpMethod.GET, LOG, staffToken("m", Set.of(Permission.COMPANY_USER_READ)), null)).startsWith("200");
+        assertThat(send(HttpMethod.GET, LOG, staffToken("m", Set.of(Permission.ACTIVITY_LOG_VIEW)), null)).startsWith("200");
         assertThat(send(HttpMethod.GET, LOG, staffToken("s", Set.of(Permission.ORDER_READ, Permission.ORDER_UPDATE)), null)).startsWith("403");
         assertThat(send(HttpMethod.GET, LOG, tokenFor(customer("c")), null)).startsWith("403");
         assertThat(call(HttpMethod.GET, LOG, null)).isEqualTo(401);

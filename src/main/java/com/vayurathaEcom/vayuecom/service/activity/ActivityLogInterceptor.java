@@ -33,7 +33,7 @@ public class ActivityLogInterceptor implements HandlerInterceptor {
     /** First match wins, so the longer names come first */
     private static final Map<String, String> MODULES = new LinkedHashMap<>();
     static {
-        String[][] all = {{"payout", "Pilot payouts"}, {"/service-enrollments", "Service bookings"}, {"pilot", "Pilots"}, {"/replacements", "Replacements"},
+        String[][] all = {{"/app-promos", "Ads"}, {"/meta/config", "Meta configuration"}, {"/meta/", "Meta leads"}, {"payout", "Pilot payouts"}, {"/service-enrollments", "Service bookings"}, {"pilot", "Pilots"}, {"/replacements", "Replacements"},
                 {"/orders", "Orders"}, {"product-categor", "Product categories"}, {"review", "Reviews"}, {"/products", "Products"},
                 {"/courses/enrollments", "Course enrollments"}, {"course-enrollments", "Course enrollments"}, {"course", "Courses"},
                 {"rpc", "RPC"}, {"rpto", "RPC"}, {"coupon", "Coupons"}, {"app-versions", "App update"}, {"notification", "Push notifications"},

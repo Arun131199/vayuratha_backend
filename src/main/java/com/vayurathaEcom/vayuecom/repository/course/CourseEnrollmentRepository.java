@@ -23,6 +23,7 @@ public interface CourseEnrollmentRepository extends JpaRepository<CourseEnrollme
     boolean existsByUserIdAndCourseId(Long userId, Long courseId);
     Optional<CourseEnrollment> findByUserIdAndCourseId(Long userId, Long courseId);
     List<CourseEnrollment> findByUserId(Long userId);
+    List<CourseEnrollment> findByBundleWith(String bookingId);
     List<CourseEnrollment> findByCourseId(Long courseId);
     List<CourseEnrollment> findByUserIdAndStatus(Long userId, EnrollmentStatus status);
     List<CourseEnrollment> findByUserIdAndCertificateUrlIsNotNull(Long userId);

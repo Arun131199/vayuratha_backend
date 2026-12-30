@@ -34,6 +34,10 @@ public class CourseEnrollmentResponse {
     private LocalDateTime completedAt;
     private LocalDateTime enrolledAt;
 
+    // the other booking paid on the same order, e.g. RPC012
+    private String bookedWith;
+    private String comboName;
+
     // batch (slot) details
     private Long batchSlotId;
     private LocalDate batchStartDate;

@@ -96,6 +96,7 @@ public class SecurityConfig {
                         auth.requestMatchers(HttpMethod.DELETE, "/api/v1/products/*/new-arrival").hasAnyAuthority(perm("PRODUCT_UPDATE"));
 
                         // Course enrollments: these must come before the public GET /api/v1/courses/**
+                        auth.requestMatchers(HttpMethod.GET, "/api/v1/courses/add-ons").hasAuthority(UserTypes.MOBILE);
                         auth.requestMatchers(HttpMethod.GET, "/api/v1/courses/enrollments/user/*", "/api/v1/courses/certificates/*", "/api/v1/courses/summary/*").authenticated();
                         auth.requestMatchers(HttpMethod.GET, "/api/v1/courses/enrollments", "/api/v1/courses/enrollments/**").hasAnyAuthority(perm("COURSE_ENROLLMENT_READ", "COURSE_ENROLLMENT_EXPORT", "ORDER_READ"));
                         auth.requestMatchers(HttpMethod.PATCH, "/api/v1/courses/enrollments/*/status").hasAnyAuthority(perm("COURSE_ENROLLMENT_UPDATE", "ORDER_UPDATE"));
@@ -153,7 +154,9 @@ public class SecurityConfig {
                         auth.requestMatchers(HttpMethod.POST, "/api/v1/rpce-enroll/*/payment/create").permitAll();
                         auth.requestMatchers(HttpMethod.POST, "/api/v1/rpce-enroll/payment/verify").permitAll();
                         auth.requestMatchers(HttpMethod.GET, "/api/v1/rpce-enroll/slots", "/api/v1/rpce-enroll/rptos").authenticated();
-                        auth.requestMatchers(HttpMethod.GET, "/api/v1/rpce-enroll/my").hasAuthority(UserTypes.MOBILE);
+                        auth.requestMatchers(HttpMethod.GET, "/api/v1/rpce-enroll/my", "/api/v1/rpce-enroll/my/**").hasAuthority(UserTypes.MOBILE);
+                        auth.requestMatchers(HttpMethod.POST, "/api/v1/rpce-enroll/*/certificate").hasAuthority("PERMISSION_RPC_UPDATE");
+                        auth.requestMatchers(HttpMethod.DELETE, "/api/v1/rpce-enroll/*/certificate").hasAuthority("PERMISSION_RPC_UPDATE");
                         auth.requestMatchers(HttpMethod.POST, "/api/v1/rpce-enroll/*/slot").authenticated();
 
                         auth.requestMatchers(HttpMethod.POST, "/api/v1/rpce-enroll/search").hasAnyAuthority(perm("RPC_READ"));
@@ -164,6 +167,7 @@ public class SecurityConfig {
                         auth.requestMatchers(HttpMethod.GET, "/api/v1/rpce-enroll/**").hasAuthority("PERMISSION_RPC_READ");
 
 
+                        auth.requestMatchers("/api/v1/dashboard/sales-report/**").hasAuthority("PERMISSION_SALES_REPORT_VIEW");
                         auth.requestMatchers("/api/v1/dashboard/**").hasAuthority("PERMISSION_DASHBOARD_VIEW");
                         // Project & Clients
                         auth.requestMatchers(HttpMethod.GET, "/api/v1/projects/**").hasAuthority("PERMISSION_PROJECT_READ");
@@ -212,8 +216,9 @@ public class SecurityConfig {
                         auth.requestMatchers(HttpMethod.GET, "/api/v1/pilots/discover/**", "/api/v1/pilots/profile/*", "/api/v1/pilots/services").permitAll();
                         auth.requestMatchers("/api/v1/pilot-auth/**").permitAll();
                         auth.requestMatchers("/api/v1/pilots/me", "/api/v1/pilots/me/**").hasRole("PILOT");
-                        auth.requestMatchers(HttpMethod.GET, "/api/v1/admin/pilots/**", "/api/v1/admin/pilot-training-sessions/**").hasAuthority("PERMISSION_SERVICE_ENROLLMENT_READ");
-                        auth.requestMatchers("/api/v1/admin/pilots/**", "/api/v1/admin/pilot-training-sessions/**").hasAuthority("PERMISSION_SERVICE_ENROLLMENT_UPDATE");
+                        auth.requestMatchers(HttpMethod.GET, "/api/v1/admin/pilots/live").hasAuthority("PERMISSION_LIVE_MAP_VIEW");
+                        auth.requestMatchers(HttpMethod.GET, "/api/v1/admin/pilots/**", "/api/v1/admin/pilot-training-sessions/**").hasAuthority("PERMISSION_PILOT_READ");
+                        auth.requestMatchers("/api/v1/admin/pilots/**", "/api/v1/admin/pilot-training-sessions/**").hasAuthority("PERMISSION_PILOT_UPDATE");
 
 
                         // Services (GET shared with mobile app
@@ -292,7 +297,7 @@ public class SecurityConfig {
 
                         // Company users (admin/sales accounts)
                         // the "assign lead" popup on the Booking and RPC pages needs the staff list
-                        auth.requestMatchers(HttpMethod.GET, "/api/admin/users").hasAnyAuthority(perm("COMPANY_USER_READ", "ORDER_READ", "RPC_READ"));
+                        auth.requestMatchers(HttpMethod.GET, "/api/admin/users").hasAnyAuthority(perm("COMPANY_USER_READ", "ORDER_READ", "RPC_READ", "META_LEAD_READ"));
                         auth.requestMatchers(HttpMethod.POST, "/api/admin/users/export").hasAnyAuthority(perm("COMPANY_USER_READ"));
                         auth.requestMatchers(HttpMethod.GET, "/api/admin/users/**").hasAnyAuthority(perm("COMPANY_USER_READ"));
                         auth.requestMatchers(HttpMethod.POST, "/api/admin/users/**").hasAnyAuthority(perm("COMPANY_USER_WRITE"));
@@ -385,13 +390,26 @@ public class SecurityConfig {
                         auth.requestMatchers(HttpMethod.PATCH, "/api/admin/jobs/**").hasAnyAuthority(perm("JOB_UPDATE"));
                         auth.requestMatchers(HttpMethod.DELETE, "/api/admin/jobs/**").hasAnyAuthority(perm("JOB_DELETE"));
 
-                        auth.requestMatchers(HttpMethod.GET, "/api/v1/admin/pilot-payouts/**").hasAuthority("PERMISSION_SERVICE_ENROLLMENT_READ");
-                        auth.requestMatchers("/api/v1/admin/pilot-payouts/**").hasAuthority("PERMISSION_SERVICE_ENROLLMENT_UPDATE");
+                        auth.requestMatchers(HttpMethod.GET, "/api/v1/admin/pilot-payouts/**").hasAuthority("PERMISSION_PILOT_READ");
+                        auth.requestMatchers("/api/v1/admin/pilot-payouts/**").hasAuthority("PERMISSION_PILOT_UPDATE");
 
                         auth.requestMatchers(HttpMethod.POST, "/api/v1/admin/service-enrollments/*/refund-retry").hasAuthority("PERMISSION_SERVICE_ENROLLMENT_UPDATE");
                         auth.requestMatchers(HttpMethod.GET, "/api/v1/admin/service-enrollments/*/pilots").hasAnyAuthority(perm("SERVICE_ENROLLMENT_UPDATE", "ORDER_UPDATE"));
                         auth.requestMatchers(HttpMethod.POST, "/api/v1/admin/service-enrollments/*/pilot").hasAnyAuthority(perm("SERVICE_ENROLLMENT_UPDATE", "ORDER_UPDATE"));
-                        auth.requestMatchers(HttpMethod.GET, "/api/v1/admin/activity-log").hasAnyAuthority(perm("COMPANY_USER_READ"));
+                        auth.requestMatchers(HttpMethod.GET, "/api/v1/admin/meta/leads/export").hasAnyAuthority(perm("META_LEAD_EXPORT"));
+                        auth.requestMatchers(HttpMethod.GET, "/api/v1/admin/meta/leads/**").hasAnyAuthority(perm("META_LEAD_READ"));
+                        auth.requestMatchers(HttpMethod.PATCH, "/api/v1/admin/meta/leads/**").hasAnyAuthority(perm("META_LEAD_UPDATE"));
+                        auth.requestMatchers(HttpMethod.DELETE, "/api/v1/admin/meta/leads/**").hasAnyAuthority(perm("META_LEAD_DELETE"));
+                        auth.requestMatchers(HttpMethod.GET, "/api/v1/admin/meta/config").hasAnyAuthority(perm("META_CONFIG_READ"));
+                        auth.requestMatchers("/api/v1/admin/meta/config/**").hasAnyAuthority(perm("META_CONFIG_UPDATE"));
+                        auth.requestMatchers(HttpMethod.GET, "/api/v1/admin/app-promos/report").hasAnyAuthority(perm("ADS_REPORT_VIEW"));
+                        auth.requestMatchers(HttpMethod.GET, "/api/v1/admin/app-promos/**").hasAnyAuthority(perm("AD_READ"));
+                        auth.requestMatchers(HttpMethod.POST, "/api/v1/admin/app-promos/**").hasAnyAuthority(perm("AD_WRITE"));
+                        auth.requestMatchers(HttpMethod.PUT, "/api/v1/admin/app-promos/**").hasAnyAuthority(perm("AD_UPDATE"));
+                        auth.requestMatchers(HttpMethod.PATCH, "/api/v1/admin/app-promos/**").hasAnyAuthority(perm("AD_UPDATE"));
+                        auth.requestMatchers(HttpMethod.DELETE, "/api/v1/admin/app-promos/**").hasAnyAuthority(perm("AD_DELETE"));
+                        auth.requestMatchers("/api/v1/app-promos/**").hasAuthority(UserTypes.MOBILE);
+                        auth.requestMatchers(HttpMethod.GET, "/api/v1/admin/activity-log").hasAnyAuthority(perm("ACTIVITY_LOG_VIEW"));
                         auth.requestMatchers(HttpMethod.GET, "/api/v1/admin/service-enrollments/*/work").hasAnyAuthority(perm("SERVICE_ENROLLMENT_READ", "ORDER_READ"));
                         auth.requestMatchers(HttpMethod.GET, "/api/v1/admin/service-enrollments/*/reschedule/**").hasAnyAuthority(perm("SERVICE_ENROLLMENT_READ", "ORDER_READ"));
                         auth.requestMatchers(HttpMethod.POST, "/api/v1/admin/service-enrollments/*/reschedule/**").hasAnyAuthority(perm("SERVICE_ENROLLMENT_UPDATE", "ORDER_UPDATE"));
@@ -402,6 +420,7 @@ public class SecurityConfig {
                         // Special events: the app reads the tab switch and published events without login
                         auth.requestMatchers(HttpMethod.GET, "/api/v1/app-config", "/api/v1/events/published").permitAll();
                         auth.requestMatchers(HttpMethod.GET, "/api/v1/admin/app-versions").hasAnyAuthority(perm("WEB_SETTINGS_READ"));
+                        auth.requestMatchers("/api/v1/admin/company-address").hasAnyAuthority(perm("COURSE_UPDATE"));
                         auth.requestMatchers(HttpMethod.PUT, "/api/v1/admin/app-versions").hasAnyAuthority(perm("WEB_SETTINGS_UPDATE"));
                         auth.requestMatchers("/api/v1/events/bookings", "/api/v1/events/bookings/my").hasAuthority(UserTypes.MOBILE);
                         auth.requestMatchers(HttpMethod.GET, "/api/v1/admin/events/**").hasAnyAuthority(perm("EVENT_READ"));

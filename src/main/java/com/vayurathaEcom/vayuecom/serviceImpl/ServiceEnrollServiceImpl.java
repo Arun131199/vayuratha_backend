@@ -290,6 +290,7 @@ public class ServiceEnrollServiceImpl implements ServiceEnrollService {
         }
 
         EnrollmentStatus oldStatus = enrollment.getStatus();
+        com.vayurathaEcom.vayuecom.util.StatusRules.check(com.vayurathaEcom.vayuecom.util.StatusRules.ENROLLMENT, oldStatus, request.getStatus());
         enrollment.setStatus(request.getStatus());
         repository.save(enrollment);
 

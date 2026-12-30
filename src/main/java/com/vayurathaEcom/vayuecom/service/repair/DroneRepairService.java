@@ -73,6 +73,7 @@ public class DroneRepairService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Repair request not found"));
 
         if (req.status() != null) {
+            com.vayurathaEcom.vayuecom.util.StatusRules.check(com.vayurathaEcom.vayuecom.util.StatusRules.REPAIR, entity.getStatus(), req.status());
             entity.setStatus(req.status());
         }
         if (req.estimatedCost() != null) {

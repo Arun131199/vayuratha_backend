@@ -15,7 +15,7 @@ public interface CourseService {
     ApiResponseDto<?> createCourse(CourseRequestDTO dto, MultipartFile courseImage, List<MultipartFile> media);
     ApiResponseDto<?> updateCourse(Long id, CourseRequestDTO dto, MultipartFile courseImage, List<MultipartFile> media);
     ApiResponseDto<?> deleteCourse(Long id);
-    ApiResponseDto<?> getAllCourses(Long userId);
+    ApiResponseDto<?> getAllCourses(Long userId, boolean combos);
     ApiResponseDto<?> getCourseById(Long id, Long userId);
     ApiResponseDto<?> enroll(CourseEnrollmentRequestDTO dto);
 

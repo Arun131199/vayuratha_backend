@@ -20,6 +20,8 @@ public interface CoursesRepository extends JpaRepository<CoursesEntity,Long>, Jp
     boolean existsByCourseCode(String code);
     List<CoursesEntity> findByCourseStatus(CourseStatus status);
     boolean existsByCourseId(String courseId);
+    List<CoursesEntity> findByComboFirstIdOrComboSecondId(Long first, Long second);
+    long countByCourseImage(String url);
     List<CoursesEntity> findByCourseNameContainingIgnoreCaseOrCourseDescriptionContainingIgnoreCase(String name, String desc);
     List<CoursesEntity> findByCourseIdIn(List<String> courseIds);
 
@@ -30,8 +32,10 @@ public interface CoursesRepository extends JpaRepository<CoursesEntity,Long>, Jp
     void incrementEnrolledCount(Long id);
 
     @Query("SELECT c FROM CoursesEntity c WHERE " +
+            // older apps can't book a combo, and they use this search
+            "c.comboFirstId IS NULL AND (" +
             "LOWER(c.courseName) LIKE LOWER(CONCAT('%', :query, '%')) OR " +
-            "LOWER(c.courseCategory) LIKE LOWER(CONCAT('%', :query, '%'))")
+            "LOWER(c.courseCategory) LIKE LOWER(CONCAT('%', :query, '%')))")
     List<CoursesEntity> searchByNameOrCategory(@Param("query") String query);
 
     Optional<CoursesEntity> findByCourseNameIgnoreCase(String courseName);

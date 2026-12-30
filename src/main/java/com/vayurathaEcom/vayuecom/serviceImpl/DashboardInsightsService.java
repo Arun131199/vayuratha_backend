@@ -37,9 +37,16 @@ public class DashboardInsightsService {
     private static final DateTimeFormatter MONTH = DateTimeFormatter.ofPattern("MMM yyyy", Locale.ENGLISH);
     private static final int MONTHS = 6;
     private static final int LOW_STOCK = 5;
+    private static final String LATE_PILOTS = "LATE_PILOTS";
 
     @PersistenceContext
     private EntityManager em;
+
+    private final com.vayurathaEcom.vayuecom.service.pilot.LiveMapService liveMap;
+
+    public DashboardInsightsService(com.vayurathaEcom.vayuecom.service.pilot.LiveMapService liveMap) {
+        this.liveMap = liveMap;
+    }
 
     @Transactional(readOnly = true)
     public DashboardInsights load() {
@@ -57,7 +64,7 @@ public class DashboardInsightsService {
                 products ? products("p.stock <= " + LOW_STOCK, "p.stock, p.productName") : List.of(),
                 batches(courses, rpc),
                 orders ? recentOrders() : List.of(),
-                services ? pilots() : null);
+                services || allowed.contains("PILOT_READ") ? pilots() : null);
     }
 
     /** The same sales rules as the monthly chart, for any dates the staff member picks. */
@@ -165,6 +172,9 @@ public class DashboardInsightsService {
                     and e.status not in (COMPLETED, REJECTED, DROPPED, CANCELLED)
                     and exists (select c.id from PilotJobCancellation c where c.enrollmentId = e.id)""" + notArchived("SERVICE")));
             out.add(count("FAILED_REFUNDS", "ServiceEnrollment e where e.refundStatus = 'FAILED'"));
+        }
+        if (services || allowed.contains("LIVE_MAP_VIEW")) out.add(new CountItem(LATE_PILOTS, liveMap.lateJobs()));
+        if (allowed.contains("PILOT_READ")) {
             out.add(count("PILOT_KYC", "Pilot e where e.kycStatus = SUBMITTED"));
             out.add(count("PAYOUT_ACCOUNTS", "PilotPayoutAccount e where e.status = PENDING_REVIEW"));
         }
@@ -179,7 +189,9 @@ public class DashboardInsightsService {
                     .setParameter("today", LocalDate.now(IST)).getSingleResult()));
         }
         return out.stream().filter(i -> i.count() > 0)
-                .sorted(Comparator.comparingLong(CountItem::count).reversed()).toList();
+                // A customer is waiting right now, so late pilots always come first
+                .sorted(Comparator.comparing((CountItem i) -> !LATE_PILOTS.equals(i.key()))
+                        .thenComparing(Comparator.comparingLong(CountItem::count).reversed())).toList();
     }
 
     private CountItem count(String key, String fromWhere) {
@@ -236,7 +248,7 @@ public class DashboardInsightsService {
 
     // ---- Helpers ----
 
-    private static Set<String> permissions() {
+    static Set<String> permissions() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         return auth == null ? Set.of() : auth.getAuthorities().stream()
                 .map(GrantedAuthority::getAuthority)
@@ -246,11 +258,11 @@ public class DashboardInsightsService {
     }
 
     /** Saved times use the server's own time zone; days and months here are Indian ones. */
-    private static LocalDateTime startOf(LocalDate istDay) {
+    static LocalDateTime startOf(LocalDate istDay) {
         return istDay.atStartOfDay(IST).withZoneSameInstant(ZoneId.systemDefault()).toLocalDateTime();
     }
 
-    private static LocalDate toIst(LocalDateTime saved) {
+    static LocalDate toIst(LocalDateTime saved) {
         return saved.atZone(ZoneId.systemDefault()).withZoneSameInstant(IST).toLocalDate();
     }
 }

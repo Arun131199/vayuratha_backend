@@ -148,6 +148,18 @@ public class RpcEnroll {
         return totalFee.subtract(amountPaid).max(java.math.BigDecimal.ZERO);
     }
 
+    /** Course paid together with this RPC, e.g. "Agri Spraying (CE0012)". For the dashboard. */
+    @Column(name = "add_on_course", length = 600)
+    private String addOnCourse;
+
+    /** The student's RPC certificate in the private bucket. */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @Column(name = "certificate_key", length = 200)
+    private String certificateKey;
+
+    @Column(name = "certificate_added_at")
+    private LocalDateTime certificateAddedAt;
+
     @Column(name = "slot_reserved_at")
     private LocalDateTime slotReservedAt;
 

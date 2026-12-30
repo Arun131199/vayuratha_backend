@@ -16,4 +16,7 @@ public class RpcPaymentVerifyResponse {
     // false -> payment is done but the held seat had already expired,
     //          the student has to choose a batch again
     private boolean slotConfirmed;
+
+    // null -> no add-on course; false -> paid, but its seat expired: choose its batch again
+    private Boolean addOnSlotConfirmed;
 }

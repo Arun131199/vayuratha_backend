@@ -18,6 +18,11 @@ public interface PilotRepository extends JpaRepository<Pilot, Long> {
 
     boolean existsByMobile(String mobile);
 
+    boolean existsByIdAndDeletionRequestedAtIsNotNull(Long id);
+
+    @Query("select p.id from Pilot p where p.deletionRequestedAt <= :before order by p.id")
+    List<Long> findIdsToDelete(@Param("before") java.time.LocalDateTime before);
+
     Optional<Pilot> findByEmailVerifyTokenHash(String hash);
 
     @Query("select distinct p from Pilot p left join fetch p.specialities where p.id = :id")
