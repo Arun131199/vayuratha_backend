@@ -63,8 +63,8 @@ class DashboardToolsTest extends SecurityTestBase {
     @Test
     void reportCountsSalesRefundsAndGst() throws Exception {
         String token = staffToken("Report", EnumSet.of(Permission.SALES_REPORT_VIEW));
-        // Its own old month, so other tests never add to it
-        int year = 1980 + new Random().nextInt(35);
+        // Its own old month, so other tests and earlier runs do not add to it
+        int year = 1000 + new Random().nextInt(980);
         LocalDateTime day = LocalDateTime.of(year, 3, 10, 12, 0);
         order(OrderStatus.DELIVERED, PaymentStatus.SUCCESS, 1180, day);
         order(OrderStatus.PENDING, PaymentStatus.PENDING, 999, day);

@@ -104,9 +104,10 @@ public class CoursesEntity {
         return comboFirstId != null;
     }
 
-    /** RPC is booked with documents and an RPTO. The app uses the same rule on the name. */
+    /** RPC is booked with documents and an RPTO: every course of the "Remote Pilot" category, or with that in its name. */
     public boolean rpc() {
-        return !combo() && courseName != null && RPC_NAME.matcher(courseName).find();
+        String words = courseName + " | " + courseCategory + " | " + (category == null ? "" : category.getName());
+        return !combo() && RPC_NAME.matcher(words).find();
     }
 
     private static final java.util.regex.Pattern RPC_NAME =

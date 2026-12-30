@@ -969,6 +969,7 @@ public class CourseServiceImpl implements CourseService {
                 .courseHighlights(c.getCourseHighlights())
                 .courseLearnContent(c.getCourseLearnContent())
                 .courseMedia(c.getCourseMedia())
+                .rpc(c.rpc())
                 .combo(comboView(c, userId))
                 .tag(c.getTag())
                 .candidatesText(c.getCandidatesText())

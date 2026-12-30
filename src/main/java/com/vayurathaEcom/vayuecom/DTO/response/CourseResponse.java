@@ -37,6 +37,8 @@ public class CourseResponse {
     private List<String> courseHighlights;
     private List<String> courseLearnContent;
     private List<String> courseMedia;
+    /** Booked with documents and an RPTO, not in the normal course checkout. */
+    private boolean rpc;
     /** Null for a normal course. */
     private Combo combo;
     private String tag;

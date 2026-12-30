@@ -386,4 +386,21 @@ class CourseAddOnTest extends SecurityTestBase {
         r.header("Authorization", "Bearer " + who);
         return mvc.perform(r).andReturn().getResponse();
     }
+
+    @Test
+    void everyCourseOfTheRemotePilotCategoryIsRpc() throws Exception {
+        CoursesEntity small = agri.getCourse(); // its name says nothing about RPC
+        assertThat(ok(send(get(COURSES + "/" + small.getId()), token)).getJSONObject("data").getBoolean("rpc")).isFalse();
+        small.setCourseCategory("Remote Pilot Certificate");
+        courses.save(small);
+        CoursesEntity combo = combo(small, mapping.getCourse(), 50000);
+        assertThat(ok(send(get(COURSES + "/" + small.getId()), token)).getJSONObject("data").getBoolean("rpc")).isTrue();
+        assertThat(ok(send(get(COURSES + "/" + combo.getId()), token)).getJSONObject("data").getJSONObject("combo").getJSONArray("courses")
+                .getJSONObject(0).getBoolean("rpc")).isTrue();
+        assertThat(offered("")).as("RPC is never an add-on").contains(mapping.getCourse().getId()).doesNotContain(small.getId());
+
+        RpcEnroll r = rpc(null);
+        order(RPC + "/" + r.getEnrollmentId(), "comboId", combo.getId().toString(), "addOnSlotId", mapping.getId().toString());
+        assertThat(lastPaise).isEqualTo(50000_00);
+    }
 }
