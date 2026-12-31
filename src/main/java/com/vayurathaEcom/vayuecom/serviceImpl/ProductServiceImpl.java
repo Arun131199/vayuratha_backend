@@ -615,6 +615,7 @@ public class ProductServiceImpl implements ProductService {
                         "Your order " + savedOrder.getOrderId() + " has been confirmed.",
                         java.util.Map.of(
                                 "type", "ORDER",
+                                "target", "TrackOrders",
                                 "orderId", savedOrder.getOrderId()
                         )
                 );
@@ -739,7 +740,7 @@ public class ProductServiceImpl implements ProductService {
                             "Order Update",
                             "Your order " + order.getOrderId() + " is now " +
                                     request.getOrderStatus().name().replace("_", " "),
-                            java.util.Map.of("orderId", order.getOrderId(), "type", "ORDER_STATUS")
+                            java.util.Map.of("orderId", order.getOrderId(), "type", "ORDER_STATUS", "target", "TrackOrders")
                     );
                 }
             });

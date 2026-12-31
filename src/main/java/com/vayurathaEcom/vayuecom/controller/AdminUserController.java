@@ -110,7 +110,7 @@ public class AdminUserController {
                 "id", user.getId(),
                 "name", user.getName(),
                 "email", user.getEmail(),
-                "mobile", user.getMobile(),
+                "mobile", user.getMobile() != null ? user.getMobile() : "",
                 "profileImage",
                 user.getProfileImage() != null
                         ? user.getProfileImage() : "",
@@ -150,8 +150,8 @@ public class AdminUserController {
                         "id", user.getId(),
                         "name", user.getName(),
                         "email", user.getEmail(),
-                        "mobile", user.getMobile(),
-                        "referralCode", user.getReferralCode(),
+                        "mobile", user.getMobile() != null ? user.getMobile() : "",
+                        "referralCode", user.getReferralCode() != null ? user.getReferralCode() : "",
                         "registeredAt", user.getCreatedAt().toString()
                 ))
                 .toList();

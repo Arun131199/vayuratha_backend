@@ -22,7 +22,7 @@ public class WebMvcSecurityConfig implements WebMvcConfigurer {
         // Only what the two Android apps call. The dashboard shares /api/otp/send, so OtpController checks that one itself.
         // The same list is in the apps: vayuratha-ecom/utils/appIntegrity.js and voneOperators/src/lib/appIntegrity.ts
         registry.addInterceptor(playIntegrityInterceptor).addPathPatterns(
-                "/api/auth/login", "/api/auth/google", "/api/auth/register", "/api/auth/reset-password",
+                "/api/auth/login", "/api/auth/mobile/send-otp", "/api/auth/mobile/login", "/api/auth/google", "/api/auth/register", "/api/auth/reset-password",
                 "/api/v1/pilot-auth/send-otp",
                 "/api/v1/payment/create-order", "/api/v1/service-enrollments/payment/create-order",
                 "/api/v1/courses/enrollments/*/payment/create", "/api/v1/rpce-enroll/*/payment/create");

@@ -723,6 +723,7 @@ public class CourseServiceImpl implements CourseService {
                                             + status.name().replace("_", " "),
                                     Map.of(
                                             "type", "COURSE_STATUS",
+                                            "target", "MyCourses",
                                             "id", enrollment.getEnrollmentId()
                                     )
                             )

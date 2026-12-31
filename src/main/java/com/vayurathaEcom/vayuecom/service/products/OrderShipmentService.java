@@ -101,7 +101,7 @@ public class OrderShipmentService {
                     expoPushService.sendPushNotification(user.getPushToken(), "Order Shipped",
                             "Your order " + order.getOrderId() + " is on the way with " + order.getCourierName()
                                     + ". Tracking ID: " + order.getTrackingNumber(),
-                            Map.of("orderId", order.getOrderId(), "type", "ORDER_STATUS"));
+                            Map.of("orderId", order.getOrderId(), "type", "ORDER_STATUS", "target", "TrackOrders"));
                 }
             });
         } catch (Exception e) {

@@ -37,6 +37,8 @@ public class AuthController {
     private final ReferralCodeRepository referralCodeRepository;
     private final ReferralRepository referralRepository;
     private final AccessGuard accessGuard;
+    private final com.vayurathaEcom.vayuecom.service.OtpService otpService;
+    private final com.vayurathaEcom.vayuecom.security.OtpSendGuard sendGuard;
     private final com.vayurathaEcom.vayuecom.service.CloudinaryService cloudinaryService;
 
     @PostMapping("/register")
@@ -47,6 +49,33 @@ public class AuthController {
     @PostMapping("/login")
     public ResponseEntity<ApiResponseDto<?>> login(@Valid @RequestBody LoginRequestDto  request){
         return toResponseEntity(authService.login(request));
+    }
+
+    /** Login with the registered mobile number: sends the OTP, only to a number that has an account. */
+    @PostMapping("/mobile/send-otp")
+    public ResponseEntity<ApiResponseDto<?>> sendLoginOtp(@Valid @RequestBody MobileOtpRequest request, jakarta.servlet.http.HttpServletRequest http) {
+        sendGuard.acquire(request.mobile(), http); // before looking: nobody can test many numbers
+        boolean failed = false;
+        try {
+            ApiResponseDto<?> problem = authService.mobileLoginProblem(request.mobile());
+            if (problem != null) return toResponseEntity(problem);
+            ApiResponseDto<?> sent = otpService.sendOtp(request.mobile(), com.vayurathaEcom.vayuecom.enums.OtpType.MOBILE);
+            failed = !sent.isSuccess();
+            return toResponseEntity(sent);
+        } finally {
+            if (failed) sendGuard.release(request.mobile());
+        }
+    }
+
+    @PostMapping("/mobile/login")
+    public ResponseEntity<ApiResponseDto<?>> loginWithMobile(@Valid @RequestBody MobileOtpRequest request) {
+        return toResponseEntity(authService.loginWithMobile(request));
+    }
+
+    /** A logged-in customer (Google login) adds a mobile number. The OTP comes from /api/otp/send. */
+    @PostMapping("/mobile/verify")
+    public ResponseEntity<ApiResponseDto<?>> verifyMobile(@Valid @RequestBody MobileOtpRequest request) {
+        return toResponseEntity(authService.verifyMobile(accessGuard.requireMobileUserId(), request));
     }
 
     @GetMapping("/users")

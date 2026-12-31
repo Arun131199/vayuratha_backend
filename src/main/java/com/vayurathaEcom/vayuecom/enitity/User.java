@@ -25,7 +25,8 @@ public class User{
     @Column(nullable = false,unique = true)
     private String email;
 
-    @Column(nullable = false,unique = true)
+    /** Empty for a Google login until the customer verifies a number. */
+    @Column(unique = true)
     private String mobile;
 
     @Column(nullable = false)

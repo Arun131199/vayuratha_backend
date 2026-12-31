@@ -203,6 +203,57 @@ public class AuthServiceImpl implements AuthService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public ApiResponseDto<?> mobileLoginProblem(String mobile) {
+        User user = userRepository.findByMobile(mobile).orElse(null);
+        if (user == null) return failed(404, "No account with this mobile number. Please sign up, or continue with Google");
+        return Boolean.FALSE.equals(user.getActive()) ? disabledAccount() : null;
+    }
+
+    @Override
+    @Transactional
+    public ApiResponseDto<?> loginWithMobile(MobileOtpRequest request) {
+        ApiResponseDto<?> wrong = checkMobileOtp(request);
+        if (wrong != null) return wrong;
+        ApiResponseDto<?> problem = mobileLoginProblem(request.mobile());
+        if (problem != null) return problem;
+        User user = userRepository.findByMobile(request.mobile()).orElseThrow();
+        otpService.consume(request.mobile(), OtpType.MOBILE);
+        user.setMobileVerified(true);
+        userRepository.save(user);
+        return ApiResponseDto.builder().success(true).statusCode(200).message("Login Successful").data(buildLoginResponse(user)).build();
+    }
+
+    @Override
+    @Transactional
+    public ApiResponseDto<?> verifyMobile(Long userId, MobileOtpRequest request) {
+        ApiResponseDto<?> wrong = checkMobileOtp(request);
+        if (wrong != null) return wrong;
+        if (userRepository.existsByMobileAndIdNot(request.mobile(), userId)) {
+            return failed(409, "This number already has another account. Log out and log in with this mobile number");
+        }
+        User user = userRepository.findById(userId).orElseThrow();
+        otpService.consume(request.mobile(), OtpType.MOBILE);
+        user.setMobile(request.mobile());
+        user.setMobileVerified(true);
+        userRepository.save(user);
+        return ApiResponseDto.builder().success(true).statusCode(200).message("Mobile number verified")
+                .data(java.util.Map.of("mobile", user.getMobile())).build();
+    }
+
+    /** The answer for a missing or wrong OTP; null when it is right. */
+    private ApiResponseDto<?> checkMobileOtp(MobileOtpRequest request) {
+        if (request.otp() == null || request.otp().isBlank()) return failed(400, "Please enter the OTP");
+        ApiResponseDto<?> result = otpService.verifyOtp(OtpVerifyRequestDto.builder()
+                .identifier(request.mobile()).otp(request.otp().trim()).otpType(OtpType.MOBILE).build());
+        return result.isSuccess() ? null : result;
+    }
+
+    private static ApiResponseDto<?> failed(int status, String message) {
+        return ApiResponseDto.builder().success(false).statusCode(status).message(message).build();
+    }
+
+    @Override
     @Transactional
     public ResponseEntity<ApiResponseDto<?>> googleAuth(GoogleAuthRequestDto request) {
         GoogleIdToken idToken;
@@ -249,13 +300,12 @@ public class AuthServiceImpl implements AuthService {
             user = User.builder()
                     .name(name != null ? name : "Google User")
                     .email(email)
-                    .mobile("GOOGLE_" + googleId)
                     .password(passwordEncoder.encode(java.util.UUID.randomUUID().toString()))
                     .profileImage(picture)
                     .authProvider(AuthProvider.GOOGLE)
                     .providerId(googleId)
                     .emailVerified(true)
-                    .mobileVerified(true)
+                    .mobileVerified(false) // the app asks for the number right after this login
                     .active(true)
                     .build();
             userRepository.save(user);
@@ -379,7 +429,7 @@ public class AuthServiceImpl implements AuthService {
                     .build();
         }
 
-        if (!user.getMobile().equals(request.getMobile())
+        if (!request.getMobile().equals(user.getMobile())
                 && userRepository.existsByMobileAndIdNot(request.getMobile(), user.getId())) {
             return ApiResponseDto.builder()
                     .success(false)
@@ -389,7 +439,7 @@ public class AuthServiceImpl implements AuthService {
         }
 
         // the new email / mobile must really belong to this person
-        if (!user.getMobile().equals(request.getMobile())
+        if (!request.getMobile().equals(user.getMobile())
                 && !otpService.isVerified(request.getMobile(), OtpType.MOBILE)) {
             return notVerified("Please verify your new mobile number with the OTP");
         }
@@ -397,6 +447,7 @@ public class AuthServiceImpl implements AuthService {
                 && !otpService.isVerified(request.getEmail(), OtpType.EMAIL)) {
             return notVerified("Please verify your new email with the OTP. Change your email and mobile one at a time");
         }
+        if (!request.getMobile().equals(user.getMobile())) user.setMobileVerified(true);
         otpService.consume(request.getMobile(), OtpType.MOBILE);
         otpService.consume(request.getEmail(), OtpType.EMAIL);
 

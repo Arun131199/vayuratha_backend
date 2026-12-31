@@ -48,6 +48,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
         "spring.datasource.url=${TEST_DB_URL}",
         "spring.datasource.username=${TEST_DB_USERNAME:postgres}",
         "spring.datasource.password=${TEST_DB_PASSWORD:}",
+        "spring.datasource.hikari.maximum-pool-size=4", // each test class with its own mocks keeps a pool open
         "spring.jpa.hibernate.ddl-auto=update",
         "spring.jpa.properties.hibernate.hbm2ddl.create_namespaces=true",
         "jwt.secret=dGVzdC1vbmx5LXNlY3JldC10ZXN0LW9ubHktc2VjcmV0LXRlc3Qtb25seS1zZWNyZXQtdGVzdC1vbmx5LXNlY3JldA==",

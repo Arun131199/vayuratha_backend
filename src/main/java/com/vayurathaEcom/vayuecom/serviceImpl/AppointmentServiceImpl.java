@@ -132,6 +132,7 @@ public class AppointmentServiceImpl implements AppointmentService {
                                             + status.name().replace("_", " "),
                                     java.util.Map.of(
                                             "type", "APPOINTMENT_STATUS",
+                                            "target", "BookAppointment",
                                             "id", appointment.getAppointmentId()
                                     )
                             )

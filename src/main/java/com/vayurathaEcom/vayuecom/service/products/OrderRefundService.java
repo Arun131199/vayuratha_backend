@@ -218,7 +218,7 @@ public class OrderRefundService {
                                     + " has been sent to your original payment method."
                                     : "We couldn't send your refund " + amount + "for order " + order.getOrderId()
                                     + " yet. Our team is checking it.",
-                            Map.of("orderId", order.getOrderId(), "type", "ORDER_STATUS")));
+                            Map.of("orderId", order.getOrderId(), "type", "ORDER_STATUS", "target", "TrackOrders")));
         } catch (Exception ex) {
             log.warn("Refund push failed for order {}: {}", order.getOrderId(), ex.getMessage());
         }

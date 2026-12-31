@@ -39,6 +39,8 @@ guest POST /api/admin/auth/login/verify-device
 guest POST /api/auth/google
 guest POST /api/auth/login
 guest POST /api/auth/logout
+guest POST /api/auth/mobile/login
+guest POST /api/auth/mobile/send-otp
 guest POST /api/auth/register
 guest POST /api/auth/reset-password
 guest POST /api/otp/send
@@ -119,6 +121,9 @@ customer POST /api/admin/auth/login/verify-device
 customer POST /api/auth/google
 customer POST /api/auth/login
 customer POST /api/auth/logout
+customer POST /api/auth/mobile/login
+customer POST /api/auth/mobile/send-otp
+customer POST /api/auth/mobile/verify
 customer POST /api/auth/register
 customer POST /api/auth/reset-password
 customer POST /api/business-enquiries
@@ -217,6 +222,8 @@ pilot POST /api/admin/auth/login/verify-device
 pilot POST /api/auth/google
 pilot POST /api/auth/login
 pilot POST /api/auth/logout
+pilot POST /api/auth/mobile/login
+pilot POST /api/auth/mobile/send-otp
 pilot POST /api/auth/register
 pilot POST /api/auth/reset-password
 pilot POST /api/business-enquiries
@@ -339,6 +346,8 @@ staff POST /api/admin/auth/logout
 staff POST /api/auth/google
 staff POST /api/auth/login
 staff POST /api/auth/logout
+staff POST /api/auth/mobile/login
+staff POST /api/auth/mobile/send-otp
 staff POST /api/auth/register
 staff POST /api/auth/reset-password
 staff POST /api/business-enquiries
