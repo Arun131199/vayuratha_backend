@@ -505,9 +505,13 @@ public class RpcServiceImpl implements RpcService {
 
     @Override
     @Transactional
-    public ApiResponseDto<?> createPaymentOrder(String enrollmentId, String option, String couponCode, Long addOnSlotId, Long comboId) {
+    public ApiResponseDto<?> createPaymentOrder(String enrollmentId, String option, String couponCode, Long addOnSlotId, Long comboId, Long courseId) {
         RpcEnroll enrollment = rpcRepository.findByEnrollmentIdForUpdate(enrollmentId).orElse(null);
         if (enrollment == null) {
+            return error(404, "RPC enrollment not found");
+        }
+
+        if (someoneElses(enrollment)) {
             return error(404, "RPC enrollment not found");
         }
 
@@ -516,7 +520,7 @@ public class RpcServiceImpl implements RpcService {
         BigDecimal amount;
         com.vayurathaEcom.vayuecom.service.coupon.PromoCouponService.Quote promo = null;
         com.vayurathaEcom.vayuecom.service.course.CourseAddOn addOn = null;
-        BigDecimal addOnAmount = BigDecimal.ZERO;
+        BigDecimal addOnAmount = BigDecimal.ZERO, addOnNow = BigDecimal.ZERO;
 
         if ("BALANCE".equals(type)) {
             if (!isMine(enrollment)) {
@@ -555,22 +559,14 @@ public class RpcServiceImpl implements RpcService {
                 fee = promo.finalAmount().subtract(addOnAmount);
             }
             enrollment.setTotalFee(fee);
-            switch (type) {
-                case "FULL" -> amount = fee;
-                case "INITIAL" -> {
-                    if (rpto.getInitialAmount() == null) {
-                        return error(400, "This RPTO takes full payment only");
-                    }
-                    amount = rpto.getInitialAmount().min(fee);
-                }
-                default -> {
-                    return error(400, "Please choose a payment option");
-                }
-            }
+            BigDecimal courseInitial = courseBatches.rpcInitialAmount(courseId);
+            var now = com.vayurathaEcom.vayuecom.service.course.CourseAddOn.payNow(type, fee,
+                    courseInitial != null ? courseInitial : rpto.getInitialAmount(), addOn, addOnAmount);
+            amount = now.base();
+            addOnNow = now.addOn();
         }
 
-        // Part payment is for the RPC fee only: the add-on course is paid in full now
-        BigDecimal payNow = amount.add(addOnAmount);
+        BigDecimal payNow = amount.add(addOnNow);
         if (payNow.signum() <= 0) {
             return error(400, "There is nothing to pay");
         }
@@ -584,7 +580,7 @@ public class RpcServiceImpl implements RpcService {
             String orderId = order.get("id");
             paymentRepository.save(RpcPayment.builder()
                     .enrollmentId(enrollmentId).type(type).amount(amount)
-                    .addOnEnrollmentId(addOn == null ? null : addOn.enrollmentId()).addOnAmount(addOn == null ? null : addOnAmount)
+                    .addOnEnrollmentId(addOn == null ? null : addOn.enrollmentId()).addOnAmount(addOn == null ? null : addOnNow).addOnFee(addOn == null ? null : addOnAmount)
                     .fee(paid ? null : enrollment.getTotalFee())
                     .status(RpcPayment.CREATED).razorpayOrderId(orderId).build());
             if (promo != null) {
@@ -694,7 +690,7 @@ public class RpcServiceImpl implements RpcService {
                             ? EnrollmentStatus.ENROLLED
                             : EnrollmentStatus.PAYMENT_APPROVED);
                 }
-                var course = courseBatches.confirmAddOn(payment.getAddOnEnrollmentId(), payment.getAddOnAmount(),
+                var course = courseBatches.confirmAddOn(payment.getAddOnEnrollmentId(), payment.getAddOnAmount(), payment.getAddOnFee(),
                         request.getRazorpayOrderId(), request.getRazorpayPaymentId(), request.getRazorpaySignature());
                 if (course != null) {
                     enrollment.setAddOnCourse(course.getCourse().getCourseName() + " (" + course.getEnrollmentId() + ")"
@@ -744,6 +740,11 @@ public class RpcServiceImpl implements RpcService {
         }).toList());
     }
 
+    /** Booked from another customer's account. Old bookings have no account; staff are not limited. */
+    private boolean someoneElses(RpcEnroll enrollment) {
+        return accessGuard.isMobileUser() && enrollment.getUserId() != null && !enrollment.getUserId().equals(accessGuard.mobileUserId());
+    }
+
     private boolean isMine(RpcEnroll enrollment) {
         Long me = accessGuard.mobileUserId();
         if (me == null) return false;
@@ -788,6 +789,9 @@ public class RpcServiceImpl implements RpcService {
     @Override
     @Transactional
     public ApiResponseDto<?> selectSlot(String enrollmentId, RpcSlotSelectionRequest request) {
+        if (rpcRepository.findByEnrollmentId(enrollmentId).filter(this::someoneElses).isPresent()) {
+            return error(404, "RPC enrollment not found");
+        }
         return rpcBatchService.reserveSlotForStudent(enrollmentId, request.getSlotId());
     }
 

@@ -107,8 +107,8 @@ public class NotificationSendService {
             }
 
             String firstName = firstName(user.getName());
-            String personalTitle = title.replace("{name}", firstName);
-            String personalBody = body.replace("{name}", firstName);
+            String personalTitle = target.fill(title, firstName);
+            String personalBody = target.fill(body, firstName);
             String token = user.getPushToken();
 
             NotificationLog entry = new NotificationLog();

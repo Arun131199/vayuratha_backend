@@ -38,6 +38,11 @@ public class CourseEnrollmentResponse {
     private String bookedWith;
     private String comboName;
 
+    // totalFee is empty for payments made before it was saved
+    private java.math.BigDecimal totalFee;
+    private java.math.BigDecimal amountPaid;
+    private java.math.BigDecimal balance;
+
     // batch (slot) details
     private Long batchSlotId;
     private LocalDate batchStartDate;

@@ -52,6 +52,8 @@ public class CourseRequestDTO {
 
     /** Left out by an older dashboard: kept as it was. Empty: removed. */
     private String tag;
+    /** 0: full payment only. */
+    private BigDecimal initialAmount;
     private String candidatesText;
     private String instructor;
     private Integer maxStudents;

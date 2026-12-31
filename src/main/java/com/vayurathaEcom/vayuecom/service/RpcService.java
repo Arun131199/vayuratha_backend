@@ -25,10 +25,10 @@ public interface RpcService {
     ApiResponseDto<?> getRemarks(Long id);
     ApiResponseDto<?> getMyAssignedLeads(String currentUserEmail);
     /** option: FULL (default), INITIAL or BALANCE. */
-    ApiResponseDto<?> createPaymentOrder(String enrollmentId, String option, String couponCode, Long addOnSlotId, Long comboId);
+    ApiResponseDto<?> createPaymentOrder(String enrollmentId, String option, String couponCode, Long addOnSlotId, Long comboId, Long courseId);
 
     default ApiResponseDto<?> createPaymentOrder(String enrollmentId, String option) {
-        return createPaymentOrder(enrollmentId, option, null, null, null);
+        return createPaymentOrder(enrollmentId, option, null, null, null, null);
     }
     ApiResponseDto<?> getMyBookings();
     ApiResponseDto<?> verifyPayment(RpcPaymentVerifyRequest request);

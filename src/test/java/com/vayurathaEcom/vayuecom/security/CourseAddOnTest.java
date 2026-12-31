@@ -391,6 +391,9 @@ class CourseAddOnTest extends SecurityTestBase {
     void everyCourseOfTheRemotePilotCategoryIsRpc() throws Exception {
         CoursesEntity small = agri.getCourse(); // its name says nothing about RPC
         assertThat(ok(send(get(COURSES + "/" + small.getId()), token)).getJSONObject("data").getBoolean("rpc")).isFalse();
+        small.setCourseCategory("RPC");
+        courses.save(small);
+        assertThat(ok(send(get(COURSES + "/" + small.getId()), token)).getJSONObject("data").getBoolean("rpc")).isTrue();
         small.setCourseCategory("Remote Pilot Certificate");
         courses.save(small);
         CoursesEntity combo = combo(small, mapping.getCourse(), 50000);
@@ -402,5 +405,116 @@ class CourseAddOnTest extends SecurityTestBase {
         RpcEnroll r = rpc(null);
         order(RPC + "/" + r.getEnrollmentId(), "comboId", combo.getId().toString(), "addOnSlotId", mapping.getId().toString());
         assertThat(lastPaise).isEqualTo(50000_00);
+    }
+
+    private void initial(CoursesEntity c, int amount) {
+        c.setInitialAmount(BigDecimal.valueOf(amount));
+        courses.save(c);
+    }
+
+    @Test
+    void initialAmountNowAndTheBalanceLater() throws Exception {
+        CourseEnrollment e = start(agri);
+        String url = COURSES + "/enrollments/" + e.getEnrollmentId();
+        assertThat(send(post(url + "/payment/create").param("option", "INITIAL"), token).getStatus()).as("not set for this course").isEqualTo(400);
+        initial(agri.getCourse(), 2000);
+        String first = order(url, "option", "INITIAL");
+        assertThat(lastPaise).isEqualTo(2000_00);
+        assertThat(pay(COURSES, e.getEnrollmentId(), first).getInt("balance")).isEqualTo(8000);
+        initial(agri.getCourse(), 5000); // a later change does not touch this student
+        JSONObject row = ok(send(get(COURSES + "/enrollments/user/" + me.getId()), token)).getJSONArray("data").getJSONObject(0);
+        assertThat(List.of(row.getInt("totalFee"), row.getInt("amountPaid"), row.getInt("balance"))).containsExactly(10000, 2000, 8000);
+
+        assertThat(send(post(url + "/payment/create").param("option", "BALANCE"), tokenFor(customer("Other"))).getStatus()).isEqualTo(403);
+        String rest = order(url, "option", "BALANCE");
+        assertThat(lastPaise).isEqualTo(8000_00);
+        pay(COURSES, e.getEnrollmentId(), rest);
+        assertThat(pay(COURSES, e.getEnrollmentId(), rest).getInt("balance")).isZero(); // sent twice, counted once
+        assertThat(mine(agri).getAmountPaid()).isEqualByComparingTo("10000");
+        assertThat(send(post(url + "/payment/create").param("option", "BALANCE"), token).getStatus()).isEqualTo(400);
+    }
+
+    @Test
+    void staffMarkTheBalanceAsReceived() throws Exception {
+        initial(agri.getCourse(), 2000);
+        CourseEnrollment e = start(agri);
+        pay(COURSES, e.getEnrollmentId(), order(COURSES + "/enrollments/" + e.getEnrollmentId(), "option", "INITIAL"));
+        String url = COURSES + "/enrollments/" + e.getId() + "/balance-received";
+        assertThat(send(patch(url), token).getStatus()).isEqualTo(403);
+        String staff = staffToken("Course", EnumSet.of(Permission.COURSE_ENROLLMENT_UPDATE));
+        ok(send(patch(url), staff));
+        assertThat(mine(agri).balance()).isEqualByComparingTo("0");
+        assertThat(send(patch(url), staff).getStatus()).isEqualTo(400);
+    }
+
+    @Test
+    void eachCourseHasItsOwnInitialAmountAndAComboHasOne() throws Exception {
+        initial(agri.getCourse(), 2000);
+        RpcEnroll r = rpc(5000);
+        String url = RPC + "/" + r.getEnrollmentId(), slot = agri.getId().toString();
+        String own = order(url, "option", "INITIAL", "addOnSlotId", slot);
+        assertThat(lastPaise).isEqualTo(7000_00);
+        CoursesEntity combo = combo(course("Remote Pilot Training ", 30900), agri.getCourse(), 45000);
+        initial(combo, 10000);
+        String id = combo.getId().toString();
+        String part = order(url, "option", "INITIAL", "addOnSlotId", slot, "comboId", id);
+        assertThat(lastPaise).isEqualTo(10000_00);
+        assertThat(own).isNotEqualTo(part);
+        // 10000 shared by 36000 : 9000
+        assertThat(pay(RPC, r.getEnrollmentId(), part).getInt("balance")).isEqualTo(28000);
+        assertThat(mine(agri).getAmountPaid()).isEqualByComparingTo("2000");
+        assertThat(mine(agri).balance()).isEqualByComparingTo("7000");
+    }
+
+    @Test
+    void staffSetTheInitialAmount() throws Exception {
+        String staff = staffToken("Course", EnumSet.of(Permission.COURSE_WRITE, Permission.COURSE_UPDATE)), n = unique();
+        JSONObject c = new JSONObject().put("courseName", "Initial " + n).put("courseCode", n).put("courseDescription", "d").put("coursePrice", 25000)
+                .put("courseCategory", "Pilot").put("courseDuration", "4 days").put("courseHighlights", new JSONArray(List.of("h"))).put("courseLearnContent", new JSONArray(List.of("l")))
+                .put("courseSchedule", new JSONArray("[{\"dayNumber\":1,\"day\":\"Day 1\",\"topic\":\"t\",\"content\":[\"c\"]}]"))
+                .put("comboCourseIds", new JSONArray(List.of(agri.getCourse().getId(), mapping.getCourse().getId())));
+        assertThat(saveCourse(c.put("initialAmount", 25000), staff).getContentAsString()).contains("less than the course price");
+        assertThat(saveCourse(c.put("initialAmount", -5), staff).getStatus()).isEqualTo(400);
+        var made = saveCourse(c.put("initialAmount", 5000), staff);
+        assertThat(new JSONObject(made.getContentAsString()).getJSONObject("data").getInt("initialAmount")).isEqualTo(5000);
+        c.put("courseName", "Initial 0 " + n).put("courseCode", n + "b");
+        c.put("comboCourseIds", new JSONArray(List.of(agri.getCourse().getId(), mapping.getCourse().getId())));
+        assertThat(new JSONObject(saveCourse(c.put("initialAmount", 0), staff).getContentAsString()).getJSONObject("data").isNull("initialAmount")).isTrue();
+    }
+
+    @Test
+    void nobodyBooksWithoutLogin() throws Exception {
+        RpcEnroll r = rpc(null);
+        CourseEnrollment c = start(agri);
+        assertThat(mvc.perform(multipart(HttpMethod.POST, RPC + "/enroll")).andReturn().getResponse().getStatus()).isEqualTo(401);
+        for (String url : List.of(RPC + "/" + r.getEnrollmentId() + "/payment/create", RPC + "/" + r.getEnrollmentId() + "/slot", COURSES + "/enroll",
+                COURSES + "/enrollments/" + c.getEnrollmentId() + "/slot", COURSES + "/enrollments/" + c.getEnrollmentId() + "/payment/create")) {
+            assertThat(call(HttpMethod.POST, url, null)).as(url).isEqualTo(401);
+        }
+        String other = tokenFor(customer("Other"));
+        assertThat(call(HttpMethod.POST, RPC + "/" + r.getEnrollmentId() + "/payment/create", other)).isEqualTo(404);
+        assertThat(send(post(RPC + "/" + r.getEnrollmentId() + "/slot").contentType("application/json").content("{\"slotId\":1}"), other).getStatus()).isEqualTo(404);
+        assertThat(rpcs.findById(r.getId()).orElseThrow().getBatchSlot()).isNotNull();
+    }
+
+    @Test
+    void anRpcCourseCanHaveItsOwnInitialAmount() throws Exception {
+        CoursesEntity small = course("Small Class ", 30090);
+        small.setCourseCategory("RPC");
+        courses.save(small);
+        RpcEnroll r = rpc(2000);
+        String url = RPC + "/" + r.getEnrollmentId(), id = small.getId().toString(), slot = agri.getId().toString();
+        order(url, "option", "INITIAL", "courseId", id);
+        assertThat(lastPaise).as("not set: the RPTO's").isEqualTo(2000_00);
+        order(url, "option", "INITIAL", "courseId", id, "addOnSlotId", slot);
+        assertThat(lastPaise).as("an add-on without its own amount is paid in full").isEqualTo(12000_00);
+        initial(small, 3000);
+        initial(agri.getCourse(), 1500);
+        order(url, "option", "INITIAL", "courseId", mapping.getCourse().getId().toString());
+        assertThat(lastPaise).as("not an RPC course").isEqualTo(2000_00);
+        String both = order(url, "option", "INITIAL", "courseId", id, "addOnSlotId", slot);
+        assertThat(lastPaise).isEqualTo(4500_00);
+        assertThat(pay(RPC, r.getEnrollmentId(), both).getInt("balance")).isEqualTo(37000);
+        assertThat(mine(agri).balance()).isEqualByComparingTo("8500");
     }
 }

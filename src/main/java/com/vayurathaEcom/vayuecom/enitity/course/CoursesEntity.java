@@ -104,14 +104,22 @@ public class CoursesEntity {
         return comboFirstId != null;
     }
 
-    /** RPC is booked with documents and an RPTO: every course of the "Remote Pilot" category, or with that in its name. */
+    /** RPC is booked with documents and an RPTO: every course of a category called "Remote Pilot..." or "RPC", or with "Remote Pilot" in its own name. */
     public boolean rpc() {
-        String words = courseName + " | " + courseCategory + " | " + (category == null ? "" : category.getName());
-        return !combo() && RPC_NAME.matcher(words).find();
+        String categories = courseCategory + " | " + (category == null ? "" : category.getName());
+        return !combo() && (RPC_NAME.matcher(String.valueOf(courseName)).find() || RPC_CATEGORY.matcher(categories).find());
     }
 
     private static final java.util.regex.Pattern RPC_NAME =
             java.util.regex.Pattern.compile("remote\\s+pilot", java.util.regex.Pattern.CASE_INSENSITIVE);
+
+    /** What a customer may pay first to confirm the seat; the rest is paid later. Empty: full payment only.
+     *  On an RPC course it is used instead of the RPTO's initial amount; empty: the RPTO's. */
+    @Column(name = "initial_amount", precision = 10, scale = 2)
+    private BigDecimal initialAmount;
+
+    private static final java.util.regex.Pattern RPC_CATEGORY =
+            java.util.regex.Pattern.compile("remote\\s+pilot|\\brpc\\b", java.util.regex.Pattern.CASE_INSENSITIVE);
 
     /** Short label on the course in the app, e.g. "DGCA Approved". Empty: no label. */
     @Column(length = 30)

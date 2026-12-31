@@ -46,9 +46,7 @@ guest POST /api/otp/verify
 guest POST /api/v1/appointments
 guest POST /api/v1/pilot-auth/send-otp
 guest POST /api/v1/pilot-auth/verify-otp
-guest POST /api/v1/rpce-enroll/enroll
 guest POST /api/v1/rpce-enroll/payment/verify
-guest POST /api/v1/rpce-enroll/{enrollmentId}/payment/create
 
 # ---- customer
 customer GET /api/mobile/coupons/home
@@ -245,9 +243,7 @@ pilot DELETE /api/v1/pilots/me/jobs/{id}/photos/{photoId}
 pilot POST /api/v1/pilots/me/jobs/{id}/review
 pilot POST /api/v1/products/orders/{orderId}/invoice/email
 pilot POST /api/v1/products/replacements/{orderId}
-pilot POST /api/v1/rpce-enroll/enroll
 pilot POST /api/v1/rpce-enroll/payment/verify
-pilot POST /api/v1/rpce-enroll/{enrollmentId}/payment/create
 pilot POST /api/v1/rpce-enroll/{enrollmentId}/slot
 pilot POST /api/v1/service-enrollments
 pilot POST /api/v1/services/search
@@ -365,9 +361,7 @@ staff POST /api/v1/pilot-auth/send-otp
 staff POST /api/v1/pilot-auth/verify-otp
 staff POST /api/v1/products/orders/{orderId}/invoice/email
 staff POST /api/v1/products/replacements/{orderId}
-staff POST /api/v1/rpce-enroll/enroll
 staff POST /api/v1/rpce-enroll/payment/verify
-staff POST /api/v1/rpce-enroll/{enrollmentId}/payment/create
 staff POST /api/v1/rpce-enroll/{enrollmentId}/slot
 staff POST /api/v1/service-enrollments
 staff POST /api/v1/services/search

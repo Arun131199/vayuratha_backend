@@ -26,8 +26,15 @@ public class NotificationDtos {
             int itemCount,
             String itemsSummary,
             LocalDateTime since,
-            LocalDateTime lastNotifiedAt
+            LocalDateTime lastNotifiedAt,
+            /* still to pay, for BALANCE_DUE_COURSES; null for the other segments */
+            java.math.BigDecimal balance
     ) {
+        /** Fills in {name}, {course} and {balance}. */
+        public String fill(String text, String firstName) {
+            return text.replace("{name}", firstName).replace("{course}", itemsSummary)
+                    .replace("{balance}", balance == null ? "the amount" : "₹" + String.format(java.util.Locale.forLanguageTag("en-IN"), "%,.0f", balance));
+        }
     }
 
     public record SendRequest(

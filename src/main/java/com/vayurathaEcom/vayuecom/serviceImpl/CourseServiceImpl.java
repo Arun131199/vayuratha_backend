@@ -119,6 +119,7 @@ public class CourseServiceImpl implements CourseService {
                 .comboFirstId(combo == null ? null : combo.get(0).getId())
                 .comboSecondId(combo == null ? null : combo.get(1).getId())
                 .tag(label(dto.getTag(), null))
+                .initialAmount(dto.getInitialAmount())
                 .candidatesText(label(dto.getCandidatesText(), null))
                 .instructor(dto.getInstructor())
                 .maxStudents(dto.getMaxStudents() != null ? dto.getMaxStudents() : 30)
@@ -127,6 +128,7 @@ public class CourseServiceImpl implements CourseService {
                 .build();
 
         setCourseSchedules(entity, dto.getCourseSchedule());
+        checkInitialAmount(entity);
 
         CoursesEntity saved = courseRepo.save(entity);
         log.info("Course created: {}", courseId);
@@ -192,6 +194,8 @@ public class CourseServiceImpl implements CourseService {
         course.setCourseHighlights(dto.getCourseHighlights());
         course.setCourseLearnContent(dto.getCourseLearnContent());
         course.setTag(label(dto.getTag(), course.getTag()));
+        if (dto.getInitialAmount() != null) course.setInitialAmount(dto.getInitialAmount());
+        checkInitialAmount(course);
         course.setCandidatesText(label(dto.getCandidatesText(), course.getCandidatesText()));
         course.setInstructor(dto.getInstructor());
         if (dto.getMaxStudents() != null) {
@@ -374,6 +378,18 @@ public class CourseServiceImpl implements CourseService {
                 two.stream().map(x -> new CourseResponse.ComboCourse(x.getId(), x.getCourseName(), x.getCourseImage(), x.getCoursePrice(),
                         x.getCourseDuration(), x.rpc(), userId != null && enrollRepo.findByUserIdAndCourseId(userId, x.getId())
                         .filter(e -> e.getPaymentStatus() == com.vayurathaEcom.vayuecom.enums.PaymentStatus.SUCCESS).isPresent())).toList());
+    }
+
+    private static void checkInitialAmount(CoursesEntity c) {
+        if (c.getInitialAmount() == null || c.getInitialAmount().signum() == 0) {
+            c.setInitialAmount(null);
+            return;
+        }
+        String problem = c.getInitialAmount().compareTo(java.math.BigDecimal.ONE) < 0 || c.getInitialAmount().compareTo(c.getCoursePrice()) >= 0
+                ? "The initial amount must be less than the course price" : null;
+        if (problem != null) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST, problem);
+        }
     }
 
     private static String label(String value, String current) {
@@ -972,6 +988,7 @@ public class CourseServiceImpl implements CourseService {
                 .rpc(c.rpc())
                 .combo(comboView(c, userId))
                 .tag(c.getTag())
+                .initialAmount(c.getInitialAmount())
                 .candidatesText(c.getCandidatesText())
                 .instructor(c.getInstructor())
                 .maxStudents(c.getMaxStudents())
@@ -1006,6 +1023,9 @@ public class CourseServiceImpl implements CourseService {
                 .paymentReference(e.getPaymentReference())
                 .paymentStatus(e.getPaymentStatus() != null ? e.getPaymentStatus().name() : null)
                 .comboName(e.getComboName())
+                .totalFee(e.getTotalFee())
+                .amountPaid(e.getAmountPaid())
+                .balance(e.balance())
                 .bookedWith(e.getPaymentStatus() != com.vayurathaEcom.vayuecom.enums.PaymentStatus.SUCCESS ? null
                         : e.getBundleWith() != null ? e.getBundleWith() : e.getAddOnEnrollmentId())
                 .batchSlotId(e.getBatchSlot() != null ? e.getBatchSlot().getId() : null)

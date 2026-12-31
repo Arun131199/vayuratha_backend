@@ -130,6 +130,20 @@ public class CourseEnrollment {
     @Column(name = "order_amount", precision = 12, scale = 2)
     private java.math.BigDecimal orderAmount;
 
+    /** The whole fee of this course on the open payment order; orderAmount is the part paid with that order. */
+    @Column(name = "order_fee", precision = 12, scale = 2)
+    private java.math.BigDecimal orderFee;
+
+    /** The fee agreed when the first payment was made. */
+    @Column(name = "total_fee", precision = 12, scale = 2)
+    private java.math.BigDecimal totalFee;
+
+    /** What a confirmed student still has to pay. */
+    public java.math.BigDecimal balance() {
+        if (paymentStatus != com.vayurathaEcom.vayuecom.enums.PaymentStatus.SUCCESS || totalFee == null || amountPaid == null) return java.math.BigDecimal.ZERO;
+        return totalFee.subtract(amountPaid).max(java.math.BigDecimal.ZERO);
+    }
+
     /** What was paid for this course. Empty for payments made before this was saved. */
     @Column(name = "amount_paid", precision = 12, scale = 2)
     private java.math.BigDecimal amountPaid;

@@ -33,6 +33,11 @@ public class AdminNotificationRuleController {
         return respond("Rule updated", ruleService.update(segment, request, currentAdmin()));
     }
 
+    @GetMapping("/automation/status")
+    public ResponseEntity<ApiResponseDto<?>> status() {
+        return respond("Automation status", java.util.Map.of("schedulerOn", automationService.schedulerOn()));
+    }
+
     /** dryRun=true only counts who would get a notification. */
     @PostMapping("/automation/run")
     public ResponseEntity<ApiResponseDto<?>> run(

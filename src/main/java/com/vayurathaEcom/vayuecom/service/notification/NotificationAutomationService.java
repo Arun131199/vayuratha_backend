@@ -71,6 +71,14 @@ public class NotificationAutomationService {
         executor.shutdown();
     }
 
+    @Value("${notifications.auto.scheduler-enabled:false}")
+    private String schedulerEnabled;
+
+    /** Whether this server sends by itself. When off, enabled rules only go out with "Run now". */
+    public boolean schedulerOn() {
+        return "true".equalsIgnoreCase(schedulerEnabled);
+    }
+
     @Transactional
     public AutoRunResult runCycle(boolean ignoreWindow, boolean dryRun) {
         if (!dryRun && !tryAcquireLock()) {
@@ -160,8 +168,8 @@ public class NotificationAutomationService {
                 }
 
                 String firstName = firstName(user.getName());
-                String title = rule.getTitle().replace("{name}", firstName);
-                String body = rule.getBody().replace("{name}", firstName);
+                String title = candidate.fill(rule.getTitle(), firstName);
+                String body = candidate.fill(rule.getBody(), firstName);
                 String token = user.getPushToken();
 
                 NotificationLog entry = new NotificationLog();

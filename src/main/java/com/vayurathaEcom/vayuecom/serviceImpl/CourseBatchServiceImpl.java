@@ -10,6 +10,7 @@ import com.vayurathaEcom.vayuecom.DTO.response.CourseBatchResponses;
 import com.vayurathaEcom.vayuecom.DTO.response.CourseEnrollmentResponse;
 import com.vayurathaEcom.vayuecom.enitity.CourseBatchSlot;
 import com.vayurathaEcom.vayuecom.enitity.course.CourseEnrollment;
+import com.vayurathaEcom.vayuecom.enitity.course.CoursePayment;
 import com.vayurathaEcom.vayuecom.enitity.course.CoursesEntity;
 import com.vayurathaEcom.vayuecom.enums.CourseStatus;
 import com.vayurathaEcom.vayuecom.enums.EnrollmentStatus;
@@ -17,6 +18,7 @@ import com.vayurathaEcom.vayuecom.enums.PaymentStatus;
 import com.vayurathaEcom.vayuecom.enums.SlotStatus;
 import com.vayurathaEcom.vayuecom.repository.course.CourseBatchSlotRepository;
 import com.vayurathaEcom.vayuecom.repository.course.CourseEnrollmentRepository;
+import com.vayurathaEcom.vayuecom.repository.course.CoursePaymentRepository;
 import com.vayurathaEcom.vayuecom.repository.course.CoursesRepository;
 import com.vayurathaEcom.vayuecom.repository.UserRepository;
 import com.vayurathaEcom.vayuecom.service.course.CourseAddOn;
@@ -75,6 +77,7 @@ public class CourseBatchServiceImpl implements CourseBatchService {
 
     private final CourseBatchSlotRepository slotRepository;
     private final CourseEnrollmentRepository enrollRepository;
+    private final CoursePaymentRepository coursePayments;
     private final CoursesRepository courseRepository;
     private final UserRepository userRepository;
     private final RazorpayClient razorpayClient;
@@ -506,13 +509,13 @@ public class CourseBatchServiceImpl implements CourseBatchService {
     @Transactional
     @Override
     public ApiResponseDto<?> createPaymentOrder(String enrollmentId) {
-        return createOrderInternal(enrollmentId, null, null, null);
+        return createOrderInternal(enrollmentId, "FULL", null, null, null);
     }
 
     @Override
     @Transactional
-    public ApiResponseDto<?> createPaymentOrder(String enrollmentId, String couponCode, Long addOnSlotId, Long comboId) {
-        return createOrderInternal(enrollmentId, couponCode, addOnSlotId, comboId);
+    public ApiResponseDto<?> createPaymentOrder(String enrollmentId, String option, String couponCode, Long addOnSlotId, Long comboId) {
+        return createOrderInternal(enrollmentId, option.trim().toUpperCase(Locale.ROOT), couponCode, addOnSlotId, comboId);
     }
 
     @Override
@@ -528,9 +531,15 @@ public class CourseBatchServiceImpl implements CourseBatchService {
         Map<Long, String> names = namesFor(open.values().stream().flatMap(List::stream).toList());
         return success(200, "Courses you can add", open.values().stream().map(slots -> {
             CoursesEntity c = slots.getFirst().getCourse();
-            return new CourseBatchResponses.AddOnCourse(c.getId(), c.getCourseName(), c.getCourseImage(), c.getCoursePrice(), c.getCourseDuration(),
+            return new CourseBatchResponses.AddOnCourse(c.getId(), c.getCourseName(), c.getCourseImage(), c.getCoursePrice(), c.getCourseDuration(), c.getInitialAmount(),
                     slots.stream().map(s -> toResponse(s, today(), names.get(s.getId()))).toList());
         }).toList());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public BigDecimal rpcInitialAmount(Long courseId) {
+        return courseId == null ? null : courseRepository.findById(courseId).filter(CoursesEntity::rpc).map(CoursesEntity::getInitialAmount).orElse(null);
     }
 
     /** RPC has its own booking with documents and an RPTO, so it is never an add-on. */
@@ -569,11 +578,11 @@ public class CourseBatchServiceImpl implements CourseBatchService {
         addOn.setBundleWith(bookingId);
         addOn.setComboName(combo == null ? null : combo.getCourseName());
         enrollRepository.save(addOn);
-        if (combo == null) return new CourseAddOn(addOn.getEnrollmentId(), course.getCoursePrice(), bookedPrice);
+        if (combo == null) return new CourseAddOn(addOn.getEnrollmentId(), course.getCoursePrice(), bookedPrice, false, course.getInitialAmount());
         // The combo price is shared between the two courses by their normal prices
         BigDecimal share = combo.getCoursePrice().multiply(course.getCoursePrice())
                 .divide(course.getCoursePrice().add(bookedPrice), 0, RoundingMode.HALF_UP);
-        return new CourseAddOn(addOn.getEnrollmentId(), share, combo.getCoursePrice().subtract(share));
+        return new CourseAddOn(addOn.getEnrollmentId(), share, combo.getCoursePrice().subtract(share), true, combo.getInitialAmount());
     }
 
     /** The combo, when it is on sale and made of exactly these two courses. bookedCourseId is null for an RPC booking. */
@@ -596,7 +605,7 @@ public class CourseBatchServiceImpl implements CourseBatchService {
 
     @Override
     @Transactional
-    public CourseEnrollment confirmAddOn(String enrollmentId, BigDecimal amount, String orderId, String paymentId, String signature) {
+    public CourseEnrollment confirmAddOn(String enrollmentId, BigDecimal amount, BigDecimal fee, String orderId, String paymentId, String signature) {
         CourseEnrollment addOn = enrollmentId == null ? null : enrollRepository.findByEnrollmentIdForUpdate(enrollmentId).orElse(null);
         if (addOn == null) return null;
         if (addOn.getPaymentStatus() == PaymentStatus.SUCCESS) {
@@ -604,6 +613,7 @@ public class CourseBatchServiceImpl implements CourseBatchService {
             return addOn;
         }
         addOn.setOrderAmount(amount);
+        addOn.setOrderFee(fee);
         confirmPaid(addOn, orderId, paymentId, signature);
         return addOn;
     }
@@ -613,6 +623,8 @@ public class CourseBatchServiceImpl implements CourseBatchService {
         enrollment.setPaymentReference(orderId);
         enrollment.setRazorpaySignature(signature);
         enrollment.setAmountPaid(enrollment.getOrderAmount());
+        // an order made before the fee was saved with it was for the whole fee
+        enrollment.setTotalFee(enrollment.getOrderFee() != null ? enrollment.getOrderFee() : enrollment.getOrderAmount());
         enrollment.setPaymentStatus(PaymentStatus.SUCCESS);
         enrollment.setSlotReservedAt(null);
         enrollment.setStatus(enrollment.getBatchSlot() != null ? EnrollmentStatus.ENROLLED : EnrollmentStatus.PAYMENT_APPROVED);
@@ -623,13 +635,77 @@ public class CourseBatchServiceImpl implements CourseBatchService {
         }
     }
 
-    private ApiResponseDto<?> createOrderInternal(String enrollmentId, String couponCode, Long addOnSlotId, Long comboId) {
+    private ApiResponseDto<?> createBalanceOrder(CourseEnrollment enrollment) {
+        BigDecimal balance = enrollment.balance();
+        if (balance.signum() <= 0) {
+            return error(400, "There is no balance to pay");
+        }
+        try {
+            long paise = balance.setScale(2, RoundingMode.HALF_UP).movePointRight(2).longValueExact();
+            Order order = razorpayClient.orders.create(new JSONObject().put("amount", paise).put("currency", "INR").put("receipt", enrollment.getEnrollmentId()));
+            coursePayments.save(CoursePayment.builder().enrollmentId(enrollment.getEnrollmentId()).type(CoursePayment.ONLINE).amount(balance)
+                    .status(CoursePayment.CREATED).razorpayOrderId(order.get("id")).createdAt(nowIst()).build());
+            return success(200, "Razorpay order created", CourseBatchResponses.PaymentOrder.builder()
+                    .enrollmentId(enrollment.getEnrollmentId()).razorpayOrderId(order.get("id")).keyId(razorpayKeyId)
+                    .amount(paise).currency("INR").paymentStatus(enrollment.getPaymentStatus().name())
+                    .enrollmentStatus(enrollment.getStatus().name()).build());
+        } catch (Exception e) {
+            log.error("Balance order creation failed for {}", enrollment.getEnrollmentId(), e);
+            return error(500, "Unable to create payment order");
+        }
+    }
+
+    @Override
+    @Transactional
+    public ApiResponseDto<?> balanceReceived(Long enrollmentDbId) {
+        CourseEnrollment enrollment = enrollRepository.findByIdForUpdate(enrollmentDbId).orElse(null);
+        if (enrollment == null) {
+            return error(404, "Course enrollment not found");
+        }
+        BigDecimal balance = enrollment.balance();
+        if (balance.signum() <= 0) {
+            return error(400, "There is no balance to pay");
+        }
+        coursePayments.save(CoursePayment.builder().enrollmentId(enrollment.getEnrollmentId()).type(CoursePayment.OFFLINE).amount(balance)
+                .status(CoursePayment.PAID).receivedBy(SecurityContextHolder.getContext().getAuthentication().getName())
+                .createdAt(nowIst()).paidAt(nowIst()).build());
+        enrollment.setAmountPaid(enrollment.getAmountPaid().add(balance));
+        enrollRepository.save(enrollment);
+        return success(200, "Balance marked as received", null);
+    }
+
+    /** The answer for a wrong or uncheckable payment, or null when Razorpay's signature is right. */
+    private ApiResponseDto<?> badSignature(CourseBatchRequests.VerifyPayment request) {
+        if (razorpayKeySecret == null || razorpayKeySecret.isBlank()) {
+            log.error("Razorpay key secret is not configured");
+            return error(500, "Payment configuration error");
+        }
+        try {
+            JSONObject attributes = new JSONObject();
+            attributes.put("razorpay_order_id", request.getRazorpayOrderId());
+            attributes.put("razorpay_payment_id", request.getRazorpayPaymentId());
+            attributes.put("razorpay_signature", request.getRazorpaySignature());
+            if (!Utils.verifyPaymentSignature(attributes, razorpayKeySecret)) {
+                log.warn("Course payment verification failed for {}", request.getEnrollmentId());
+                return error(400, "Payment verification failed");
+            }
+            return null;
+        } catch (Exception e) {
+            log.error("Course payment verification error for {}", request.getEnrollmentId(), e);
+            return error(500, "Unable to verify payment");
+        }
+    }
+
+    private ApiResponseDto<?> createOrderInternal(String enrollmentId, String option, String couponCode, Long addOnSlotId, Long comboId) {
         CourseEnrollment enrollment = enrollRepository.findByEnrollmentIdForUpdate(enrollmentId).orElse(null);
         if (enrollment == null) {
             return error(404, "Course enrollment not found");
         }
         if (!canAccess(enrollment)) {
             return error(403, "This enrollment does not belong to you");
+        }
+        if ("BALANCE".equals(option)) {
+            return createBalanceOrder(enrollment);
         }
         if (enrollment.getPaymentStatus() == PaymentStatus.SUCCESS) {
             return error(400, "Payment is already completed");
@@ -684,8 +760,13 @@ public class CourseBatchServiceImpl implements CourseBatchService {
             }
         }
 
+        BigDecimal addOnFee = addOn == null ? BigDecimal.ZERO : addOn.afterDiscount(price.subtract(payablePrice), price);
+        BigDecimal baseFee = payablePrice.subtract(addOnFee);
+        CourseAddOn.PayNow now = CourseAddOn.payNow(option, baseFee,
+                addOn != null && addOn.combo() ? null : enrollment.getCourse().getInitialAmount(), addOn, addOnFee);
+
         try {
-            long amountInPaise = payablePrice
+            long amountInPaise = now.total()
                     .setScale(2, RoundingMode.HALF_UP)
                     .movePointRight(2)
                     .longValueExact();
@@ -698,12 +779,13 @@ public class CourseBatchServiceImpl implements CourseBatchService {
             String orderId = order.get("id");
 
             enrollment.setRazorpayOrderId(orderId);
-            BigDecimal addOnAmount = addOn == null ? BigDecimal.ZERO : addOn.afterDiscount(price.subtract(payablePrice), price);
             enrollment.setAddOnEnrollmentId(addOn == null ? null : addOn.enrollmentId());
-            enrollment.setOrderAmount(payablePrice.subtract(addOnAmount));
+            enrollment.setOrderAmount(now.base());
+            enrollment.setOrderFee(baseFee);
             if (addOn != null) {
                 enrollRepository.findByEnrollmentId(addOn.enrollmentId()).ifPresent(e -> {
-                    e.setOrderAmount(addOnAmount);
+                    e.setOrderAmount(now.addOn());
+                    e.setOrderFee(addOnFee);
                     enrollRepository.save(e);
                 });
             }
@@ -747,6 +829,22 @@ public class CourseBatchServiceImpl implements CourseBatchService {
             return error(403, "This enrollment does not belong to you");
         }
 
+        CoursePayment balance = coursePayments.findByRazorpayOrderId(request.getRazorpayOrderId()).orElse(null);
+        if (balance != null && balance.getEnrollmentId().equals(enrollment.getEnrollmentId())) {
+            ApiResponseDto<?> bad = badSignature(request);
+            if (bad != null) return bad;
+            // the app may send the same payment twice: count it once
+            if (!CoursePayment.PAID.equals(balance.getStatus())) {
+                balance.setStatus(CoursePayment.PAID);
+                balance.setRazorpayPaymentId(request.getRazorpayPaymentId());
+                balance.setPaidAt(nowIst());
+                coursePayments.save(balance);
+                enrollment.setAmountPaid(enrollment.getAmountPaid().add(balance.getAmount()));
+                enrollRepository.save(enrollment);
+            }
+            return success(200, "Balance paid. Thank you", verifiedResponse(enrollment));
+        }
+
         if (enrollment.getPaymentStatus() == PaymentStatus.SUCCESS) {
             return success(200, "Payment already verified", verifiedResponse(enrollment));
         }
@@ -757,25 +855,8 @@ public class CourseBatchServiceImpl implements CourseBatchService {
         if (!enrollment.getRazorpayOrderId().equals(request.getRazorpayOrderId())) {
             return error(400, "Invalid Razorpay order");
         }
-        if (razorpayKeySecret == null || razorpayKeySecret.isBlank()) {
-            log.error("Razorpay key secret is not configured");
-            return error(500, "Payment configuration error");
-        }
-
-        try {
-            JSONObject attributes = new JSONObject();
-            attributes.put("razorpay_order_id", request.getRazorpayOrderId());
-            attributes.put("razorpay_payment_id", request.getRazorpayPaymentId());
-            attributes.put("razorpay_signature", request.getRazorpaySignature());
-
-            if (!Utils.verifyPaymentSignature(attributes, razorpayKeySecret)) {
-                log.warn("Course payment verification failed for {}", enrollment.getEnrollmentId());
-                return error(400, "Payment verification failed");
-            }
-        } catch (Exception e) {
-            log.error("Course payment verification error for {}", enrollment.getEnrollmentId(), e);
-            return error(500, "Unable to verify payment");
-        }
+        ApiResponseDto<?> bad = badSignature(request);
+        if (bad != null) return bad;
 
         // A dashboard coupon on this order counts as used now
         boolean promoUsed = promoCoupons.markPaid(request.getRazorpayOrderId(), request.getRazorpayPaymentId(),
@@ -792,8 +873,8 @@ public class CourseBatchServiceImpl implements CourseBatchService {
 
         confirmPaid(enrollment, request.getRazorpayOrderId(), request.getRazorpayPaymentId(), request.getRazorpaySignature());
         if (enrollment.getAddOnEnrollmentId() != null) {
-            confirmAddOn(enrollment.getAddOnEnrollmentId(),
-                    enrollRepository.findByEnrollmentId(enrollment.getAddOnEnrollmentId()).map(CourseEnrollment::getOrderAmount).orElse(null),
+            CourseEnrollment addOn = enrollRepository.findByEnrollmentId(enrollment.getAddOnEnrollmentId()).orElse(null);
+            confirmAddOn(enrollment.getAddOnEnrollmentId(), addOn == null ? null : addOn.getOrderAmount(), addOn == null ? null : addOn.getOrderFee(),
                     request.getRazorpayOrderId(), request.getRazorpayPaymentId(), request.getRazorpaySignature());
         }
         boolean slotConfirmed = enrollment.getBatchSlot() != null;
@@ -1033,6 +1114,8 @@ public class CourseBatchServiceImpl implements CourseBatchService {
         return CourseBatchResponses.PaymentVerified.builder()
                 .enrollmentId(enrollment.getEnrollmentId())
                 .slotConfirmed(enrollment.getBatchSlot() != null)
+                .balance(enrollment.balance().add(enrollment.getAddOnEnrollmentId() == null ? BigDecimal.ZERO
+                        : enrollRepository.findByEnrollmentId(enrollment.getAddOnEnrollmentId()).map(CourseEnrollment::balance).orElse(BigDecimal.ZERO)))
                 .addOnSlotConfirmed(enrollment.getAddOnEnrollmentId() == null ? null
                         : enrollRepository.findByEnrollmentId(enrollment.getAddOnEnrollmentId()).map(e -> e.getBatchSlot() != null).orElse(null))
                 .enrollmentStatus(enrollment.getStatus() != null ? enrollment.getStatus().name() : null)

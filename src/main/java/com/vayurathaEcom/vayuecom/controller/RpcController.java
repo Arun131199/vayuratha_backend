@@ -66,8 +66,10 @@ public class RpcController {
                                                                 @RequestParam(defaultValue = "FULL") String option,
                                                                 @RequestParam(required = false) String couponCode,
                                                                 @RequestParam(required = false) Long addOnSlotId,
-                                                                @RequestParam(required = false) Long comboId) {
-        ApiResponseDto<?> response = service.createPaymentOrder(enrollmentId, option, couponCode, addOnSlotId, comboId);
+                                                                @RequestParam(required = false) Long comboId,
+                                                                // the RPC course being booked: it can have its own initial amount
+                                                                @RequestParam(required = false) Long courseId) {
+        ApiResponseDto<?> response = service.createPaymentOrder(enrollmentId, option, couponCode, addOnSlotId, comboId, courseId);
         return ResponseEntity
                 .status(response.getStatusCode())
                 .body(response);

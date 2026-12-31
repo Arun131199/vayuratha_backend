@@ -52,6 +52,10 @@ public class NotificationRuleService {
                 "Complete your enrolment",
                 "Hi {name}, your course enrolment is waiting for payment. Complete it to confirm your seat.",
                 6, 24, 3, 120));
+        DEFAULTS.put(NotificationSegment.BALANCE_DUE_COURSES, new Defaults(
+                "Balance payment reminder",
+                "Hi {name}, {balance} is still to be paid for {course}. Tap to pay it in My Courses.",
+                72, 72, 5, 2160));
         DEFAULTS.put(NotificationSegment.PENDING_PAYMENT_PRODUCTS, new Defaults(
                 "Your order is waiting for payment",
                 "Hi {name}, your order is awaiting payment. Complete the payment to confirm it.",

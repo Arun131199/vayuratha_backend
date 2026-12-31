@@ -28,7 +28,13 @@ public interface CourseBatchService {
     @Transactional
     ApiResponseDto<?> createPaymentOrder(String enrollmentId);
 
-    ApiResponseDto<?> createPaymentOrder(String enrollmentId, String couponCode, Long addOnSlotId, Long comboId);
+    ApiResponseDto<?> createPaymentOrder(String enrollmentId, String option, String couponCode, Long addOnSlotId, Long comboId);
+
+    /** Staff got the rest of the fee in cash or by transfer. */
+    ApiResponseDto<?> balanceReceived(Long enrollmentDbId);
+
+    /** The initial amount staff set on this RPC course, or null. */
+    BigDecimal rpcInitialAmount(Long courseId);
 
     /** Courses with open batches that the customer does not have yet. courseId: the course being booked, if it is one. */
     ApiResponseDto<?> getAddOns(Long courseId);
@@ -37,6 +43,6 @@ public interface CourseBatchService {
      *  comboId: the booked course and this one are sold together for the combo price. */
     CourseAddOn holdAddOn(String bookingId, Long bookedCourseId, BigDecimal bookedPrice, Long slotId, Long comboId, String name, String email, String mobile);
 
-    /** The order is paid: the add-on course is the customer's now. Returns the enrollment, or null when there is none. */
-    CourseEnrollment confirmAddOn(String enrollmentId, BigDecimal amount, String orderId, String paymentId, String signature);
+    /** The order is paid: the add-on course is the customer's now. amount: paid now, fee: the whole fee. Returns the enrollment, or null when there is none. */
+    CourseEnrollment confirmAddOn(String enrollmentId, BigDecimal amount, BigDecimal fee, String orderId, String paymentId, String signature);
 }

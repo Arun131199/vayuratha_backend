@@ -42,6 +42,7 @@ public class CourseResponse {
     /** Null for a normal course. */
     private Combo combo;
     private String tag;
+    private BigDecimal initialAmount;
     private String candidatesText;
     private String instructor;
     private Integer maxStudents;

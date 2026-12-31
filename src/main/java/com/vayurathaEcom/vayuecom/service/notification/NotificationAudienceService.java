@@ -37,6 +37,7 @@ public class NotificationAudienceService {
     private static final class Candidate{
         final List<String> lables=new ArrayList<>();
         LocalDateTime since;
+        BigDecimal balance;
 
         void add(String lable, LocalDateTime time) {
             if (lable != null && !lable.isBlank()) {
@@ -58,6 +59,7 @@ public class NotificationAudienceService {
             case WISHLIST_PRODUCTS -> fromEngagement(Source.WISHLIST, ItemType.PRODUCT, cutoff);
             case WISHLIST_SERVICES -> fromEngagement(Source.WISHLIST, ItemType.SERVICE, cutoff);
             case PENDING_PAYMENT_COURSES -> pendingCourses(cutoff);
+            case BALANCE_DUE_COURSES -> balanceDue(cutoff);
             case PENDING_PAYMENT_PRODUCTS -> pendingOrders(cutoff);
             case PENDING_PAYMENT_SERVICES -> pendingServices(cutoff);
         };
@@ -91,7 +93,8 @@ public class NotificationAudienceService {
                     candidate.lables.size(),
                     summarize(candidate.lables),
                     candidate.since,
-                    lastNotified.get(userId)));
+                    lastNotified.get(userId),
+                    candidate.balance));
         });
 
         result.sort(Comparator.comparing(AudienceUser::since, Comparator.nullsLast(Comparator.naturalOrder())));
@@ -150,6 +153,33 @@ public class NotificationAudienceService {
         Map<Long, Candidate> map = new LinkedHashMap<>();
         for (Object[] row : rows) {
             map.computeIfAbsent((Long) row[0], id -> new Candidate()).add((String) row[1], (LocalDateTime) row[2]);
+        }
+        return map;
+    }
+
+    /** Paid the initial amount, not the rest. One reminder covers all courses of a customer, with the whole balance. */
+    private Map<Long, Candidate> balanceDue(LocalDateTime cutoff) {
+        List<EnrollmentStatus> closed = List.of(EnrollmentStatus.REJECTED, EnrollmentStatus.DROPPED, EnrollmentStatus.CANCELLED);
+        List<Object[]> rows = new ArrayList<>(em.createQuery("""
+                        select ce.userId, c.courseName, ce.enrolledAt, ce.totalFee - ce.amountPaid
+                        from CourseEnrollment ce join ce.course c
+                        where ce.paymentStatus = :paid and ce.status not in :closed and ce.userId is not null
+                          and ce.amountPaid < ce.totalFee and ce.enrolledAt <= :cutoff
+                        """, Object[].class)
+                .setParameter("paid", PaymentStatus.SUCCESS).setParameter("closed", closed).setParameter("cutoff", cutoff).getResultList());
+        rows.addAll(em.createQuery("""
+                        select r.userId, 'RPC training', r.createdAt, r.totalFee - r.amountPaid
+                        from RpcEnroll r
+                        where r.paymentStatus = :paid and r.status not in :closed and r.userId is not null
+                          and r.amountPaid < r.totalFee and r.createdAt <= :cutoff
+                        """, Object[].class)
+                .setParameter("paid", PaymentStatus.SUCCESS).setParameter("closed", closed).setParameter("cutoff", cutoff).getResultList());
+
+        Map<Long, Candidate> map = new LinkedHashMap<>();
+        for (Object[] row : rows) {
+            Candidate c = map.computeIfAbsent((Long) row[0], id -> new Candidate());
+            c.add(((String) row[1]).trim(), (LocalDateTime) row[2]);
+            c.balance = (c.balance == null ? BigDecimal.ZERO : c.balance).add((BigDecimal) row[3]);
         }
         return map;
     }

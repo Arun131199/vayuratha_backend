@@ -99,7 +99,7 @@ public class SecurityConfig {
                         auth.requestMatchers(HttpMethod.GET, "/api/v1/courses/add-ons").hasAuthority(UserTypes.MOBILE);
                         auth.requestMatchers(HttpMethod.GET, "/api/v1/courses/enrollments/user/*", "/api/v1/courses/certificates/*", "/api/v1/courses/summary/*").authenticated();
                         auth.requestMatchers(HttpMethod.GET, "/api/v1/courses/enrollments", "/api/v1/courses/enrollments/**").hasAnyAuthority(perm("COURSE_ENROLLMENT_READ", "COURSE_ENROLLMENT_EXPORT", "ORDER_READ"));
-                        auth.requestMatchers(HttpMethod.PATCH, "/api/v1/courses/enrollments/*/status").hasAnyAuthority(perm("COURSE_ENROLLMENT_UPDATE", "ORDER_UPDATE"));
+                        auth.requestMatchers(HttpMethod.PATCH, "/api/v1/courses/enrollments/*/status", "/api/v1/courses/enrollments/*/balance-received").hasAnyAuthority(perm("COURSE_ENROLLMENT_UPDATE", "ORDER_UPDATE"));
                         auth.requestMatchers(HttpMethod.GET, "/api/v1/courses/stats", "/api/v1/courses/archived", "/api/v1/courses/import/download-template").hasAuthority(UserTypes.COMPANY);
                         auth.requestMatchers(HttpMethod.POST, "/api/v1/courses/categories/**").hasAnyAuthority(perm("COURSE_WRITE"));
                         auth.requestMatchers(HttpMethod.POST, "/api/v1/courses/import").hasAnyAuthority(perm("COURSE_IMPORT"));
@@ -150,8 +150,8 @@ public class SecurityConfig {
                         auth.requestMatchers(HttpMethod.POST, "/api/referrals/apply").authenticated();
 
                         // RPC: mobile app endpoints (wildcard-ku mela irukkanum)
-                        auth.requestMatchers(HttpMethod.POST, "/api/v1/rpce-enroll/enroll").permitAll();
-                        auth.requestMatchers(HttpMethod.POST, "/api/v1/rpce-enroll/*/payment/create").permitAll();
+                        auth.requestMatchers(HttpMethod.POST, "/api/v1/rpce-enroll/enroll", "/api/v1/rpce-enroll/*/payment/create").hasAuthority(UserTypes.MOBILE);
+                        // open: Razorpay's signature protects it, and money already paid must be recorded even if the login ended
                         auth.requestMatchers(HttpMethod.POST, "/api/v1/rpce-enroll/payment/verify").permitAll();
                         auth.requestMatchers(HttpMethod.GET, "/api/v1/rpce-enroll/slots", "/api/v1/rpce-enroll/rptos").authenticated();
                         auth.requestMatchers(HttpMethod.GET, "/api/v1/rpce-enroll/my", "/api/v1/rpce-enroll/my/**").hasAuthority(UserTypes.MOBILE);

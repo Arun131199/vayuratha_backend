@@ -11,6 +11,8 @@ public enum NotificationSegment {
     WISHLIST_PRODUCTS("MyWishList"),
     WISHLIST_SERVICES("MyWishList"),
     PENDING_PAYMENT_COURSES("MyCourses"),
+    /** Paid the initial amount of a course or RPC; the rest is still to pay. */
+    BALANCE_DUE_COURSES("MyCourses"),
     PENDING_PAYMENT_PRODUCTS("TrackOrders"),
     PENDING_PAYMENT_SERVICES("MyBookings");
 

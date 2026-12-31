@@ -43,6 +43,7 @@ public class CourseSlotController {
     @PostMapping("/enrollments/{enrollmentId}/payment/create")
     public ResponseEntity<ApiResponseDto<?>> createPaymentOrder(
             @PathVariable String enrollmentId,
+            @RequestParam(defaultValue = "FULL") String option,
             @RequestParam(required = false) String couponCode,
             @RequestParam(required = false) Long addOnSlotId,
             @RequestParam(required = false) Long comboId,
@@ -54,13 +55,19 @@ public class CourseSlotController {
                 && body.get("couponCode") != null) {
             resolvedCoupon = String.valueOf(body.get("couponCode"));
         }
-        ApiResponseDto<?> response = service.createPaymentOrder(enrollmentId, resolvedCoupon, addOnSlotId, comboId);
+        ApiResponseDto<?> response = service.createPaymentOrder(enrollmentId, option, resolvedCoupon, addOnSlotId, comboId);
         HttpStatus status = HttpStatus.resolve(
                 response.getStatusCode() != null ? response.getStatusCode() : 200
         );
         return ResponseEntity
                 .status(status != null ? status : HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(response);
+    }
+
+    @PatchMapping("/enrollments/{id}/balance-received")
+    public ResponseEntity<ApiResponseDto<?>> balanceReceived(@PathVariable Long id) {
+        ApiResponseDto<?> res = service.balanceReceived(id);
+        return ResponseEntity.status(res.getStatusCode()).body(res);
     }
 
     @PostMapping("/payment/verify")

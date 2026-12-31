@@ -46,8 +46,13 @@ public class RpcPayment {
     @Column(name = "add_on_enrollment_id", length = 50)
     private String addOnEnrollmentId;
 
+    /** The part of the add-on course paid with this order. */
     @Column(name = "add_on_amount", precision = 12, scale = 2)
     private BigDecimal addOnAmount;
+
+    /** The whole fee of the add-on course. */
+    @Column(name = "add_on_fee", precision = 12, scale = 2)
+    private BigDecimal addOnFee;
 
     /** The RPC fee this order was made for, after the coupon or combo price. Empty for balance payments. */
     @Column(precision = 12, scale = 2)
